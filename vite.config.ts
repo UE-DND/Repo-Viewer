@@ -14,10 +14,43 @@ type Logger = {
   info: (...args: any[]) => void
 }
 
-// 同步仓库环境变量，确保本地(VITE_)与生产(非VITE_)命名互通
-const REPO_ENV_KEYS = ['GITHUB_REPO_OWNER', 'GITHUB_REPO_NAME', 'GITHUB_REPO_BRANCH'] as const
+// GitHub PAT 相关配置
 const PAT_BASE_KEY = 'GITHUB_PAT'
 const MAX_PAT_NUMBER = 10
+
+// 映射配置
+const ENV_MAPPING_CONFIG = {
+  // 站点配置
+  SITE_TITLE: 'VITE_SITE_TITLE',
+  SITE_DESCRIPTION: 'VITE_SITE_DESCRIPTION',
+  SITE_KEYWORDS: 'VITE_SITE_KEYWORDS',
+  SITE_OG_IMAGE: 'VITE_SITE_OG_IMAGE',
+
+  // GitHub仓库配置
+  GITHUB_REPO_OWNER: 'VITE_GITHUB_REPO_OWNER',
+  GITHUB_REPO_NAME: 'VITE_GITHUB_REPO_NAME',
+  GITHUB_REPO_BRANCH: 'VITE_GITHUB_REPO_BRANCH',
+
+  // 功能配置
+  HOMEPAGE_FILTER_ENABLED: 'VITE_HOMEPAGE_FILTER_ENABLED',
+  HOMEPAGE_ALLOWED_FOLDERS: 'VITE_HOMEPAGE_ALLOWED_FOLDERS',
+  HOMEPAGE_ALLOWED_FILETYPES: 'VITE_HOMEPAGE_ALLOWED_FILETYPES',
+  HIDE_MAIN_FOLDER_DOWNLOAD: 'VITE_HIDE_MAIN_FOLDER_DOWNLOAD',
+  HIDE_DOWNLOAD_FOLDERS: 'VITE_HIDE_DOWNLOAD_FOLDERS',
+
+  // 代理配置
+  DOWNLOAD_PROXY_URL: 'VITE_DOWNLOAD_PROXY_URL',
+  DOWNLOAD_PROXY_URL_BACKUP1: 'VITE_DOWNLOAD_PROXY_URL_BACKUP1',
+  DOWNLOAD_PROXY_URL_BACKUP2: 'VITE_DOWNLOAD_PROXY_URL_BACKUP2',
+
+  // 访问配置
+  USE_TOKEN_MODE: 'VITE_USE_TOKEN_MODE',
+
+  // 开发者配置
+  DEVELOPER_MODE: 'VITE_DEVELOPER_MODE',
+  DEBUG_MODE: 'VITE_DEBUG_MODE',
+  CONSOLE_LOGGING: 'VITE_CONSOLE_LOGGING'
+} as const
 
 const normalizeEnvValue = (value?: string): string | undefined => {
   if (typeof value !== 'string') {
@@ -27,20 +60,14 @@ const normalizeEnvValue = (value?: string): string | undefined => {
   return trimmed.length > 0 ? trimmed : undefined
 }
 
-const syncRepoEnvVariables = (envSource: Record<string, string | undefined>) => {
-  REPO_ENV_KEYS.forEach((key) => {
-    const viteKey = `VITE_${key}`
-    const plainValue = normalizeEnvValue(envSource[key] ?? process.env[key])
+const syncEnvMapping = (envSource: Record<string, string | undefined>) => {
+  Object.entries(ENV_MAPPING_CONFIG).forEach(([plainKey, viteKey]) => {
+    const plainValue = normalizeEnvValue(envSource[plainKey] ?? process.env[plainKey])
     const viteValue = normalizeEnvValue(envSource[viteKey] ?? process.env[viteKey])
 
-    if (!viteValue && plainValue) {
+    if (plainValue && !viteValue) {
       process.env[viteKey] = plainValue
       envSource[viteKey] = plainValue
-    }
-
-    if (!plainValue && viteValue) {
-      process.env[key] = viteValue
-      envSource[key] = viteValue
     }
   })
 }
@@ -88,19 +115,18 @@ const createLogger = (developerMode: boolean): Logger => ({
   }
 })
 
-// 在开发环境中的请求日志记录配置
-// 可通过开发者模式控制显示
+// 在开发环境中的请求日志记录配置，可通过开发者模式控制显示
 class RequestLoggerMiddleware {
   constructor(private readonly logger: Logger) {}
 
   onProxyReq(proxyReq: http.ClientRequest, req: http.IncomingMessage) {
     this.logger.log('Sending Request to the Target:', req.method, req.url)
   }
-  
+
   onProxyRes(proxyRes: http.IncomingMessage, req: http.IncomingMessage) {
     this.logger.log('Received Response from the Target:', proxyRes.statusCode, req.url)
   }
-  
+
   onError(err: Error) {
     this.logger.error('proxy error', err)
   }
@@ -126,13 +152,17 @@ function getPackageVersion() {
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), '');
-  syncRepoEnvVariables(env);
-  const isProdLike = mode === 'production' || process.env.NODE_ENV === 'production';
+  const env = loadEnv(mode, process.cwd(), '')
+
+  // 同步变量映射
+  syncEnvMapping(env)
+
+  const isProdLike = mode === 'production' || process.env.NODE_ENV === 'production'
   syncPatEnvVariablesForDev(env, isProdLike);
 
   // 开发者模式配置 - 控制调试信息显示
-  const DEVELOPER_MODE = process.env.DEVELOPER_MODE === 'true';
+  // 使用映射后的VITE_前缀变量或原始变量
+  const DEVELOPER_MODE = (env.VITE_DEVELOPER_MODE || env.DEVELOPER_MODE) === 'true';
   const logger = createLogger(DEVELOPER_MODE);
 
   // 创建请求日志实例
@@ -140,6 +170,20 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react()],
+    build: {
+      chunkSizeWarningLimit: 2000,
+      rollupOptions: {
+        output: {
+          manualChunks: {
+            'react-vendor': ['react', 'react-dom'],
+            'ui-vendor': ['@mui/material', '@mui/icons-material', '@emotion/react', '@emotion/styled'],
+            'markdown-vendor': ['react-markdown', 'katex', 'rehype-katex', 'rehype-raw', 'remark-gfm', 'remark-math'],
+            'animation-vendor': ['framer-motion', 'react-zoom-pan-pinch'],
+            'utils-vendor': ['axios', 'jszip', 'file-saver', 'react-use', 'react-virtualized-auto-sizer', 'react-window']
+          }
+        }
+      }
+    },
     server: {
       port: 3000, // 指定端口
       proxy: {
