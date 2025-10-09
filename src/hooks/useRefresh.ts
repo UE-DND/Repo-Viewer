@@ -73,7 +73,7 @@ export const useRefresh = (): (() => void) => {
       document.body.classList.add('theme-transition');
       document.body.classList.add('refreshing');
       refreshingRef.current = true;
-      logger.info('刷新内容 - 使用与主题切换一致的动画效果');
+      logger.info('刷新页面');
       refresh();
       refreshTimerRef.current = window.setTimeout(() => {
         if (refreshingRef.current) {

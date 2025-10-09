@@ -151,7 +151,7 @@ const ToolbarButtons: React.FC = () => {
         </IconButton>
       </Tooltip>
 
-      <Tooltip title="刷新内容" data-oid=":xx54uq">
+      <Tooltip title="刷新页面" data-oid=":xx54uq">
         <IconButton
           className="refresh-button"
           color="inherit"
