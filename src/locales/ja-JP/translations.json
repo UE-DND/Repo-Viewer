@@ -126,6 +126,7 @@
       "unsupportedFileType": "このファイルタイプはプレビューに対応していません",
       "downloadLinkUnavailable": "ファイルのダウンロードリンクを取得できません",
       "markdownLoadFailed": "Markdownファイルの読み込みに失敗しました：@@message@@",
+      "textLoadFailed": "テキストファイルの読み込みに失敗しました：@@message@@",
       "pdfLoadFailed": "PDFの読み込みに失敗しました：@@message@@",
       "imageLoadFailed": "画像ファイルの読み込みに失敗しました：@@message@@",
       "filePreviewFailed": "ファイルのプレビューに失敗しました：@@message@@",

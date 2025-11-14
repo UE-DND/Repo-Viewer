@@ -126,6 +126,7 @@
       "unsupportedFileType": "不支持预览该文件类型",
       "downloadLinkUnavailable": "无法获取文件下载链接",
       "markdownLoadFailed": "加载Markdown文件失败: @@message@@",
+      "textLoadFailed": "加载文本文件失败: @@message@@",
       "pdfLoadFailed": "打开PDF失败: @@message@@",
       "imageLoadFailed": "加载图片文件失败: @@message@@",
       "filePreviewFailed": "预览文件失败: @@message@@",
@@ -228,4 +229,3 @@
     }
   }
 }
-

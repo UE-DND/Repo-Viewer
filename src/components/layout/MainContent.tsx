@@ -8,6 +8,7 @@ import {
 } from "@mui/material";
 import BreadcrumbNavigation from "@/components/layout/BreadcrumbNavigation";
 import FileList from "@/components/file/FileList";
+import FilePreviewPage from "@/components/layout/FilePreviewPage";
 import { preloadPreviewComponents } from "@/utils/lazy-loading";
 import ErrorDisplay from "@/components/ui/ErrorDisplay";
 import {
@@ -125,6 +126,13 @@ const MainContent: React.FC<MainContentProps> = ({ showBreadcrumbInToolbar }) =>
     currentPreviewingImage: previewState.previewingImageItem,
     onSelectFile: selectFile
   });
+
+  const hasTextOrMarkdownPreview =
+    previewState.previewingItem !== null &&
+    previewState.previewType !== null &&
+    previewState.previewContent !== null;
+
+  const showPreviewPage = hasTextOrMarkdownPreview;
 
   // 生成面包屑导航路径段
   const breadcrumbSegments = useMemo(() => {
@@ -337,18 +345,36 @@ const MainContent: React.FC<MainContentProps> = ({ showBreadcrumbInToolbar }) =>
         </Portal>
       ) : null}
 
-      <Box
-        sx={{
-          opacity: shouldShowInToolbar ? 0 : 1,
-          transform: shouldShowInToolbar ? 'translateY(-20px)' : 'translateY(0)',
-          transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-          pointerEvents: shouldShowInToolbar ? 'none' : 'auto',
-        }}
-      >
-        {breadcrumbNavigation}
-      </Box>
+      {!showPreviewPage && (
+        <Box
+          sx={{
+            opacity: shouldShowInToolbar ? 0 : 1,
+            transform: shouldShowInToolbar ? 'translateY(-20px)' : 'translateY(0)',
+            transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+            pointerEvents: shouldShowInToolbar ? 'none' : 'auto',
+          }}
+        >
+          {breadcrumbNavigation}
+        </Box>
+      )}
 
-      {loading ? (
+      {showPreviewPage ? (
+        <FilePreviewPage
+          previewState={previewState}
+          onClose={closePreview}
+          isSmallScreen={isSmallScreen}
+          currentBranch={currentBranch}
+          breadcrumbSegments={breadcrumbSegments}
+          breadcrumbsMaxItems={breadcrumbsMaxItems}
+          handleBreadcrumbClick={handleBreadcrumbClick}
+          breadcrumbsContainerRef={breadcrumbsContainerRef as React.RefObject<HTMLDivElement>}
+          shouldShowInToolbar={shouldShowInToolbar}
+          hasPreviousImage={hasPreviousImage}
+          hasNextImage={hasNextImage}
+          onPreviousImage={handlePreviousImage}
+          onNextImage={handleNextImage}
+        />
+      ) : loading ? (
         <FileListSkeleton
           isSmallScreen={isSmallScreen}
           itemCount={8}
