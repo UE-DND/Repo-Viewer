@@ -27,6 +27,9 @@ export interface SearchIndexResultItem {
 
 const SNIPPET_MAX_LENGTH = 180;
 const SNIPPET_CONTEXT = 60;
+const MIN_DOCFIND_LIMIT = 100;
+const DOCFIND_LIMIT_GROWTH = 2;
+const MAX_DOCFIND_LIMIT = 1000;
 
 function normalizeExtensions(extensions?: string[]): Set<string> | null {
   if (extensions === undefined) {
@@ -170,13 +173,12 @@ export async function searchIndex(options: SearchIndexSearchOptions): Promise<Se
   const extensionFilter = normalizeExtensions(options.extensions);
   const pathPrefix = options.pathPrefix?.trim().toLowerCase() ?? "";
   const limit = options.limit ?? 100;
+  const hasFilters = pathPrefix.length > 0 || extensionFilter !== null;
 
   const results: SearchIndexResultItem[] = [];
 
-  for (const branch of indexedBranches) {
-    const searchHandler = await getDocfindSearchHandler(branch, options.signal);
-    const branchResults = await searchHandler(keyword, limit);
-
+  const collectBranchResults = (branch: string, branchResults: unknown[]): SearchIndexResultItem[] => {
+    const collected: SearchIndexResultItem[] = [];
     for (const rawResult of branchResults) {
       if (typeof rawResult !== "object" || rawResult === null) {
         continue;
@@ -224,8 +226,42 @@ export async function searchIndex(options: SearchIndexSearchOptions): Promise<Se
         item.downloadUrl = urls.downloadUrl;
       }
 
-      results.push(item);
+      collected.push(item);
+    }
+    return collected;
+  };
 
+  for (const branch of indexedBranches) {
+    const searchHandler = await getDocfindSearchHandler(branch, options.signal);
+    const baseLimit = hasFilters
+      ? Math.max(limit, MIN_DOCFIND_LIMIT)
+      : limit;
+    const maxLimit = hasFilters
+      ? Math.max(baseLimit * 10, MAX_DOCFIND_LIMIT)
+      : limit;
+
+    let fetchLimit = baseLimit;
+    let branchResults = await searchHandler(keyword, fetchLimit);
+    let branchItems = collectBranchResults(branch, branchResults);
+
+    // 有过滤条件时扩大取回量，避免过滤后结果不足
+    while (
+      hasFilters
+      && branchItems.length < limit
+      && fetchLimit < maxLimit
+      && branchResults.length >= fetchLimit
+    ) {
+      const nextLimit = Math.min(fetchLimit * DOCFIND_LIMIT_GROWTH, maxLimit);
+      if (nextLimit === fetchLimit) {
+        break;
+      }
+      fetchLimit = nextLimit;
+      branchResults = await searchHandler(keyword, fetchLimit);
+      branchItems = collectBranchResults(branch, branchResults);
+    }
+
+    for (const item of branchItems) {
+      results.push(item);
       if (results.length >= limit) {
         break;
       }
