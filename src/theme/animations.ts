@@ -1,10 +1,11 @@
+/**
+ * 动画定义模块
+ *
+ * 提供应用中使用的基础CSS动画，包括淡入淡出、缩放等效果。
+ * 使用MUI的keyframes API定义，可用于styled-components或sx属性。
+ */
+
 import { keyframes } from '@mui/system';
-
-
-
-
-
-
 
 /**
  * 淡入动画
