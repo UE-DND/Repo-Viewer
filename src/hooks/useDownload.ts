@@ -1,3 +1,12 @@
+/**
+ * @fileoverview 下载管理 Hook
+ *
+ * 提供 GitHub 仓库文件和文件夹的下载功能，支持单文件下载和文件夹打包为 ZIP 下载。
+ * 支持下载进度追踪、取消操作，使用 AbortController 实现请求中止。
+ *
+ * @module hooks/useDownload
+ */
+
 import { useReducer, useCallback, useRef } from 'react';
 import JSZip from 'jszip';
 import { saveAs } from 'file-saver';
@@ -12,7 +21,7 @@ import { requestManager } from '@/utils/request/requestManager';
 import { getForceServerProxy } from '@/services/github/config/ProxyForceManager';
 import { useI18n } from '@/contexts/I18nContext';
 
-// 下载状态初始值
+/** 下载状态初始值 */
 const initialDownloadState: DownloadState = {
   downloadingPath: null,
   downloadingFolderPath: null,
@@ -22,7 +31,15 @@ const initialDownloadState: DownloadState = {
   isCancelled: false
 };
 
-// 下载状态reducer
+/**
+ * 下载状态 Reducer
+ *
+ * 处理下载相关的所有状态变更，包括下载进度、处理文件数和取消状态。
+ *
+ * @param state - 当前下载状态
+ * @param action - 下载动作
+ * @returns 更新后的下载状态
+ */
 function downloadReducer(state: DownloadState, action: DownloadAction): DownloadState {
   switch (action.type) {
     case 'SET_DOWNLOADING_FILE':
