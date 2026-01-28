@@ -17,7 +17,7 @@
 - **克隆仓库**
 
     ```bash
-    git clone https://github.com/UE-DND/Repo-Viewer.git
+    git clone https://github.com/CQUT-OpenProject/Repo-Viewer.git
     cd Repo-Viewer
     ```
 

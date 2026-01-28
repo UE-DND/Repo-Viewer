@@ -6,7 +6,7 @@
   <p>
     <strong>基于 Material Design 3设计风格的 GitHub仓库浏览应用</strong>
     &nbsp;&nbsp;
-    <a href="https://deepwiki.com/UE-DND/Repo-Viewer">
+    <a href="https://deepwiki.com/CQUT-OpenProject/Repo-Viewer">
       <img src="https://deepwiki.com/badge.svg" alt="Ask DeepWiki">
     </a>
   </p>
@@ -86,8 +86,8 @@ Repo-Viewer 使用 docfind 生成静态索引并随站点发布。构建时运�
 
 ## 贡献者
 
-[![Contributors](https://contrib.rocks/image?repo=UE-DND/Repo-Viewer)](https://github.com/UE-DND/Repo-Viewer/graphs/contributors)
+[![Contributors](https://contrib.rocks/image?repo=CQUT-OpenProject/Repo-Viewer)](https://github.com/CQUT-OpenProject/Repo-Viewer/graphs/contributors)
 
 ## Stars
 
-![Star History](https://api.star-history.com/svg?repos=UE-DND/Repo-Viewer&type=Date)
+![Star History](https://api.star-history.com/svg?repos=CQUT-OpenProject/Repo-Viewer&type=Date)
