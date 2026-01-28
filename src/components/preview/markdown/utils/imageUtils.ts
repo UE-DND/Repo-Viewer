@@ -82,7 +82,7 @@ export const tryDirectImageLoad = (imgSrc: string): string | null => {
 
     const proxy = "https://cdn.jsdelivr.net/gh";
     const currentProxy = GitHub.Proxy.getCurrentProxyService();
-    const repoOwner = currentProxy.includes("Royfor12") ? "Royfor12" : "UE-DND";
+    const repoOwner = currentProxy.includes("Royfor12") ? "Royfor12" : "CQUT-OpenProject";
     const repoName = currentProxy.includes("CQUT-Course-Guide-Sharing-Scheme")
       ? "CQUT-Course-Guide-Sharing-Scheme"
       : "Repo-Viewer";

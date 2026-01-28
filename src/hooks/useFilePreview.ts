@@ -1,3 +1,12 @@
+/**
+ * @fileoverview 文件预览 Hook
+ *
+ * 提供 GitHub 仓库文件的预览功能，支持 Markdown、文本、图片和 PDF 文件的预览。
+ * 集成 URL 参数管理和浏览器历史导航，支持后退按钮关闭预览。
+ *
+ * @module hooks/useFilePreview
+ */
+
 import { useReducer, useCallback, useRef, useState, useEffect } from 'react';
 import type { RefObject } from 'react';
 import { useTheme } from '@mui/material';
@@ -9,6 +18,7 @@ import { getPreviewFromUrl, updateUrlWithHistory, hasPreviewParam } from '@/util
 import { getForceServerProxy } from '@/services/github/config/ProxyForceManager';
 import { useI18n } from '@/contexts/I18nContext';
 
+/** 预览状态初始值 */
 const initialPreviewState: PreviewState = {
   previewContent: null,
   previewingItem: null,
@@ -20,6 +30,16 @@ const initialPreviewState: PreviewState = {
   loadingImagePreview: false,
   imageError: null
 };
+
+/**
+ * 预览状态 Reducer
+ *
+ * 处理预览相关的所有状态变更，包括 Markdown/文本预览、图片预览和 PDF 预览。
+ *
+ * @param state - 当前预览状态
+ * @param action - 预览动作
+ * @returns 更新后的预览状态
+ */
 function previewReducer(state: PreviewState, action: PreviewAction): PreviewState {
   switch (action.type) {
     case 'RESET_PREVIEW':

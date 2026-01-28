@@ -1,3 +1,10 @@
+/**
+ * 文本文件预览组件模块
+ *
+ * 提供代码文件的预览功能，包括语法高亮、行号显示、自动换行、
+ * 虚拟滚动优化、复制到剪贴板等特性。支持大文件的性能优化渲染。
+ */
+
 import React, { memo, useCallback, useEffect, useMemo, useState } from "react";
 import {
   Box,
@@ -24,13 +31,25 @@ import { detectLanguage } from "@/utils/content/languageDetector";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import { useContainerSize } from "@/components/preview/image/hooks";
 
+/** 等宽字体栈 */
 const MONO_FONT_STACK =
   "'JetBrains Mono', 'Fira Code', 'SFMono-Regular', ui-monospace, 'Source Code Pro', Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace";
 
+/**
+ * 文本预览内容组件属性接口
+ * 继承TextPreviewProps，但要求content为必填字符串
+ */
 interface TextPreviewContentProps extends Omit<TextPreviewProps, "content" | "loading"> {
+  /** 文件内容字符串 */
   content: string;
 }
 
+/**
+ * 文本预览内容组件
+ *
+ * 渲染代码文件的内容，支持语法高亮、行号、虚拟滚动等功能。
+ * 使用memo优化，避免不必要的重新渲染。
+ */
 const TextPreviewContent: React.FC<TextPreviewContentProps> = memo(
   ({ content, isSmallScreen, previewingItem, onClose }) => {
     const theme = useTheme();

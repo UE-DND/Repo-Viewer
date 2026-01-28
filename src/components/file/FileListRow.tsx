@@ -1,3 +1,10 @@
+/**
+ * 文件列表行组件模块
+ *
+ * 提供虚拟列表的行渲染组件，用于文件列表的每一行。
+ * 集成动画效果和性能优化，支持动态高度和滚动优化。
+ */
+
 import type { CSSProperties, ReactElement } from "react";
 import { motion } from "framer-motion";
 import type { MotionStyle } from "framer-motion";
@@ -7,6 +14,15 @@ import FileListItem from "./FileListItem";
 import { getDynamicItemVariants, optimizedAnimationStyle } from "./utils/fileListAnimations";
 import type { VirtualListItemData } from "./utils/types";
 
+/**
+ * 文件列表行组件
+ *
+ * react-window虚拟列表的行渲染组件，负责渲染单个文件项。
+ * 包含动画效果和滚动性能优化。
+ *
+ * @param props - react-window提供的行组件属性
+ * @returns 渲染的文件列表行元素
+ */
 const RowComponent = ({
   ariaAttributes,
   index,
