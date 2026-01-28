@@ -1,3 +1,10 @@
+/**
+ * 索引状态组件
+ *
+ * 显示搜索索引的状态信息，包括加载中、就绪、错误等状态。
+ * 提供刷新功能以重新检测索引状态。
+ */
+
 import React, { useMemo } from "react";
 import {
   Alert,
@@ -15,20 +22,36 @@ import { useI18n } from "@/contexts/I18nContext";
 import type { InterpolationOptions } from "@/utils/i18n/types";
 import { SearchIndexErrorCode } from "@/services/github/core/searchIndex/errors";
 
+/** 默认回退索引时间戳 */
 const FALLBACK_INDEX_TIME = Date.now();
 
+/**
+ * 索引状态组件属性接口
+ */
 interface IndexStatusProps {
+  /** 是否启用索引 */
   enabled: boolean;
+  /** 是否正在加载 */
   loading: boolean;
+  /** 错误信息 */
   error: { message: string; code?: SearchIndexErrorCode } | null;
+  /** 索引是否就绪 */
   ready: boolean;
+  /** 已索引的分支列表 */
   indexedBranches: string[];
+  /** 最后更新时间戳 */
   lastUpdatedAt: number | undefined;
+  /** 刷新回调函数 */
   onRefresh: () => void;
 }
 
+/**
+ * 错误场景信息接口
+ */
 interface ErrorScenario {
+  /** 错误标题 */
   title: string;
+  /** 错误描述列表 */
   description: string[];
 }
 
