@@ -1,4 +1,4 @@
-import React, { useMemo, useEffect } from "react";
+import React, { useMemo, useEffect, useState } from "react";
 import { Container, useTheme, useMediaQuery, Box, Portal } from "@mui/material";
 import BreadcrumbNavigation from "@/components/layout/BreadcrumbNavigation";
 import FileList from "@/components/file/FileList";
@@ -139,6 +139,8 @@ const MainContent: React.FC<MainContentProps> = ({ showBreadcrumbInToolbar }) =>
 
   const isHomePage = breadcrumbSegments.length <= 1;
   const shouldShowInToolbar = showBreadcrumbInToolbar && !isHomePage;
+  const [toolbarBreadcrumbContainer, setToolbarBreadcrumbContainer] =
+    useState<HTMLDivElement | null>(null);
 
   // 使用面包屑布局 Hook
   const { breadcrumbsMaxItems, breadcrumbsContainerRef } = useBreadcrumbLayout({
@@ -247,11 +249,15 @@ const MainContent: React.FC<MainContentProps> = ({ showBreadcrumbInToolbar }) =>
     };
   }, [currentPath, previewState.previewingItem, previewState.previewingImageItem]);
 
-  // 获取顶部栏面包屑容器
-  const toolbarBreadcrumbContainer =
-    typeof document !== "undefined"
-      ? document.getElementById("toolbar-breadcrumb-container")
-      : null;
+  // 吸顶切换时在 effect 阶段重新解析容器，避免渲染阶段拿到空节点
+  useEffect(() => {
+    if (typeof document === "undefined") {
+      return;
+    }
+
+    const container = document.getElementById("toolbar-breadcrumb-container");
+    setToolbarBreadcrumbContainer(container as HTMLDivElement | null);
+  }, [showBreadcrumbInToolbar]);
 
   // 渲染面包屑导航组件
   const breadcrumbNavigation = (
