@@ -83,7 +83,7 @@ export const useFilePreview = (
   const previewRequestIdRef = useRef(0);
   const previewOpenedAtRef = useRef<number | null>(null);
 
-  const trackPreviewClose = useCallback((item: GitHubContent) => {
+  const trackPreviewClose = React.useCallback((item: GitHubContent) => {
     const type = getPreviewType(item.name);
     if (type === null) {
       return;
