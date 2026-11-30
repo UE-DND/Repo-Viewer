@@ -20,6 +20,14 @@ interface LoadContentsOptions {
   silent?: boolean;
 }
 
+const buildContentsSignature = (data: GitHubContent[]): string => {
+  if (data.length === 0) {
+    return "";
+  }
+
+  return data.map((item) => `${item.path}:${item.sha}:${item.type}`).join("|");
+};
+
 /**
  * 内容加载 Hook
  *
@@ -44,18 +52,15 @@ export function useContentLoading(path: string, branch: string): ContentLoadingS
   const revalidateKeyRef = useRef<string | null>(null);
   const skippedByThemeRef = useRef<boolean>(false);
 
-  const buildContentsSignature = React.useCallback((data: GitHubContent[]): string => {
-    if (data.length === 0) {
-      return "";
-    }
+  useEffect(() => {
+    currentPathRef.current = path;
+    currentBranchRef.current = branch;
+  }, [path, branch]);
 
-    return data.map((item) => `${item.path}:${item.sha}:${item.type}`).join("|");
-  }, []);
-
-  currentPathRef.current = path;
-  currentBranchRef.current = branch;
-  contentsRef.current = contents;
-  lastSignatureRef.current = buildContentsSignature(contents);
+  useEffect(() => {
+    contentsRef.current = contents;
+    lastSignatureRef.current = buildContentsSignature(contents);
+  }, [contents]);
 
   const displayError = React.useCallback((message: string) => {
     setError(message);
@@ -77,7 +82,7 @@ export function useContentLoading(path: string, branch: string): ContentLoadingS
   );
 
   const loadContents = React.useCallback(
-    async (options?: LoadContentsOptions) => {
+    async function loadContentsImpl(options?: LoadContentsOptions) {
       const hasExistingContent = contentsRef.current.length > 0;
       const silent = options?.silent === true;
       const forceRefresh = options?.forceRefresh === true;
@@ -142,7 +147,7 @@ export function useContentLoading(path: string, branch: string): ContentLoadingS
               if (currentKey !== revalidateKey) {
                 return;
               }
-              void loadContents({ forceRefresh: true, silent: true });
+              void loadContentsImpl({ forceRefresh: true, silent: true });
             }, 300);
           }
         }
@@ -174,7 +179,7 @@ export function useContentLoading(path: string, branch: string): ContentLoadingS
         }
       }
     },
-    [buildContentsSignature, displayError, filterContents],
+    [displayError, filterContents],
   );
 
   // 监听路径、分支或刷新触发器的变化

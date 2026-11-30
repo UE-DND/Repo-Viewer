@@ -6,6 +6,37 @@ import type { BranchManagementState } from "./types";
 
 const DEFAULT_BRANCH = GitHub.Branch.getDefaultBranchName();
 
+const mergeBranchNames = (
+  prev: string[],
+  branchesToMerge: string[],
+  activeBranch: string,
+): string[] => {
+  const branchSet = new Set(prev);
+  branchesToMerge.forEach((name) => {
+    const trimmed = name.trim();
+    if (trimmed.length > 0) {
+      branchSet.add(trimmed);
+    }
+  });
+  branchSet.add(DEFAULT_BRANCH);
+  branchSet.add(activeBranch);
+
+  const branchArray = Array.from(branchSet);
+  // 按字母顺序排序
+  branchArray.sort((a, b) => a.localeCompare(b, "zh-CN"));
+  // 默认分支排在最前面
+  branchArray.sort((a, b) => {
+    if (a === DEFAULT_BRANCH) {
+      return -1;
+    }
+    if (b === DEFAULT_BRANCH) {
+      return 1;
+    }
+    return 0;
+  });
+  return branchArray;
+};
+
 /**
  * 分支管理 Hook
  *
@@ -28,41 +59,19 @@ export function useBranchManagement(): BranchManagementState {
     return Array.from(new Set([DEFAULT_BRANCH, initial]));
   });
 
-  const [branchLoading, setBranchLoading] = useState<boolean>(false);
+  const [branchLoading, setBranchLoading] = useState<boolean>(true);
 
   const currentBranchRef = useRef<string>(currentBranch);
-  currentBranchRef.current = currentBranch;
+
+  useEffect(() => {
+    currentBranchRef.current = currentBranch;
+  }, [currentBranch]);
 
   const mergeBranchList = React.useCallback((branchesToMerge: string[]) => {
-    setBranches((prev) => {
-      const branchSet = new Set(prev);
-      branchesToMerge.forEach((name) => {
-        const trimmed = name.trim();
-        if (trimmed.length > 0) {
-          branchSet.add(trimmed);
-        }
-      });
-      branchSet.add(DEFAULT_BRANCH);
-      branchSet.add(currentBranchRef.current);
-
-      const branchArray = Array.from(branchSet);
-      // 按字母顺序排序
-      branchArray.sort((a, b) => a.localeCompare(b, "zh-CN"));
-      // 默认分支排在最前面
-      branchArray.sort((a, b) => {
-        if (a === DEFAULT_BRANCH) {
-          return -1;
-        }
-        if (b === DEFAULT_BRANCH) {
-          return 1;
-        }
-        return 0;
-      });
-      return branchArray;
-    });
+    setBranches((prev) => mergeBranchNames(prev, branchesToMerge, currentBranchRef.current));
   }, []);
 
-  const loadBranches = React.useCallback(async () => {
+  const refreshBranches = React.useCallback(async () => {
     setBranchLoading(true);
     try {
       const fetchedBranches = await GitHub.Branch.getBranches();
@@ -76,8 +85,31 @@ export function useBranchManagement(): BranchManagementState {
 
   // 初始加载分支列表
   useEffect(() => {
-    void loadBranches();
-  }, [loadBranches]);
+    let cancelled = false;
+
+    const loadInitialBranches = async (): Promise<void> => {
+      try {
+        const fetchedBranches = await GitHub.Branch.getBranches();
+        if (!cancelled) {
+          mergeBranchList(fetchedBranches);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          logger.error("获取分支列表失败:", error);
+        }
+      } finally {
+        if (!cancelled) {
+          setBranchLoading(false);
+        }
+      }
+    };
+
+    void loadInitialBranches();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [mergeBranchList]);
 
   const applyBranchState = React.useCallback(
     (branchName: string): string => {
@@ -142,6 +174,6 @@ export function useBranchManagement(): BranchManagementState {
     branches,
     branchLoading,
     setCurrentBranch,
-    refreshBranches: loadBranches,
+    refreshBranches,
   };
 }

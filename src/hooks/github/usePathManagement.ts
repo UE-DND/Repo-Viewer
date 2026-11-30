@@ -64,8 +64,11 @@ export function usePathManagement(branch: string): PathManagementState {
   const isRefreshInProgressRef = useRef(false);
   const refreshTargetPathRef = useRef<string | null>(null);
   const refreshLockTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  currentPathRef.current = currentPath;
-  currentBranchRef.current = branch;
+
+  useEffect(() => {
+    currentPathRef.current = currentPath;
+    currentBranchRef.current = branch;
+  }, [currentPath, branch]);
 
   const setCurrentPath = React.useCallback(
     (path: string, direction: NavigationDirection = "none") => {
