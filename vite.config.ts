@@ -1,6 +1,4 @@
 import { defineConfig, loadEnv } from "vite-plus";
-import autoprefixer from "autoprefixer";
-import tailwindcss from "@tailwindcss/postcss";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import babel from "@rolldown/plugin-babel";
 import { VitePWA } from "vite-plugin-pwa";
@@ -676,9 +674,7 @@ export default defineConfig({
     open: true,
   },
   css: {
-    postcss: {
-      plugins: [tailwindcss(), autoprefixer()],
-    },
+    transformer: "lightningcss",
   },
   resolve: {
     alias: [{ find: "@", replacement: path.resolve(rootDir, "src") }],

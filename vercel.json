@@ -40,6 +40,6 @@
     }
   ],
   "buildCommand": "./node_modules/.bin/vp build",
-  "installCommand": "npm ci --include=dev",
+  "installCommand": "pnpm install --frozen-lockfile --prod=false",
   "ignoreCommand": "[ \"$VERCEL_GIT_COMMIT_REF\" != \"master\" ]"
 }
