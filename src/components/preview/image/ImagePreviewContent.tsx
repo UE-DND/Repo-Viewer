@@ -282,7 +282,17 @@ const ImagePreviewContent: React.FC<ImagePreviewContentProps> = ({
           }}
         >
           {({ zoomIn, zoomOut, resetTransform }) => {
-            transformControlsRef.current = { zoomIn, zoomOut, resetTransform };
+            transformControlsRef.current = {
+              zoomIn: () => {
+                void zoomIn();
+              },
+              zoomOut: () => {
+                void zoomOut();
+              },
+              resetTransform: () => {
+                void resetTransform();
+              },
+            };
 
             return (
               <>

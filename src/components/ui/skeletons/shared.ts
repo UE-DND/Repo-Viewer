@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { alpha } from "@mui/material";
 import type { Theme } from "@mui/material";
-import type { SystemStyleObject } from "@mui/system";
+import type { CSSObject } from "@mui/material/styles";
 import { fadeAnimation, fadeOutAnimation } from "@/theme/animations";
 
 /**
@@ -12,7 +12,7 @@ import { fadeAnimation, fadeOutAnimation } from "@/theme/animations";
  * @param theme - Material-UI主题对象
  * @returns 骨架屏样式对象
  */
-export const getSkeletonStyles = (theme: Theme): SystemStyleObject<Theme> => ({
+export const getSkeletonStyles = (theme: Theme): CSSObject => ({
   backgroundColor: alpha(theme.palette.primary.main, 0.08),
   "&::after": {
     backgroundColor: alpha(theme.palette.primary.main, 0.12),
@@ -39,7 +39,7 @@ export const getSkeletonStyles = (theme: Theme): SystemStyleObject<Theme> => ({
  * @param isExiting - 是否正在退出
  * @returns 过渡动画样式对象
  */
-export const getContainerTransitionStyles = (isExiting: boolean): SystemStyleObject<Theme> => ({
+export const getContainerTransitionStyles = (isExiting: boolean): CSSObject => ({
   animation: isExiting
     ? `${fadeOutAnimation} 0.3s ease-in-out forwards`
     : `${fadeAnimation} 0.5s ease-in-out`,

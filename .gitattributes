@@ -38,11 +38,9 @@ Makefile text eol=lf
 .prettierrc* text eol=lf
 tsconfig*.json text eol=lf
 package.json text eol=lf
-package-lock.json text eol=lf
-yarn.lock text eol=lf
+pnpm-lock.yaml text eol=lf
+pnpm-workspace.yaml text eol=lf
 vercel.json text eol=lf
-postcss.config.js text eol=lf
-tailwind.config.js text eol=lf
 vite.config.ts text eol=lf
 
 # Binary files - explicitly set as binary to prevent corruption

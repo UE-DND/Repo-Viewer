@@ -5,7 +5,7 @@
  * 使用MUI的keyframes API定义，可用于styled-components或sx属性。
  */
 
-import { keyframes } from "@mui/system";
+import { keyframes } from "@mui/material/styles";
 
 /**
  * 淡入动画

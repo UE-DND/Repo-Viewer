@@ -39,5 +39,5 @@ max_line_length = off
 # Package files
 [package.json]
 
-[package-lock.json]
-insert_final_newline = false
+[pnpm-lock.yaml]
+insert_final_newline = true
