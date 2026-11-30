@@ -564,6 +564,10 @@ const createBuildArtifactsPlugin = (logger: Logger) => {
   let artifactTask: Promise<void> | null = null;
 
   const ensureBuildArtifacts = (): Promise<void> => {
+    if (process.env.VITEST === "true") {
+      return Promise.resolve();
+    }
+
     artifactTask ??= generateBuildArtifacts(logger).finally(() => {
       artifactTask = null;
     });
