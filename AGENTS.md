@@ -1,13 +1,13 @@
 # Repo-Viewer
 
-Repo-Viewer is a Material Design 3 GitHub repository browser built with React 19, TypeScript, MUI v7, Tailwind CSS v4 and Vite+ (`vp`) on Node `24.x`, paired with a Vercel serverless proxy (`/api/github`). `src/App.tsx`, `src/contexts/unified/` and `src/providers/` own the app shell, global state (`ContentContext`, `PreviewContext`, `DownloadContext`) and theming (`src/theme/`), while `src/components/` and `src/hooks/` own UI and view workflows. `src/services/github.ts` exposes the `GitHub` facade over `src/services/github/` (`core/`, `cache/`, `proxy/`, `schemas/`), and `src/config/` resolves environment configuration through `ConfigManager`. `api/github.ts` handles serverless GitHub API proxying and token rotation, and `scripts/` generates PWA icons (`generateIcons.mjs`) and initial-content hydration payloads (`generateInitialContent.ts`).
+Repo-Viewer is a Material Design 3 GitHub repository browser built with React 19, TypeScript, MUI v7, Lightning CSS and Vite+ (`vp`, `pnpm`) on Node `24.x`, paired with a Vercel serverless proxy (`/api/github`). `src/App.tsx`, `src/contexts/unified/` and `src/providers/` own the app shell, global state (`ContentContext`, `PreviewContext`, `DownloadContext`) and theming (`src/theme/`), while `src/components/` and `src/hooks/` own UI and view workflows. `src/services/github.ts` exposes the `GitHub` facade over `src/services/github/` (`core/`, `cache/`, `proxy/`, `schemas/`), and `src/config/` resolves environment configuration through `ConfigManager`. `api/github.ts` handles serverless GitHub API proxying and token rotation, and `scripts/` generates PWA icons (`generateIcons.mjs`) and initial-content hydration payloads (`generateInitialContent.ts`).
 
 ## Proxy, data and stability contracts
 
 - Resolve runtime config through `ConfigManager` and `ENV_MAPPING` (`.env.example`). In `vite.config.ts`, `GITHUB_PAT*` -> `VITE_GITHUB_PAT*` syncing is skipped in production-like mode (`isProdLike`); never expose server PATs in client API responses or attach auth headers to arbitrary asset fetches.
 - Route production (`!import.meta.env.DEV`) and `USE_TOKEN_MODE=true` GitHub requests through `/api/github` via `getForceServerProxy()`. In `api/github.ts`, keep `getFileContent` scoped to the configured repo (`path` and optional `branch`, rejecting the deprecated `url` parameter), restrict `getGitHubAsset` to `https:`, `GITHUB_ASSET_ALLOWED_HOSTS`, `maxRedirects: 0` and unauthenticated headers, and keep `TokenRotator` 5-minute backoff (`300000` ms) aligned with `src/shared/tokenRotator.ts`.
 - Guard directory responses with `assertGitHubContentsPayload` and validate payloads with `safeValidateGitHubContentsResponse` before normalizing or caching. Keep `CachePersistence` resilient to IndexedDB/LocalStorage errors (falling back to the in-memory `SmartCache` in `cacheState.ts`), and ensure `clearCaches()` resets persistent, fallback, batcher, branch-tree and proxy health state.
-- Gate `loadInitialContentPayload` on matching `repoOwner`, `repoName` and `repoBranch`, and gate README hydration on explicit payload metadata (`allowReadmeHydration: true`). Treat `public/pwa/`, `public/initial-content/` and `scripts/dist/` as generated build artifacts.
+- Gate `loadInitialContentPayload` on matching `repoOwner`, `repoName` and `repoBranch`, and gate README hydration on explicit payload metadata (`allowReadmeHydration: true`). Treat `public/pwa/` and `public/initial-content/` as generated build artifacts.
 - Preserve backward compatibility for `/api/github` query contracts, URL/branch/preview routing (`urlManager.ts`, `basePath.ts`, `#preview=`, `?branch=`, `VITE_BASE_PATH`) and persistent cache keys (`repo_viewer_content_cache_v2`, `repo_viewer_file_cache_v2`) unless a breaking change is explicitly authorized.
 
 ## TypeScript, React and localization
@@ -30,7 +30,7 @@ vp check
 vp test
 ```
 
-For changes affecting `vite.config.ts`, `scripts/`, `api/`, PWA configuration or bundling, also verify the production build (which compiles `scripts/` and runs `generateIcons.mjs` and `generateInitialContent.ts`):
+For changes affecting `vite.config.ts`, `scripts/`, `api/`, PWA configuration or bundling, also verify the production build (which runs `generateIcons.mjs` and `generateInitialContent.ts`):
 
 ```bash
 vp build
