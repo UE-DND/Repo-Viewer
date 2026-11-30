@@ -248,7 +248,7 @@ describe("downloadFolderAsZip", () => {
       body: {
         getReader: () => reader,
       },
-    })) as typeof fetch;
+    })) as unknown as typeof fetch;
     const showSaveFilePickerImpl = vi.fn(async () => ({
       createWritable: async () =>
         ({

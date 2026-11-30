@@ -127,9 +127,10 @@ export async function searchCodeWithApi(
   params.set("limit", limit.toString());
 
   try {
-    const response = await axios.get<ServerCodeSearchResponse>(`/api/github?${params.toString()}`, {
-      signal: options.signal,
-    });
+    const response = await axios.get<ServerCodeSearchResponse>(
+      `/api/github?${params.toString()}`,
+      options.signal !== undefined ? { signal: options.signal } : undefined,
+    );
     const payload = response.data;
 
     if (payload.status !== "success" || !Array.isArray(payload.data?.items)) {

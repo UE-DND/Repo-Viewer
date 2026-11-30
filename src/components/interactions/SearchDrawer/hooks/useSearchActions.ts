@@ -1,7 +1,7 @@
 import { GitHub } from "@/services/github";
 import { logger, trackEvent } from "@/utils/logging/logger";
 import type { RepoSearchExecutionResult, RepoSearchItem } from "@/hooks/github/useRepoSearch";
-import type { GitHubContent } from "@/types";
+import type { GitHubContent, PreviewOpenTrigger } from "@/types";
 
 interface UseSearchActionsProps {
   search: {
@@ -15,7 +15,7 @@ interface UseSearchActionsProps {
   setCurrentBranch: (branch: string) => void;
   navigateTo: (path: string, direction: "forward") => void;
   findFileItemByPath: (path: string) => GitHubContent | undefined;
-  selectFile: (file: GitHubContent) => void | Promise<void>;
+  selectFile: (file: GitHubContent, trigger?: PreviewOpenTrigger) => void | Promise<void>;
   onClose: () => void;
 }
 

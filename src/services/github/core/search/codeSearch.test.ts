@@ -81,7 +81,7 @@ describe("searchCodeWithApi", () => {
     expect(url).toContain("pathPrefix=docs");
     expect(url).toContain("extensions=md%2Cts");
     expect(url).toContain("limit=50");
-    expect(config).toEqual({ signal: undefined });
+    expect(config).toBeUndefined();
 
     expect(results).toHaveLength(2);
     const first = results[0];

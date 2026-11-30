@@ -70,19 +70,17 @@ const RowComponent = ({
     ...optimizedAnimationStyle,
   };
 
-  const currentVariants = shouldReduceMotion
-    ? undefined
-    : getDynamicItemVariants(scrollSpeed, isScrolling);
+  const motionProps = shouldReduceMotion
+    ? { initial: false as const }
+    : {
+        variants: getDynamicItemVariants(scrollSpeed, isScrolling),
+        initial: "hidden" as const,
+        animate: "visible" as const,
+      };
 
   return (
     <div style={adjustedStyle} className="file-list-item-container" {...ariaAttributes}>
-      <m.div
-        style={innerStyle}
-        variants={currentVariants}
-        custom={index}
-        initial={shouldReduceMotion ? false : "hidden"}
-        animate={shouldReduceMotion ? undefined : "visible"}
-      >
+      <m.div style={innerStyle} custom={index} {...motionProps}>
         <FileListItem
           key={item.path}
           item={item}

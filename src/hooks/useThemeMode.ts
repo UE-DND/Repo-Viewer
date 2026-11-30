@@ -120,6 +120,8 @@ export const useThemeMode = (): {
         window.clearTimeout(refreshTimeout);
       };
     }
+
+    return undefined;
   }, []);
 
   useEffect(() => {

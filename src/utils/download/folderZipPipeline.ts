@@ -1,10 +1,14 @@
 import { saveAs } from "file-saver";
-import { Zip, ZipDeflate } from "fflate";
+import { Zip, ZipDeflate, type DeflateOptions } from "fflate";
 
 import { createAbortError, isAbortError } from "@/utils/network/abort";
 
 const ZIP_MIME_TYPE = "application/zip";
-const DEFAULT_COMPRESSION_LEVEL = 6;
+type ZipCompressionLevel = NonNullable<DeflateOptions["level"]>;
+const DEFAULT_COMPRESSION_LEVEL: ZipCompressionLevel = 6;
+
+const toArrayBufferView = (chunk: Uint8Array): Uint8Array<ArrayBuffer> =>
+  chunk.buffer instanceof ArrayBuffer ? (chunk as Uint8Array<ArrayBuffer>) : new Uint8Array(chunk);
 
 interface SaveAsLike {
   (data: Blob, filename: string): void;
@@ -39,7 +43,7 @@ export interface DownloadFolderAsZipOptions {
   signal: AbortSignal;
   archiveName: string;
   outputSink?: ZipOutputSink;
-  compressionLevel?: number;
+  compressionLevel?: ZipCompressionLevel;
   onFileComplete?: (processedCount: number, totalFiles: number) => void;
   onFileError?: (file: FolderDownloadEntry, error: Error) => void;
   fetchImpl?: typeof fetch;
@@ -48,7 +52,7 @@ export interface DownloadFolderAsZipOptions {
 }
 
 class BlobZipOutputSink implements ZipOutputSink {
-  private readonly chunks: Uint8Array[] = [];
+  private readonly chunks: Uint8Array<ArrayBuffer>[] = [];
   private closed = false;
   private aborted = false;
 
@@ -62,7 +66,7 @@ class BlobZipOutputSink implements ZipOutputSink {
       return;
     }
 
-    this.chunks.push(chunk);
+    this.chunks.push(toArrayBufferView(chunk));
   }
 
   async close(): Promise<void> {
@@ -92,7 +96,7 @@ class NativeFileZipOutputSink implements ZipOutputSink {
       return;
     }
 
-    await this.writable.write(chunk);
+    await this.writable.write(toArrayBufferView(chunk));
   }
 
   async close(): Promise<void> {
@@ -225,7 +229,7 @@ const appendFileToZip = async (
   file: FolderDownloadEntry,
   fetchImpl: typeof fetch,
   signal: AbortSignal,
-  compressionLevel: number,
+  compressionLevel: ZipCompressionLevel,
 ): Promise<void> => {
   throwIfAborted(signal);
 

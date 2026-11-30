@@ -284,7 +284,7 @@ const MainContent: React.FC<MainContentProps> = ({ showBreadcrumbInToolbar }) =>
       breadcrumbsContainerRef={breadcrumbsContainerRef as React.RefObject<HTMLDivElement>}
       compact={true}
       showBackButton={showPreviewPage}
-      onBack={showPreviewPage ? closePreview : undefined}
+      {...(showPreviewPage ? { onBack: closePreview } : {})}
     />
   );
 

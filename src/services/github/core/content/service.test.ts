@@ -101,7 +101,7 @@ describe("content service abort handling", () => {
   });
 
   it("propagates abort to direct fetch requests", async () => {
-    let fetchSignal: AbortSignal | undefined;
+    let fetchSignal: AbortSignal | null | undefined;
     let resolveFetchStarted: (() => void) | null = null;
     const fetchStarted = new Promise<void>((resolve) => {
       resolveFetchStarted = resolve;
@@ -169,7 +169,7 @@ describe("content service abort handling", () => {
   });
 
   it("propagates abort to file content fetch requests", async () => {
-    let fetchSignal: AbortSignal | undefined;
+    let fetchSignal: AbortSignal | null | undefined;
     let resolveFetchStarted: (() => void) | null = null;
     const fetchStarted = new Promise<void>((resolve) => {
       resolveFetchStarted = resolve;
@@ -217,7 +217,7 @@ describe("content service abort handling", () => {
   });
 
   it("prefers direct proxy URL for file content requests", async () => {
-    const fetchMock = vi.fn(async () => ({
+    const fetchMock = vi.fn(async (_url: RequestInfo | URL) => ({
       ok: true,
       status: 200,
       statusText: "OK",

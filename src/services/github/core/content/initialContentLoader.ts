@@ -23,46 +23,58 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
 
 const isInitialContentManifest = (value: unknown): value is InitialContentManifest => {
-  if (!isRecord(value) || !isRecord(value.repo) || !isRecord(value.branches)) {
+  if (!isRecord(value)) {
+    return false;
+  }
+
+  const repo = value["repo"];
+  const branches = value["branches"];
+  if (!isRecord(repo) || !isRecord(branches)) {
     return false;
   }
 
   if (
-    typeof value.version !== "number" ||
-    typeof value.generatedAt !== "string" ||
-    typeof value.repo.owner !== "string" ||
-    typeof value.repo.name !== "string"
+    typeof value["version"] !== "number" ||
+    typeof value["generatedAt"] !== "string" ||
+    typeof repo["owner"] !== "string" ||
+    typeof repo["name"] !== "string"
   ) {
     return false;
   }
 
-  return Object.values(value.branches).every(
-    (entry) => isRecord(entry) && typeof entry.payloadPath === "string",
+  return Object.values(branches).every(
+    (entry) => isRecord(entry) && typeof entry["payloadPath"] === "string",
   );
 };
 
 const isInitialContentPayload = (value: unknown): value is InitialContentHydrationPayload => {
-  if (!isRecord(value) || !isRecord(value.repo)) {
+  if (!isRecord(value)) {
+    return false;
+  }
+
+  const repo = value["repo"];
+  const directories = value["directories"];
+  if (!isRecord(repo)) {
     return false;
   }
 
   if (
-    typeof value.version !== "number" ||
-    typeof value.generatedAt !== "string" ||
-    typeof value.branch !== "string" ||
-    typeof value.repo.owner !== "string" ||
-    typeof value.repo.name !== "string" ||
-    !Array.isArray(value.directories) ||
-    !Array.isArray(value.files)
+    typeof value["version"] !== "number" ||
+    typeof value["generatedAt"] !== "string" ||
+    typeof value["branch"] !== "string" ||
+    typeof repo["owner"] !== "string" ||
+    typeof repo["name"] !== "string" ||
+    !Array.isArray(directories) ||
+    !Array.isArray(value["files"])
   ) {
     return false;
   }
 
-  return value.directories.every(
+  return directories.every(
     (directory) =>
       isRecord(directory) &&
-      typeof directory.path === "string" &&
-      Array.isArray(directory.contents),
+      typeof directory["path"] === "string" &&
+      Array.isArray(directory["contents"]),
   );
 };
 

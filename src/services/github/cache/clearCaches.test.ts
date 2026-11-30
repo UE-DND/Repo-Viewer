@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import type { GitHubContent } from "@/types";
 
 const initializeMock = vi.fn();
 const clearAllCachesMock = vi.fn();
@@ -22,7 +23,9 @@ vi.mock("../core/search/trees", () => ({
   clearBranchTreeCache: vi.fn(),
 }));
 
-const STALE_ITEMS = [{ name: "stale.txt", path: "stale.txt", type: "file", sha: "s" }];
+const STALE_ITEMS: GitHubContent[] = [
+  { name: "stale.txt", path: "stale.txt", type: "file", sha: "s", download_url: null },
+];
 
 describe("clearCaches", () => {
   beforeEach(() => {

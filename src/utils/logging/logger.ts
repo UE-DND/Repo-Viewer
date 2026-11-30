@@ -2,7 +2,7 @@ import { track } from "@vercel/analytics";
 import { shouldLog } from "./filters";
 import type { CoreLogLevel, Logger } from "./types";
 import { configManager, getDeveloperConfig, type Config } from "@/config";
-import type { AppError } from "@/types";
+import type { GitHubError } from "@/types";
 
 declare const __APP_VERSION__: string;
 
@@ -44,7 +44,7 @@ function reportErrorToVercel(args: unknown[], error?: Error): void {
     return;
   }
 
-  const appError = error as Partial<AppError> | undefined;
+  const appError = error as Partial<GitHubError> | undefined;
   track("app_error", {
     message,
     ...(error?.stack !== undefined ? { stack: error.stack.slice(0, MAX_STACK_LENGTH) } : {}),

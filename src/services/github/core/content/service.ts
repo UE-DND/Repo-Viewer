@@ -108,7 +108,10 @@ export async function getContents(
       query.set("action", "getContents");
       query.set("path", path);
       query.set("branch", branch);
-      const { data } = await axios.get<unknown>(`/api/github?${query.toString()}`, { signal });
+      const { data } = await axios.get<unknown>(
+        `/api/github?${query.toString()}`,
+        signal !== undefined ? { signal } : undefined,
+      );
       rawData = data;
       logger.debug(`通过服务端API获取内容: ${path}`);
     } else {
@@ -210,7 +213,7 @@ export async function getFileContent(fileUrl: string, signal?: AbortSignal): Pro
 
   try {
     const fetchTextByUrl = async (targetUrl: string): Promise<string> => {
-      const response = await fetch(targetUrl, { signal });
+      const response = await fetch(targetUrl, signal !== undefined ? { signal } : undefined);
       if (!response.ok) {
         throw handleApiError(response, targetUrl);
       }

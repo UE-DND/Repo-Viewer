@@ -277,7 +277,7 @@ const ImagePreviewContent: React.FC<ImagePreviewContentProps> = ({
           wheel={{ disabled: hasError }}
           pinch={{ disabled: hasError }}
           panning={{ disabled: hasError || (isSmallScreen && currentScale === 1) }}
-          onTransform={(ref, state) => {
+          onTransform={(_ref, state) => {
             onTransformed(state.scale);
           }}
         >
