@@ -1,4 +1,4 @@
-import { defineConfig, loadEnv } from "vite-plus";
+import { defineConfig, lazyPlugins, loadEnv } from "vite-plus";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import babel from "@rolldown/plugin-babel";
 import { VitePWA } from "vite-plugin-pwa";
@@ -22,8 +22,10 @@ const getPwaIconVersion = (): string => {
   return createHash("sha256").update(readFileSync(iconSvgPath)).digest("hex").slice(0, 8);
 };
 
-const PWA_ICON_VERSION = getPwaIconVersion();
-const pwaIconSrc = (fileName: string): string => `pwa/${fileName}?v=${PWA_ICON_VERSION}`;
+const createPwaIconSrc =
+  (version: string) =>
+  (fileName: string): string =>
+    `pwa/${fileName}?v=${version}`;
 
 const colors = {
   reset: "\x1b[0m",
@@ -245,19 +247,22 @@ const runNodeCommand = (args: string[], label: string): Promise<void> =>
 
 const generateBuildArtifacts = async (logger: Logger): Promise<void> => {
   logger.info("Generating build-time artifacts");
-  await runNodeCommand(
-    [path.resolve(rootDir, "node_modules/typescript/bin/tsc"), "-p", "scripts/tsconfig.json"],
-    "TypeScript prebuild",
-  );
   await runNodeCommand([path.resolve(rootDir, "scripts/generateIcons.mjs")], "generateIcons");
   await runNodeCommand(
-    [path.resolve(rootDir, "scripts/dist/generateInitialContent.js")],
+    [path.resolve(rootDir, "scripts/generateInitialContent.ts")],
     "generateInitialContent",
   );
 };
 
-const createPwaPlugin = (siteTitle: string, siteDescription: string, baseUrl: string) =>
-  VitePWA({
+const createPwaPlugin = (
+  siteTitle: string,
+  siteDescription: string,
+  baseUrl: string,
+  pwaIconVersion: string,
+) => {
+  const pwaIconSrc = createPwaIconSrc(pwaIconVersion);
+
+  return VitePWA({
     registerType: "prompt",
     injectRegister: false,
     includeAssets: [
@@ -339,6 +344,7 @@ const createPwaPlugin = (siteTitle: string, siteDescription: string, baseUrl: st
       enabled: false,
     },
   });
+};
 
 const createProxyConfig = (requestLogger: ReturnType<typeof createRequestLoggerMiddleware>) => ({
   "/github-api": {
@@ -413,45 +419,29 @@ const CODE_SPLITTING_GROUPS = [
   priority: (list.length - index) * 10,
 }));
 
-const createRuntimeConfigPlugin = (
-  requestLogger: ReturnType<typeof createRequestLoggerMiddleware>,
-) => ({
-  name: "repo-runtime-config",
-  config() {
-    return {
-      build: {
-        rolldownOptions: {
-          output: {
-            codeSplitting: {
-              groups: CODE_SPLITTING_GROUPS,
-            },
-            chunkFileNames: (chunkInfo: { name?: string | null }) => {
-              if (chunkInfo.name?.includes("preview")) {
-                return "assets/preview/[name]-[hash].js";
-              }
-              if (chunkInfo.name?.includes("vendor")) {
-                return "assets/vendor/[name]-[hash].js";
-              }
-              return "assets/js/[name]-[hash].js";
-            },
-            assetFileNames: (assetInfo: { name?: string | undefined }) => {
-              if (assetInfo.name?.endsWith(".css")) {
-                if (assetInfo.name.includes("katex")) {
-                  return "assets/css/vendor/katex-[hash][extname]";
-                }
-                return "assets/css/[name]-[hash][extname]";
-              }
-              return "assets/[ext]/[name]-[hash][extname]";
-            },
-          },
-        },
-      },
-      server: {
-        proxy: createProxyConfig(requestLogger),
-      },
-    };
+const ROLLDOWN_OUTPUT_OPTIONS = {
+  codeSplitting: {
+    groups: CODE_SPLITTING_GROUPS,
   },
-});
+  chunkFileNames: (chunkInfo: { name?: string | null }) => {
+    if (chunkInfo.name?.includes("preview")) {
+      return "assets/preview/[name]-[hash].js";
+    }
+    if (chunkInfo.name?.includes("vendor")) {
+      return "assets/vendor/[name]-[hash].js";
+    }
+    return "assets/js/[name]-[hash].js";
+  },
+  assetFileNames: (assetInfo: { name?: string | undefined }) => {
+    if (assetInfo.name?.endsWith(".css")) {
+      if (assetInfo.name.includes("katex")) {
+        return "assets/css/vendor/katex-[hash][extname]";
+      }
+      return "assets/css/[name]-[hash][extname]";
+    }
+    return "assets/[ext]/[name]-[hash][extname]";
+  },
+};
 
 const createGithubApiMiddleware = (logger: Logger) => {
   return async (req: any, res: any, next: () => void): Promise<void> => {
@@ -543,12 +533,12 @@ const createVercelApiHandlerPlugin = (logger: Logger) => ({
   },
 });
 
-const createPwaIconVersionHtmlPlugin = () => ({
+const createPwaIconVersionHtmlPlugin = (pwaIconVersion: string) => ({
   name: "inject-pwa-icon-version",
   transformIndexHtml: {
     order: "pre" as const,
     handler(html: string) {
-      return html.replaceAll("__PWA_ICON_VERSION__", PWA_ICON_VERSION);
+      return html.replaceAll("__PWA_ICON_VERSION__", pwaIconVersion);
     },
   },
 });
@@ -581,125 +571,128 @@ const createBuildArtifactsPlugin = (logger: Logger) => {
   };
 };
 
-const mode = process.env.MODE ?? process.env.NODE_ENV ?? "development";
-const env = loadEnv(mode, process.cwd(), "");
-const isProdLike = mode === "production" || process.env.NODE_ENV === "production";
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, rootDir, "");
+  const isProdLike = mode === "production" || process.env.NODE_ENV === "production";
+  const isTestMode = mode === "test" || process.env.VITEST === "true";
 
-applyEnvMappingForVite(env, isProdLike);
+  applyEnvMappingForVite(env, isProdLike);
 
-const DEVELOPER_MODE = (env.VITE_DEVELOPER_MODE || env.DEVELOPER_MODE) === "true";
-const APP_BASE_URL = normalizeBaseUrl(env.VITE_BASE_PATH ?? process.env.VITE_BASE_PATH);
-const PWA_SITE_TITLE = normalizeEnvValue(env.VITE_SITE_TITLE ?? env.SITE_TITLE) ?? "Repo-Viewer";
-const PWA_SITE_DESCRIPTION =
-  normalizeEnvValue(env.VITE_SITE_DESCRIPTION ?? env.SITE_DESCRIPTION) ??
-  "基于MD3设计语言的GitHub仓库浏览应用";
-const logger = createLogger(DEVELOPER_MODE);
-const requestLogger = createRequestLoggerMiddleware(logger);
-export default defineConfig({
-  base: APP_BASE_URL,
-  lint: {
-    plugins: ["typescript", "unicorn", "react"],
-    ignorePatterns: [".vite/**", "dist/**", "node_modules/**", "scripts/**", "vite.config.ts"],
-    rules: {
-      "@typescript-eslint/no-explicit-any": "warn",
-      "@typescript-eslint/no-floating-promises": "error",
-      "@typescript-eslint/no-misused-promises": "error",
-      "@typescript-eslint/no-non-null-assertion": "error",
-      "@typescript-eslint/return-await": ["error", "in-try-catch"],
-      "@typescript-eslint/prefer-nullish-coalescing": "warn",
-      "@typescript-eslint/prefer-optional-chain": "warn",
-      "react-hooks/rules-of-hooks": "error",
-      "react-hooks/exhaustive-deps": "error",
-      "no-restricted-imports": [
-        "error",
-        {
-          paths: [
-            {
-              name: "react",
-              importNames: ["memo", "useCallback"],
-              message:
-                "React Compiler is enabled for this project. Prefer plain functions and component declarations; use React.useCallback only for documented semantic identity requirements.",
-            },
-          ],
-        },
-      ],
-      eqeqeq: ["error", "always"],
-      curly: ["error", "all"],
-      "no-console": ["warn", { allow: ["warn", "error"] }],
-      "no-unused-vars": [
-        "warn",
-        {
-          argsIgnorePattern: "^_",
-          varsIgnorePattern: "^_",
-          caughtErrorsIgnorePattern: "^_",
-        },
-      ],
-      "no-unassigned-vars": "off",
-      "no-debugger": "error",
+  const developerMode = (env.VITE_DEVELOPER_MODE || env.DEVELOPER_MODE) === "true";
+  const appBaseUrl = normalizeBaseUrl(env.VITE_BASE_PATH ?? process.env.VITE_BASE_PATH);
+  const pwaSiteTitle = normalizeEnvValue(env.VITE_SITE_TITLE ?? env.SITE_TITLE) ?? "Repo-Viewer";
+  const pwaSiteDescription =
+    normalizeEnvValue(env.VITE_SITE_DESCRIPTION ?? env.SITE_DESCRIPTION) ??
+    "基于MD3设计语言的GitHub仓库浏览应用";
+  const logger = createLogger(developerMode);
+  const requestLogger = createRequestLoggerMiddleware(logger);
+
+  return {
+    base: appBaseUrl,
+    fmt: {
+      printWidth: 100,
+      sortPackageJson: false,
+      ignorePatterns: ["pnpm-lock.yaml", "dist/**", "public/pwa/**", "public/initial-content/**"],
     },
-    overrides: [
-      {
-        files: ["**/*.{js,jsx}"],
-        rules: {
-          "@typescript-eslint/no-explicit-any": "warn",
-        },
+    lint: {
+      plugins: ["typescript", "unicorn", "react"],
+      ignorePatterns: [".vite/**", "dist/**", "node_modules/**", "scripts/**", "vite.config.ts"],
+      rules: {
+        "@typescript-eslint/no-explicit-any": "warn",
+        "@typescript-eslint/no-floating-promises": "error",
+        "@typescript-eslint/no-misused-promises": "error",
+        "@typescript-eslint/no-non-null-assertion": "error",
+        "@typescript-eslint/return-await": ["error", "in-try-catch"],
+        "@typescript-eslint/prefer-nullish-coalescing": "warn",
+        "@typescript-eslint/prefer-optional-chain": "warn",
+        "react-hooks/rules-of-hooks": "error",
+        "react-hooks/exhaustive-deps": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            paths: [
+              {
+                name: "react",
+                importNames: ["memo", "useCallback"],
+                message:
+                  "React Compiler is enabled for this project. Prefer plain functions and component declarations; use React.useCallback only for documented semantic identity requirements.",
+              },
+            ],
+          },
+        ],
+        eqeqeq: ["error", "always"],
+        curly: ["error", "all"],
+        "no-console": ["warn", { allow: ["warn", "error"] }],
+        "no-unused-vars": [
+          "warn",
+          {
+            argsIgnorePattern: "^_",
+            varsIgnorePattern: "^_",
+            caughtErrorsIgnorePattern: "^_",
+          },
+        ],
+        "no-unassigned-vars": "off",
+        "no-debugger": "error",
       },
-    ],
-    options: {
-      typeAware: true,
-      typeCheck: true,
+      overrides: [
+        {
+          files: ["**/*.{js,jsx}"],
+          rules: {
+            "@typescript-eslint/no-explicit-any": "warn",
+          },
+        },
+      ],
+      options: {
+        typeAware: true,
+        typeCheck: true,
+      },
     },
-  },
-  test: {
-    include: ["src/**/*.test.ts", "api/**/*.test.ts"],
-    environment: "node",
-  },
-  staged: {
-    "*": "vp check --fix",
-  },
-  plugins: [
-    react(),
-    babel({ presets: [reactCompilerPreset()] }),
-    createPwaIconVersionHtmlPlugin(),
-    createBuildArtifactsPlugin(logger),
-    createRuntimeConfigPlugin(requestLogger),
-    createVercelApiHandlerPlugin(logger),
-    createPwaPlugin(PWA_SITE_TITLE, PWA_SITE_DESCRIPTION, APP_BASE_URL),
-  ],
-  build: {
-    chunkSizeWarningLimit: 2000,
-  },
-  server: {
-    port: 3000,
-    open: true,
-  },
-  css: {
-    transformer: "lightningcss",
-  },
-  resolve: {
-    alias: [{ find: "@", replacement: path.resolve(rootDir, "src") }],
-  },
-  optimizeDeps: {
-    include: [
-      "react",
-      "react-dom",
-      "@mui/material",
-      "@emotion/react",
-      "@emotion/styled",
-      "axios",
-      "framer-motion",
-      "style-to-js",
-      "style-to-object",
-      "react-markdown",
-      "remark-gfm",
-      "remark-math",
-      "rehype-katex",
-      "prismjs",
-    ],
-    exclude: ["katex"],
-  },
-  define: {
-    ...getAllGithubPATs(),
-    __APP_VERSION__: JSON.stringify(getPackageVersion()),
-  },
+    test: {
+      expect: {
+        requireAssertions: true,
+      },
+      include: ["src/**/*.test.ts", "api/**/*.test.ts"],
+      environment: "node",
+    },
+    staged: {
+      "*": "vp check --fix",
+    },
+    plugins: lazyPlugins(() => {
+      const pwaIconVersion = getPwaIconVersion();
+      return [
+        react(),
+        babel({ presets: [reactCompilerPreset()] }),
+        createPwaIconVersionHtmlPlugin(pwaIconVersion),
+        ...(isTestMode ? [] : [createBuildArtifactsPlugin(logger)]),
+        createVercelApiHandlerPlugin(logger),
+        ...(isTestMode
+          ? []
+          : [createPwaPlugin(pwaSiteTitle, pwaSiteDescription, appBaseUrl, pwaIconVersion)]),
+      ];
+    }),
+    build: {
+      chunkSizeWarningLimit: 2000,
+      rolldownOptions: {
+        output: ROLLDOWN_OUTPUT_OPTIONS,
+      },
+    },
+    server: {
+      port: 3000,
+      open: true,
+      proxy: createProxyConfig(requestLogger),
+    },
+    css: {
+      transformer: "lightningcss",
+    },
+    resolve: {
+      tsconfigPaths: true,
+    },
+    optimizeDeps: {
+      exclude: ["katex"],
+    },
+    define: {
+      ...getAllGithubPATs(),
+      __APP_VERSION__: JSON.stringify(getPackageVersion()),
+    },
+  };
 });
