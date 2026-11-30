@@ -12,13 +12,6 @@ vi.mock("@/utils", () => ({
 
 import { RequestBatcher } from "./RequestBatcher";
 
-declare global {
-  interface Window {
-    setInterval: typeof globalThis.setInterval;
-    setTimeout: typeof globalThis.setTimeout;
-  }
-}
-
 beforeEach(() => {
   if (typeof window === "undefined") {
     vi.stubGlobal("window", globalThis);
@@ -95,11 +88,11 @@ describe("RequestBatcher", () => {
 
   it("still merges in-flight requests when only fingerprint cache is bypassed", async () => {
     const batcher = new RequestBatcher();
-    let releaseRequest: (() => void) | null = null;
+    const deferred: { release?: () => void } = {};
     const executeRequest = vi.fn(
       () =>
         new Promise<{ value: number }>((resolve) => {
-          releaseRequest = () => resolve({ value: 1 });
+          deferred.release = () => resolve({ value: 1 });
         }),
     );
 
@@ -116,7 +109,7 @@ describe("RequestBatcher", () => {
     });
 
     expect(executeRequest).toHaveBeenCalledTimes(1);
-    releaseRequest?.();
+    deferred.release?.();
 
     const [firstResult, secondResult] = await Promise.all([firstPromise, secondPromise]);
     expect(firstResult).toEqual({ value: 1 });

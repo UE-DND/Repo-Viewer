@@ -69,11 +69,11 @@ if (rootElement === null) {
   throw new Error('找不到根元素：请确保 HTML 中存在 id="root" 的元素');
 }
 
-async function bootstrap(): Promise<void> {
+async function bootstrap(container: HTMLElement): Promise<void> {
   const initialContentPayload = await loadInitialContentPayload();
   GitHub.Content.hydrate(initialContentPayload);
 
-  ReactDOM.createRoot(rootElement).render(
+  ReactDOM.createRoot(container).render(
     // 开发环境已启用React严格模式以帮助发现潜在的错误，进行刷新后页面抽动属正常现象
     <React.StrictMode>
       <ThemeProvider>
@@ -88,4 +88,4 @@ async function bootstrap(): Promise<void> {
   );
 }
 
-void bootstrap();
+void bootstrap(rootElement);

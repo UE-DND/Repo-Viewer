@@ -57,7 +57,6 @@ const FileList: React.FC<FileListProps> = ({
   } = useOptimizedScroll({
     maxSamples: 5,
     scrollEndDelay: 1000,
-    fastScrollThreshold: 0.3,
   });
 
   const [listApi, setListApi] = useListCallbackRef(null);

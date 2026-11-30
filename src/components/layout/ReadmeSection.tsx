@@ -197,7 +197,7 @@ const ReadmeSection: React.FC<ReadmeSectionProps> = ({
         scale: 0.96,
         transition: {
           duration: 0.125,
-          ease: [0.4, 0, 0.2, 1],
+          ease: [0.4, 0, 0.2, 1] as const,
         },
       };
 

@@ -268,7 +268,7 @@ export const useDownload = (
           fileList.push({
             path: relativePath,
             url: downloadUrl,
-            size: item.size,
+            ...(item.size !== undefined ? { size: item.size } : {}),
           });
         } else {
           // 递归处理子文件夹 (type === 'dir')

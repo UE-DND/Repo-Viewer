@@ -160,7 +160,6 @@ const FilePreview: React.FC<FilePreviewProps> = (props) => {
               previewingItem={previewState.previewingItem}
               lazyLoad={false}
               currentBranch={currentBranch}
-              onClose={onClose}
               withTopMargin={false}
             />
           ) : null}
@@ -171,7 +170,6 @@ const FilePreview: React.FC<FilePreviewProps> = (props) => {
               loading={previewState.loadingPreview}
               isSmallScreen={isSmallScreen}
               previewingItem={previewState.previewingItem}
-              onClose={onClose}
             />
           ) : null}
         </MotionBox>

@@ -22,6 +22,7 @@ import type {
   RepoSearchApiItem,
   RepoSearchCodeItem,
   RepoSearchError,
+  RepoSearchExecuteOptions,
   RepoSearchExecutionResult,
   RepoSearchItem,
   RepoSearchState,
@@ -251,18 +252,16 @@ export function useRepoSearch({
           ? GitHub.Search.searchCode({
               keyword,
               branch: trimmedDefaultBranch,
-              pathPrefix: pathPrefixRaw === "" ? undefined : pathPrefixRaw,
-              extensions: sanitizedExtensions.length > 0 ? sanitizedExtensions : undefined,
+              ...(pathPrefixRaw !== "" ? { pathPrefix: pathPrefixRaw } : {}),
+              ...(sanitizedExtensions.length > 0 ? { extensions: sanitizedExtensions } : {}),
               limit: DEFAULT_SEARCH_LIMIT,
               signal,
             })
               .then((results) => ({
-                codeItems: results.map(
-                  (item): RepoSearchCodeItem => ({
-                    ...item,
-                    source: "code-search",
-                  }),
-                ),
+                codeItems: results.map((item): RepoSearchCodeItem => ({
+                  ...item,
+                  source: "code-search",
+                })),
                 codeSearchError: null as unknown,
               }))
               .catch((error: unknown) => {

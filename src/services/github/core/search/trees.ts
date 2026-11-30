@@ -83,7 +83,10 @@ async function fetchBranchHeadShaViaServerApi(
     ref: `heads/${branch}`,
   });
 
-  const response = await axios.get(`/api/github?${query.toString()}`, { signal });
+  const response = await axios.get(
+    `/api/github?${query.toString()}`,
+    signal !== undefined ? { signal } : undefined,
+  );
   const data = response.data as GitRefResponse;
   return normalizeSha(data.object?.sha);
 }
@@ -98,7 +101,7 @@ async function fetchBranchHeadShaDirectly(
   const response = await fetch(apiUrl, {
     method: "GET",
     headers: getAuthHeaders(),
-    signal,
+    ...(signal !== undefined ? { signal } : {}),
   });
 
   if (!response.ok) {
@@ -132,7 +135,10 @@ async function fetchTreeViaServerApi(
     branch,
     recursive: "1",
   });
-  const response = await axios.get(`/api/github?${query.toString()}`, { signal });
+  const response = await axios.get(
+    `/api/github?${query.toString()}`,
+    signal !== undefined ? { signal } : undefined,
+  );
   const data = response.data as { tree?: GitTreeItem[] };
   return Array.isArray(data.tree) ? data.tree : null;
 }
@@ -153,7 +159,7 @@ async function fetchTreeDirectly(
   const response = await fetch(apiUrl, {
     method: "GET",
     headers: getAuthHeaders(),
-    signal,
+    ...(signal !== undefined ? { signal } : {}),
   });
 
   if (!response.ok) {

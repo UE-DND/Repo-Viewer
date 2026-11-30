@@ -16,7 +16,12 @@ interface PrismHighlightErrorResponse {
   error: string;
 }
 
-const workerScope = self as DedicatedWorkerGlobalScope;
+interface HighlightWorkerScope {
+  onmessage: ((event: MessageEvent<PrismHighlightRequest>) => void) | null;
+  postMessage: (message: PrismHighlightSuccessResponse | PrismHighlightErrorResponse) => void;
+}
+
+const workerScope = self as unknown as HighlightWorkerScope;
 
 workerScope.onmessage = (event: MessageEvent<PrismHighlightRequest>): void => {
   const { id, content, language } = event.data;
@@ -31,5 +36,3 @@ workerScope.onmessage = (event: MessageEvent<PrismHighlightRequest>): void => {
     workerScope.postMessage(response);
   }
 };
-
-export {};
