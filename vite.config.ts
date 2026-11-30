@@ -384,6 +384,37 @@ const createProxyConfig = (requestLogger: ReturnType<typeof createRequestLoggerM
   },
 });
 
+const escapeRegex = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const createPackageGroupPattern = (packages: readonly string[]): RegExp => {
+  const alternation = packages
+    .map((pkg) => pkg.split("/").map(escapeRegex).join("[\\\\/]"))
+    .join("|");
+  return new RegExp(`[\\\\/]node_modules[\\\\/](?:${alternation})[\\\\/]`);
+};
+
+const CODE_SPLITTING_GROUPS = [
+  { name: "react-vendor", packages: ["react", "react-dom"] },
+  { name: "mui-core", packages: ["@mui/material", "@emotion/react", "@emotion/styled"] },
+  { name: "mui-icons", packages: ["@mui/icons-material"] },
+  {
+    name: "markdown-core",
+    packages: ["react-markdown", "remark-gfm", "remark-github-blockquote-alert", "rehype-raw"],
+  },
+  { name: "markdown-math", packages: ["katex", "rehype-katex", "remark-math"] },
+  { name: "animation-vendor", packages: ["framer-motion"] },
+  { name: "interaction-vendor", packages: ["react-zoom-pan-pinch"] },
+  { name: "http-vendor", packages: ["axios"] },
+  { name: "file-vendor", packages: ["file-saver"] },
+  { name: "react-utils", packages: ["notistack"] },
+  { name: "virtualization", packages: ["react-virtualized-auto-sizer", "react-window"] },
+  { name: "validation", packages: ["zod"] },
+].map(({ name, packages }, index, list) => ({
+  name,
+  test: createPackageGroupPattern(packages),
+  priority: (list.length - index) * 10,
+}));
+
 const createRuntimeConfigPlugin = (
   requestLogger: ReturnType<typeof createRequestLoggerMiddleware>,
 ) => ({
@@ -393,44 +424,8 @@ const createRuntimeConfigPlugin = (
       build: {
         rolldownOptions: {
           output: {
-            manualChunks: (id: string) => {
-              if (!id.includes("node_modules")) {
-                return undefined;
-              }
-
-              const chunkGroups: Record<string, string[]> = {
-                "react-vendor": ["react", "react-dom"],
-                "mui-core": ["@mui/material", "@emotion/react", "@emotion/styled"],
-                "mui-icons": ["@mui/icons-material"],
-                "markdown-core": [
-                  "react-markdown",
-                  "remark-gfm",
-                  "remark-github-blockquote-alert",
-                  "rehype-raw",
-                ],
-                "markdown-math": ["katex", "rehype-katex", "remark-math"],
-                "animation-vendor": ["framer-motion"],
-                "interaction-vendor": ["react-zoom-pan-pinch"],
-                "http-vendor": ["axios"],
-                "file-vendor": ["file-saver"],
-                "react-utils": ["notistack"],
-                virtualization: ["react-virtualized-auto-sizer", "react-window"],
-                validation: ["zod"],
-              };
-
-              for (const [chunkName, packages] of Object.entries(chunkGroups)) {
-                if (
-                  packages.some(
-                    (pkg) =>
-                      id.includes(`/node_modules/${pkg}/`) ||
-                      id.includes(`\\node_modules\\${pkg}\\`),
-                  )
-                ) {
-                  return chunkName;
-                }
-              }
-
-              return undefined;
+            codeSplitting: {
+              groups: CODE_SPLITTING_GROUPS,
             },
             chunkFileNames: (chunkInfo: { name?: string | null }) => {
               if (chunkInfo.name?.includes("preview")) {
