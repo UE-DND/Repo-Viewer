@@ -8,7 +8,7 @@
  * @file vite-env.d.ts
  */
 
-/// <reference types="vite/client" />
+/// <reference types="vite-plus/client" />
 /// <reference types="vite-plugin-pwa/client" />
 
 /**

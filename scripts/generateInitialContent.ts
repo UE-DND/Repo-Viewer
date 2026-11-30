@@ -1,7 +1,7 @@
 import fs from "fs";
 import path from "path";
-import { resolveRepoRoot } from "./utils/paths.js";
-import { collectTokens, loadEnvFiles, resolveEnvValue } from "./utils/env.js";
+import { resolveRepoRoot } from "./utils/paths.ts";
+import { collectTokens, loadEnvFiles, resolveEnvValue } from "./utils/env.ts";
 
 type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
