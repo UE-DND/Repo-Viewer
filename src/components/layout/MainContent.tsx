@@ -1,4 +1,4 @@
-import React, { useMemo, useEffect, useState } from "react";
+import React, { useMemo, useEffect } from "react";
 import { Container, useTheme, useMediaQuery, Box, Portal } from "@mui/material";
 import BreadcrumbNavigation from "@/components/layout/BreadcrumbNavigation";
 import FileList from "@/components/file/FileList";
@@ -19,6 +19,9 @@ import {
 import { useI18n } from "@/contexts/I18nContext";
 import type { NavigationDirection } from "@/contexts/unified";
 import type { BreadcrumbSegment, GitHubContent } from "@/types";
+
+const getToolbarBreadcrumbContainer = (): HTMLElement | null =>
+  typeof document === "undefined" ? null : document.getElementById("toolbar-breadcrumb-container");
 
 /**
  * 主内容区组件属性接口
@@ -140,8 +143,6 @@ const MainContent: React.FC<MainContentProps> = ({ showBreadcrumbInToolbar }) =>
 
   const isHomePage = breadcrumbSegments.length <= 1;
   const shouldShowInToolbar = showBreadcrumbInToolbar && !isHomePage;
-  const [toolbarBreadcrumbContainer, setToolbarBreadcrumbContainer] =
-    useState<HTMLDivElement | null>(null);
 
   // 使用面包屑布局 Hook
   const { breadcrumbsMaxItems, breadcrumbsContainerRef } = useBreadcrumbLayout({
@@ -252,16 +253,6 @@ const MainContent: React.FC<MainContentProps> = ({ showBreadcrumbInToolbar }) =>
     };
   }, [currentPath, previewState.previewingItem, previewState.previewingImageItem, t]);
 
-  // 吸顶切换时在 effect 阶段重新解析容器，避免渲染阶段拿到空节点
-  useEffect(() => {
-    if (typeof document === "undefined") {
-      return;
-    }
-
-    const container = document.getElementById("toolbar-breadcrumb-container");
-    setToolbarBreadcrumbContainer(container as HTMLDivElement | null);
-  }, [showBreadcrumbInToolbar]);
-
   // 渲染面包屑导航组件
   const breadcrumbNavigation = (
     <BreadcrumbNavigation
@@ -307,8 +298,8 @@ const MainContent: React.FC<MainContentProps> = ({ showBreadcrumbInToolbar }) =>
       />
 
       {/* 面包屑导航 */}
-      {shouldShowInToolbar && toolbarBreadcrumbContainer !== null ? (
-        <Portal container={toolbarBreadcrumbContainer}>
+      {shouldShowInToolbar ? (
+        <Portal container={getToolbarBreadcrumbContainer}>
           <Box
             sx={{
               display: "flex",

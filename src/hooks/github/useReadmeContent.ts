@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import type { GitHubContent } from "@/types";
 import { GitHub } from "@/services/github";
 import { GITHUB_REPO_OWNER, GITHUB_REPO_NAME } from "@/services/github/core/Config";
@@ -6,6 +6,36 @@ import { logger } from "@/utils/logging/logger";
 import { handleError } from "@/utils/error/errorHandler";
 import { isAbortError } from "@/utils/network/abort";
 import type { ReadmeContentState } from "./types";
+
+interface ReadmeFetchState {
+  key: string;
+  branch: string;
+  path: string;
+  content: string | null;
+}
+
+const appendCacheBuster = (url: string, value: string): string => {
+  if (value.trim().length === 0) {
+    return url;
+  }
+
+  const separator = url.includes("?") ? "&" : "?";
+  return `${url}${separator}v=${encodeURIComponent(value)}`;
+};
+
+const getPreservedReadmeContent = (
+  state: ReadmeFetchState | null,
+  branch: string,
+  path: string,
+): string | null => {
+  if (state?.branch !== branch || state.path !== path) {
+    return null;
+  }
+
+  return typeof state.content === "string" && state.content.trim().length > 0
+    ? state.content
+    : null;
+};
 
 /**
  * README 内容管理 Hook
@@ -22,168 +52,101 @@ export function useReadmeContent(
   currentPath: string,
   currentBranch: string,
 ): ReadmeContentState {
-  const [readmeContent, setReadmeContent] = useState<string | null>(null);
-  const [loadingReadme, setLoadingReadme] = useState<boolean>(false);
-  const [readmeLoaded, setReadmeLoaded] = useState<boolean>(false);
-
+  const [fetchState, setFetchState] = useState<ReadmeFetchState | null>(null);
   const currentPathRef = useRef<string>(currentPath);
-  const lastReadmePathRef = useRef<string | null>(null);
-  const lastReadmeKeyRef = useRef<string | null>(null);
-  const loadingReadmeRef = useRef<boolean>(loadingReadme);
-  const readmeLoadedRef = useRef<boolean>(readmeLoaded);
-  const readmeContentRef = useRef<string | null>(readmeContent);
-  const currentBranchRef = useRef<string>(currentBranch);
-  const readmeRequestControllerRef = useRef<AbortController | null>(null);
-  const readmeRequestIdRef = useRef<number>(0);
-
-  currentPathRef.current = currentPath;
-  loadingReadmeRef.current = loadingReadme;
-  readmeLoadedRef.current = readmeLoaded;
-  readmeContentRef.current = readmeContent;
-
-  const cancelActiveReadmeRequest = React.useCallback(() => {
-    if (readmeRequestControllerRef.current !== null) {
-      readmeRequestControllerRef.current.abort();
-      readmeRequestControllerRef.current = null;
-    }
-  }, []);
 
   useEffect(() => {
-    if (currentBranchRef.current !== currentBranch) {
-      cancelActiveReadmeRequest();
-      currentBranchRef.current = currentBranch;
-      setLoadingReadme(true);
-      setReadmeLoaded(false);
-      setReadmeContent(null);
-      lastReadmeKeyRef.current = null;
-      lastReadmePathRef.current = null;
-    }
-  }, [cancelActiveReadmeRequest, currentBranch]);
+    currentPathRef.current = currentPath;
+  }, [currentPath]);
+
+  const readmeItem = contents.find(
+    (item) =>
+      item.type === "file" &&
+      item.name.toLowerCase().includes("readme") &&
+      item.name.toLowerCase().endsWith(".md"),
+  );
+  const readmePath = readmeItem?.path ?? "";
+  const readmeSha = readmeItem?.sha ?? "";
+  const targetReadmeKey =
+    readmeItem !== undefined && readmePath.trim() !== ""
+      ? `${currentBranch}:${readmePath}:${readmeSha}:${readmeItem.download_url ?? ""}`
+      : null;
 
   useEffect(() => {
-    return () => {
-      cancelActiveReadmeRequest();
-    };
-  }, [cancelActiveReadmeRequest]);
-
-  const appendCacheBuster = React.useCallback((url: string, value: string): string => {
-    if (value.trim().length === 0) {
-      return url;
+    if (targetReadmeKey === null) {
+      return;
     }
 
-    const separator = url.includes("?") ? "&" : "?";
-    return `${url}${separator}v=${encodeURIComponent(value)}`;
-  }, []);
+    const readmeDir = readmePath.includes("/") ? readmePath.split("/").slice(0, -1).join("/") : "";
+    const abortController = new AbortController();
 
-  const loadReadmeContent = React.useCallback(
-    async (readmeItem: GitHubContent, requestKey: string, preserveContent: boolean) => {
-      if (readmeItem.path.trim() === "") {
-        return;
-      }
-
-      const readmeDir = readmeItem.path.includes("/")
-        ? readmeItem.path.split("/").slice(0, -1).join("/")
-        : "";
-
-      const hasExistingContent =
-        typeof readmeContentRef.current === "string" && readmeContentRef.current.trim().length > 0;
-      const shouldPreserve = preserveContent && hasExistingContent;
-
-      setLoadingReadme(true);
-      if (!shouldPreserve) {
-        setReadmeContent(null);
-        setReadmeLoaded(false);
-      }
-      cancelActiveReadmeRequest();
-      const requestId = readmeRequestIdRef.current + 1;
-      readmeRequestIdRef.current = requestId;
-      const abortController = new AbortController();
-      readmeRequestControllerRef.current = abortController;
-
+    const fetchReadme = async (): Promise<void> => {
       try {
-        const encodedPath = readmeItem.path
+        const encodedPath = readmePath
           .split("/")
           .map((segment) => encodeURIComponent(segment))
           .join("/");
-        const cacheTag = readmeItem.sha.length > 0 ? readmeItem.sha : requestKey;
-        const baseUrl = `https://raw.githubusercontent.com/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/${encodeURIComponent(currentBranchRef.current)}/${encodedPath}`;
+        const cacheTag = readmeSha.length > 0 ? readmeSha : targetReadmeKey;
+        const baseUrl = `https://raw.githubusercontent.com/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/${encodeURIComponent(currentBranch)}/${encodedPath}`;
         const fileUrl = appendCacheBuster(baseUrl, cacheTag);
         const content = await GitHub.Content.getFileContent(fileUrl, abortController.signal);
 
-        // 检查路径是否已经变更
-        if (currentPathRef.current !== readmeDir) {
-          logger.debug(`README 路径已变更，忽略: ${readmeItem.path}`);
+        // 检查请求是否已取消或路径是否已经变更
+        if (abortController.signal.aborted || currentPathRef.current !== readmeDir) {
+          logger.debug(`README 路径已变更，忽略: ${readmePath}`);
           return;
         }
 
-        // 检查请求期间标识是否已变更（例如分支切换），避免旧响应覆盖新内容
-        if (lastReadmeKeyRef.current !== requestKey) {
-          logger.debug(`README 标识已变更，忽略响应: ${readmeItem.path}`);
-          return;
-        }
-
-        setReadmeContent(content);
-        setReadmeLoaded(true); // 设置为已加载完成
+        setFetchState({
+          key: targetReadmeKey,
+          branch: currentBranch,
+          path: readmePath,
+          content,
+        });
       } catch (e: unknown) {
-        if (isAbortError(e)) {
+        if (abortController.signal.aborted || isAbortError(e)) {
           return;
         }
         handleError(e, "useReadmeContent.loadReadmeContent", { silent: true });
         logger.error(`加载 README 失败: ${e instanceof Error ? e.message : "未知错误"}`);
-        if (!shouldPreserve) {
-          setReadmeContent(null);
-        }
-        setReadmeLoaded(true); // 出错时也设置为已加载完成
-      } finally {
-        if (
-          readmeRequestIdRef.current === requestId &&
-          readmeRequestControllerRef.current === abortController
-        ) {
-          readmeRequestControllerRef.current = null;
-          setLoadingReadme(false);
-        }
+        setFetchState((prev) => ({
+          key: targetReadmeKey,
+          branch: currentBranch,
+          path: readmePath,
+          content: getPreservedReadmeContent(prev, currentBranch, readmePath),
+        }));
       }
-    },
-    [appendCacheBuster, cancelActiveReadmeRequest],
-  );
+    };
 
-  // 监听内容变化，自动加载 README
-  useEffect(() => {
-    // 查找 README 文件
-    const readmeItem = contents.find(
-      (item) =>
-        item.type === "file" &&
-        item.name.toLowerCase().includes("readme") &&
-        item.name.toLowerCase().endsWith(".md"),
-    );
+    void fetchReadme();
 
-    if (readmeItem !== undefined) {
-      const nextReadmePath = readmeItem.path;
-      const nextReadmeKey = `${currentBranchRef.current}:${readmeItem.path}:${readmeItem.sha}:${readmeItem.download_url ?? ""}`;
-      const isSameReadme = lastReadmeKeyRef.current === nextReadmeKey;
+    return () => {
+      abortController.abort();
+    };
+  }, [currentBranch, readmePath, readmeSha, targetReadmeKey]);
 
-      if (isSameReadme && (loadingReadmeRef.current || readmeLoadedRef.current)) {
-        return;
-      }
+  if (targetReadmeKey === null) {
+    return {
+      readmeContent: null,
+      loadingReadme: false,
+      readmeLoaded: true,
+    };
+  }
 
-      const shouldPreserve = lastReadmePathRef.current === nextReadmePath;
-      lastReadmePathRef.current = nextReadmePath;
-      lastReadmeKeyRef.current = nextReadmeKey;
-      void loadReadmeContent(readmeItem, nextReadmeKey, shouldPreserve);
-    } else {
-      cancelActiveReadmeRequest();
-      lastReadmePathRef.current = null;
-      lastReadmeKeyRef.current = null;
-      setReadmeContent(null);
-      setLoadingReadme(false);
-      // README 不存在时也设置为已加载完成
-      setReadmeLoaded(true);
-    }
-  }, [cancelActiveReadmeRequest, contents, currentBranch, loadReadmeContent]);
+  const isCurrentKeyLoaded = fetchState?.key === targetReadmeKey;
+  if (isCurrentKeyLoaded) {
+    return {
+      readmeContent: fetchState?.content ?? null,
+      loadingReadme: false,
+      readmeLoaded: true,
+    };
+  }
+
+  const preservedContent = getPreservedReadmeContent(fetchState, currentBranch, readmePath);
 
   return {
-    readmeContent,
-    loadingReadme,
-    readmeLoaded,
+    readmeContent: preservedContent,
+    loadingReadme: true,
+    readmeLoaded: preservedContent !== null,
   };
 }
