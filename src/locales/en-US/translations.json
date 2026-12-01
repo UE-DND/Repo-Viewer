@@ -3,8 +3,7 @@
     "title": "File Search",
     "empty": "No search yet",
     "label": {
-      "inBranch": "Search in @@branch@@",
-      "inFolder": "Search in @@branch@@: @@path@@"
+      "inFolder": "Search in @@path@@"
     },
     "results": {
       "noResults": "No results",
@@ -125,13 +124,6 @@
     },
     "readme": {
       "empty": "README content is empty or failed to load."
-    },
-    "branch": {
-      "snapshotFallback": "The snapshot does not include @@branch@@. Switched to @@fallback@@.",
-      "label": "Current Branch",
-      "loading": "Loading…",
-      "switch": "Switch branch",
-      "listLabel": "Branch list"
     },
     "toolbar": {
       "searchFiles": "Search repository files",

@@ -36,7 +36,7 @@ vi.mock("../core/Config", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../core/Config")>();
   return {
     ...actual,
-    getCurrentBranch: () => "main",
+    GITHUB_REPO_BRANCH: "main",
   };
 });
 

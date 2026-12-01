@@ -12,7 +12,7 @@ import {
   transformGitHubContentsResponse,
 } from "../../schemas/dataTransformers";
 import { handleApiError } from "../apiError";
-import { getCurrentBranch } from "../Config";
+import { GITHUB_REPO_BRANCH } from "../Config";
 import { getCurrentProxyService } from "../../proxy/ProxyService";
 import { ProxyUrlTransformer } from "../../proxy/ProxyUrlTransformer";
 import {
@@ -56,7 +56,7 @@ export async function getContents(
   signal?: AbortSignal,
   options?: GetContentsOptions,
 ): Promise<GitHubContent[]> {
-  const branch = options?.branch ?? getCurrentBranch();
+  const branch = options?.branch ?? GITHUB_REPO_BRANCH;
   const cacheKey = buildContentsCacheKey(path, branch);
 
   const archive = options?.archive === true;
@@ -86,7 +86,7 @@ export async function getContents(
 
   try {
     if (staticMode) {
-      const contents = await staticDataProvider.getContents(path, branch, signal);
+      const contents = await staticDataProvider.getContents(path, options?.branch, signal);
       options?.onSource?.("network");
       return contents;
     }
@@ -151,7 +151,7 @@ export async function getFileContent(
 ): Promise<string> {
   await ensureCacheInitialized();
 
-  const branch = target?.branch ?? getCurrentBranch();
+  const branch = target?.branch ?? GITHUB_REPO_BRANCH;
   const staticMode = isStaticDataMode();
 
   try {

@@ -61,7 +61,7 @@ describe("urlManager special character handling flow", () => {
 
   it("preserves path containing '#' when updating URL and reading it back", () => {
     const specialPath = "docs/C#/README.md";
-    writeRepoRoute({ path: specialPath, branch: "main" }, "main");
+    writeRepoRoute({ path: specialPath });
 
     // Get back the path from window.location
     const parsedPath = getPathFromUrl();
@@ -70,7 +70,7 @@ describe("urlManager special character handling flow", () => {
 
   it("preserves path containing '?' when updating URL and reading it back", () => {
     const specialPath = "faq/what?why.md";
-    writeRepoRoute({ path: specialPath, branch: "main" }, "main");
+    writeRepoRoute({ path: specialPath });
 
     const parsedPath = getPathFromUrl();
     expect(parsedPath).toBe(specialPath);
@@ -78,7 +78,7 @@ describe("urlManager special character handling flow", () => {
 
   it("preserves preview parameter when path contains '#'", () => {
     const specialPath = "docs/C#";
-    writeRepoRoute({ path: specialPath, preview: "README.md", branch: "main" }, "main");
+    writeRepoRoute({ path: specialPath, preview: "README.md" });
 
     const parsedPath = getPathFromUrl();
     const parsedPreview = getPreviewFromUrl();
@@ -87,39 +87,39 @@ describe("urlManager special character handling flow", () => {
     expect(parsedPreview).toBe("README.md");
   });
 
-  it("restores branch, preview, and heading links on non-root deployments", () => {
+  it("restores preview and heading links on non-root deployments", () => {
     const route = {
       path: "docs/a?b",
-      branch: "dev/release",
       preview: "File %23.md",
       anchor: "配置",
     };
-    const href = buildRepoHref(route, "main", "/Repo-Viewer/");
-    expect(href).toBe(
-      "/Repo-Viewer/docs/a%3Fb?branch=dev%2Frelease&anchor=%E9%85%8D%E7%BD%AE#preview=File%20%2523.md",
-    );
+    const href = buildRepoHref(route, "/Repo-Viewer/");
+    expect(href).toBe("/Repo-Viewer/docs/a%3Fb?anchor=%E9%85%8D%E7%BD%AE#preview=File%20%2523.md");
     currentUrl = new URL(href.slice("/Repo-Viewer".length), currentUrl);
-    expect(readRepoRoute("main")).toEqual(route);
+    expect(readRepoRoute()).toEqual(route);
   });
 
-  it("honors legacy history branch and an ordinary hash anchor", () => {
-    currentUrl = new URL("/docs#%E6%A0%87%E9%A2%98", currentUrl);
+  it("ignores legacy query and history branches while preserving a hash anchor", () => {
+    currentUrl = new URL("/docs?branch=other%2Fref#%E6%A0%87%E9%A2%98", currentUrl);
     historyState = { path: "docs", branch: "legacy/branch" };
-    expect(readRepoRoute("main")).toEqual({
+    const route = readRepoRoute();
+    expect(route).toEqual({
       path: "docs",
-      branch: "legacy/branch",
       anchor: "标题",
     });
+    writeRepoRoute(route);
+    expect(currentUrl.searchParams.has("branch")).toBe(false);
+    expect(historyState).toEqual({ path: "docs" });
   });
 
   it("supports a linked entry with an unclassified path", () => {
     currentUrl = new URL("/docs?entry=docs%2Fguide.v2", currentUrl);
-    expect(readRepoRoute("main")).toEqual({ path: "docs", branch: "main", entry: "docs/guide.v2" });
+    expect(readRepoRoute()).toEqual({ path: "docs", entry: "docs/guide.v2" });
   });
 });
 
 describe("repository navigation history", () => {
-  const directory = { path: "docs", branch: "main" };
+  const directory = { path: "docs" };
   const preview = { ...directory, preview: "README.md" };
 
   it("can return from a preview opened within the directory", () => {
@@ -142,8 +142,8 @@ describe("repository navigation history", () => {
     });
   });
 
-  it("opens a cross-branch preview in its own entry", () => {
-    expect(getRepoHistoryOptions(directory, { ...preview, branch: "dev" }, false, true)).toEqual({
+  it("opens a preview in a different directory in its own entry", () => {
+    expect(getRepoHistoryOptions(directory, { ...preview, path: "public" }, false, true)).toEqual({
       replace: false,
       returnToDirectory: false,
     });

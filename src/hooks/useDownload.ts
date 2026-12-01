@@ -60,7 +60,7 @@ async function fetchDynamicFile(
   return fetch(buildRawUrl(path, revision), { signal });
 }
 
-export const useDownload = (onError: (message: string) => void) => {
+export const useDownload = (repoBranch: string, onError: (message: string) => void) => {
   const [downloadState, setDownloadState] = useState<DownloadState>(null);
   const activeTask = useRef<AbortController | null>(null);
   const { t } = useI18n();
@@ -116,7 +116,7 @@ export const useDownload = (onError: (message: string) => void) => {
     try {
       const response = staticMode
         ? await fetchResponseWithStaticHybridFallback(downloadUrl, signal)
-        : await fetchDynamicFile(item.path, GitHub.Branch.getCurrentBranch(), signal);
+        : await fetchDynamicFile(item.path, repoBranch, signal);
       if (!response.ok) {
         throw new Error(`HTTP ${response.status.toString()} ${response.statusText}`);
       }
@@ -140,7 +140,6 @@ export const useDownload = (onError: (message: string) => void) => {
       return;
     }
 
-    const branch = GitHub.Branch.getCurrentBranch();
     const archiveName = `${folderName}.zip`;
     let outputSink: ZipOutputSink | null = null;
 
@@ -150,9 +149,11 @@ export const useDownload = (onError: (message: string) => void) => {
       signal.throwIfAborted();
 
       const snapshotId = staticMode ? await getStaticSnapshotId(signal) : null;
-      const revision = staticMode ? branch : await GitHub.Branch.resolveHeadSha(branch, signal);
+      const revision = staticMode
+        ? repoBranch
+        : await GitHub.Branch.resolveHeadSha(repoBranch, signal);
       if (revision === null || (staticMode ? revision === "" : !isCommitSha(revision))) {
-        throw new Error(t("error.file.folderRevisionUnavailable", { branch }));
+        throw new Error(t("error.file.folderRevisionUnavailable", { branch: repoBranch }));
       }
 
       const verifySnapshot = async (): Promise<void> => {

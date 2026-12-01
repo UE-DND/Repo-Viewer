@@ -24,11 +24,7 @@ export interface ContentContextValue {
   repositoryReady: boolean;
   repoOwner: string;
   repoName: string;
-  currentBranch: string;
-  defaultBranch: string;
-  branches: string[];
-  branchLoading: boolean;
-  setCurrentBranch: (branch: string) => void;
+  repoBranch: string;
   navigateTo: (path: string, direction?: NavigationDirection) => void;
   refresh: () => void;
   handleRetry: () => void;

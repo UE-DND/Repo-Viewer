@@ -4,7 +4,7 @@ import type { GitTreeItem } from "../core/search/trees";
 export interface RepoMetadata {
   repoOwner: string;
   repoName: string;
-  defaultBranch?: string;
+  repoBranch: string;
 }
 
 export interface ResolvedAssetLocation {
@@ -14,8 +14,7 @@ export interface ResolvedAssetLocation {
 
 export interface RepoDataProvider {
   getRepoInfo: (signal?: AbortSignal) => Promise<RepoMetadata>;
-  getBranches: (signal?: AbortSignal) => Promise<string[]>;
-  getContents: (path: string, branch: string, signal?: AbortSignal) => Promise<GitHubContent[]>;
+  getContents: (path: string, branch?: string, signal?: AbortSignal) => Promise<GitHubContent[]>;
   getBranchTree: (branch: string, signal?: AbortSignal) => Promise<GitTreeItem[] | null>;
   resolveAssetUrl: (repoRelativePath: string, branch: string) => ResolvedAssetLocation | null;
   clearCache: () => void;

@@ -17,7 +17,7 @@ export default function ToolbarButtons() {
   const { toggleColorMode } = useContext(ColorModeContext);
   const theme = useTheme();
   const { t } = useI18n();
-  const { route, repoOwner, repoName, repositoryReady } = useContentContext();
+  const { route, repoOwner, repoName, repoBranch, repositoryReady } = useContentContext();
   const [searchOpen, setSearchOpen] = useState(false);
   const themeLabel = t(
     theme.palette.mode === "dark" ? "ui.toolbar.lightMode" : "ui.toolbar.darkMode",
@@ -44,7 +44,7 @@ export default function ToolbarButtons() {
           <IconButton
             component="a"
             color="inherit"
-            href={buildGitHubUrl({ repoOwner, repoName }, route)}
+            href={buildGitHubUrl({ repoOwner, repoName, repoBranch }, route)}
             target="_blank"
             rel="noopener noreferrer"
             aria-label={t("ui.toolbar.viewOnGitHub")}
@@ -61,7 +61,6 @@ export default function ToolbarButtons() {
       {searchOpen && repositoryReady && (
         <Suspense fallback={<CircularProgress size={20} />}>
           <SearchDrawer
-            key={route.branch}
             open={searchOpen}
             onClose={() => {
               setSearchOpen(false);

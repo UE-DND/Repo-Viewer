@@ -1,6 +1,6 @@
 import { logger } from "@/utils/logging/logger";
 import { getGithubConfig, isStaticDataMode } from "@/config";
-import { getCurrentBranch } from "../core/Config";
+import { GITHUB_REPO_BRANCH } from "../core/Config";
 import { isBundledStaticAssetUrl, staticDataProvider } from "../providers";
 
 function shouldEncodePart(part: string): boolean {
@@ -161,7 +161,7 @@ function transformImageUrl(
       }
     }
 
-    const activeBranch = branch ?? getCurrentBranch();
+    const activeBranch = branch ?? GITHUB_REPO_BRANCH;
 
     if (staticMode) {
       const resolvedAsset = staticDataProvider.resolveAssetUrl(fullPath, activeBranch);
