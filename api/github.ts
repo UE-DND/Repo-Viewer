@@ -169,7 +169,15 @@ class ApiTokenManager {
       const tokens = envKeys
         .filter((key) => key.startsWith("GITHUB_PAT") || key.startsWith("VITE_GITHUB_PAT"))
         .map((key) => process.env[key])
-        .filter((token): token is string => token !== undefined && token.trim().length > 0);
+        .filter((token): token is string => {
+          if (token === undefined) {
+            return false;
+          }
+          const trimmed = token.trim();
+          return (
+            trimmed.length > 0 && trimmed !== "your_token_here" && !trimmed.includes("placeholder")
+          );
+        });
       this.rotator.setTokens(tokens);
       apiLogger.info(
         `${colors.green}Loaded${colors.reset} ${colors.brightWhite}${String(this.rotator.getTokenCount())}${colors.reset} GitHub token(s)`,
@@ -474,12 +482,35 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     // 获取配置信息 - 新增API
     if (actionParam === "getConfig") {
       const { repoOwner, repoName, repoBranch } = getRepoEnvConfig();
+      let searchBranch: string | undefined;
+      if (
+        getSingleQueryParam(req.query["includeSearchBranch"]) === "1" &&
+        repoOwner.length > 0 &&
+        repoName.length > 0
+      ) {
+        try {
+          const endpoint = `${GITHUB_API_BASE}/repos/${encodeURIComponent(repoOwner)}/${encodeURIComponent(repoName)}`;
+          const response = await handleRequestWithRetry(() =>
+            axios.get<{ default_branch?: unknown }>(endpoint, {
+              headers: getAuthHeaders(),
+              timeout: PROXY_REQUEST_TIMEOUT_MS,
+            }),
+          );
+          const defaultBranch = response.data?.default_branch;
+          if (typeof defaultBranch === "string" && defaultBranch.trim().length > 0) {
+            searchBranch = defaultBranch.trim();
+          }
+        } catch {
+          // The configured browsing branch is still available when repository metadata is not.
+        }
+      }
       res.status(200).json({
         status: "success",
         data: {
           repoOwner,
           repoName,
           repoBranch,
+          ...(searchBranch !== undefined ? { searchBranch } : {}),
         },
       });
       return;
@@ -667,12 +698,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
           }),
         );
 
-        const payload = response.data as { total_count?: number; items?: unknown };
+        const payload = response.data as {
+          total_count?: number;
+          incomplete_results?: boolean;
+          items?: unknown;
+        };
         res.status(200).json({
           status: "success",
           data: {
             totalCount: typeof payload.total_count === "number" ? payload.total_count : 0,
             items: normalizeCodeSearchItems(payload.items),
+            ...(payload.incomplete_results === true ? { incompleteResults: true } : {}),
           },
         });
         return;
@@ -777,6 +813,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         res.status(400).json({ error: "Missing path parameter" });
         return;
       }
+      if (
+        [normalizedPath, branchToUse].some((value) =>
+          value.split("/").some((segment) => segment === "." || segment === ".."),
+        )
+      ) {
+        res.status(400).json({ error: "Invalid repository file path or branch" });
+        return;
+      }
+      const inlinePdf = getSingleQueryParam(req.query["inline"]) === "pdf";
+      if (inlinePdf && !/\.pdf$/iu.test(normalizedPath)) {
+        res.status(400).json({ error: "PDF preview requires a .pdf path" });
+        return;
+      }
 
       const encodedBranch = encodePathSegments(branchToUse);
       const encodedPath = encodePathSegments(normalizedPath);
@@ -797,8 +846,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
           }),
         );
 
-        copyFileResponseHeaders(res, response);
         const buffer = Buffer.from(response.data);
+        if (inlinePdf) {
+          if (!buffer.subarray(0, 5).equals(Buffer.from("%PDF-"))) {
+            res.status(415).json({ error: "File does not have a PDF header" });
+            return;
+          }
+          res.setHeader("Content-Type", "application/pdf");
+          res.setHeader("Content-Disposition", "inline");
+          res.setHeader("Content-Length", buffer.length);
+          res.setHeader("Cache-Control", "private, no-store");
+          res.setHeader("X-Content-Type-Options", "nosniff");
+        } else {
+          copyFileResponseHeaders(res, response);
+        }
         res.status(200).send(buffer);
         return;
       } catch (error) {

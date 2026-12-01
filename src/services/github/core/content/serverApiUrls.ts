@@ -25,7 +25,11 @@ const splitBranchSegments = (branch: string): string[] => {
   return normalized.split("/").filter((segment) => segment.length > 0);
 };
 
-function buildRepoFileContentApiUrl(filePath: string, branch?: string): string {
+export function buildRepoFileContentApiUrl(
+  filePath: string,
+  branch?: string,
+  options?: { inlinePdf?: boolean },
+): string {
   const params = new URLSearchParams();
   params.set("action", "getFileContent");
   params.set("path", sanitizeFilePath(filePath));
@@ -33,6 +37,9 @@ function buildRepoFileContentApiUrl(filePath: string, branch?: string): string {
   const branchToUse = (branch ?? getCurrentBranch()).trim();
   if (branchToUse.length > 0) {
     params.set("branch", branchToUse);
+  }
+  if (options?.inlinePdf === true) {
+    params.set("inline", "pdf");
   }
 
   return `/api/github?${params.toString()}`;
