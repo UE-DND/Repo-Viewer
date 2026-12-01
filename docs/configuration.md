@@ -13,7 +13,9 @@ Repo-Viewer 将配置分为两层，职责清晰、互不重复：
 
 ### 1. GitHub Pages 静态资料站（推荐公开站点）
 
-- **必需环境变量**：0 项（直接运行 [Deploy Static Repo-Viewer to GitHub Pages](../.github/workflows/deploy-pages.yml)）。
+- 在仓库 **Settings → Pages** 中将发布来源设为 **GitHub Actions**，自定义域名留空。
+- 无需配置环境变量。推送到 `master` 时，[部署工作流](../.github/workflows/deploy-pages.yml) 会将该提交的静态快照发布到 [ue-dnd.github.io/Repo-Viewer/](https://ue-dnd.github.io/Repo-Viewer/)。
+- 如需手动重跑，在 Actions 中选择 `master`。可通过 `max_file_size` 指定本次构建的文件打包上限。
 - 按需编辑仓库根目录的 [`repo-viewer.config.json`](../repo-viewer.config.json) 定制站点标题、首页过滤与静态打包策略。
 - 如需为访客提供远端大文件下载代理，可在仓库 Actions Variables 中设置 `DOWNLOAD_PROXY_URL`。
 
