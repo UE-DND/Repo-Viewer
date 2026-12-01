@@ -28,11 +28,10 @@ const MarkdownPreview = ({
   isSmallScreen,
   previewingItem,
   lazyLoad = true,
-  currentBranch,
   withTopMargin = true,
 }: MarkdownPreviewProps) => {
   const theme = useTheme();
-  const { route } = useContentContext();
+  const { route, repoBranch } = useContentContext();
 
   // 懒加载状态
   const [shouldRender, setShouldRender] = useState<boolean>(!lazyLoad);
@@ -135,15 +134,7 @@ const MarkdownPreview = ({
       (element) => element.id === id || element.id === route.anchor,
     );
     heading?.scrollIntoView({ block: "start" });
-  }, [
-    route.anchor,
-    route.path,
-    route.preview,
-    route.branch,
-    shouldRender,
-    loadingReadme,
-    readmeContent,
-  ]);
+  }, [route.anchor, route.path, route.preview, shouldRender, loadingReadme, readmeContent]);
 
   if (loadingReadme) {
     return <MarkdownPreviewSkeleton isSmallScreen={isSmallScreen} withTopMargin={withTopMargin} />;
@@ -205,7 +196,7 @@ const MarkdownPreview = ({
                       style={imageStyle}
                       previewingItem={previewingItem ?? null}
                       imageState={imageStateRef.current}
-                      currentBranch={currentBranch}
+                      repoBranch={repoBranch}
                       {...props}
                     />
                   );

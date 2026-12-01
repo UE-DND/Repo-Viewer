@@ -20,12 +20,12 @@ import { getFileName, getParentDirectory, isPlainLinkClick } from "@/utils/routi
 import { SearchResults } from "./SearchResults";
 
 export default function SearchDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { currentBranch, currentPath, navigateRoute, routeHref } = useContentContext();
+  const { repoBranch, currentPath, navigateRoute, routeHref } = useContentContext();
   const { t } = useI18n();
   const [keyword, setKeyword] = useState("");
   const [extensionInput, setExtensionInput] = useState("");
   const [onlyHere, setOnlyHere] = useState(false);
-  const { searchesContent, result, loading, failed, search } = useRepoSearch(currentBranch);
+  const { searchesContent, result, loading, failed, search } = useRepoSearch(repoBranch);
 
   return (
     <Dialog
@@ -69,14 +69,11 @@ export default function SearchDrawer({ open, onClose }: { open: boolean; onClose
                 {t("search.actions.search")}
               </Button>
             </Stack>
-            <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>
-              {t(
-                onlyHere && currentPath !== "" ? "search.label.inFolder" : "search.label.inBranch",
-                onlyHere && currentPath !== ""
-                  ? { branch: currentBranch, path: currentPath }
-                  : { branch: currentBranch },
-              )}
-            </Typography>
+            {onlyHere && currentPath !== "" && (
+              <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>
+                {t("search.label.inFolder", { path: currentPath })}
+              </Typography>
+            )}
             {currentPath !== "" && (
               <FormControlLabel
                 control={
@@ -122,7 +119,6 @@ export default function SearchDrawer({ open, onClose }: { open: boolean; onClose
                     event.preventDefault();
                     navigateRoute({
                       path: getParentDirectory(item.path),
-                      branch: item.branch,
                       preview: getFileName(item.path),
                     });
                     onClose();
@@ -130,7 +126,6 @@ export default function SearchDrawer({ open, onClose }: { open: boolean; onClose
                   getResultHref={(item) =>
                     routeHref({
                       path: getParentDirectory(item.path),
-                      branch: item.branch,
                       preview: getFileName(item.path),
                     })
                   }

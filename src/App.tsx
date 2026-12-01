@@ -101,8 +101,8 @@ const App = () => {
 };
 
 function SiteTitle() {
-  const { route, routeHref, navigateRoute } = useContentContext();
-  const home = { path: "", branch: route.branch };
+  const { routeHref, navigateRoute } = useContentContext();
+  const home = { path: "" };
   return (
     <Typography
       variant="h6"

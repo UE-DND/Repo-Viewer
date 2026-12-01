@@ -10,18 +10,8 @@ vi.mock("@/config", async (importOriginal) => {
       staticBasePath: "/static-repo",
       maxTextPreviewBytes: 10 * 1024 * 1024,
     }),
-    getGithubConfig: () => ({
-      repoOwner: "fallback-owner",
-      repoName: "fallback-repo",
-      repoBranch: "main",
-    }),
   };
 });
-
-vi.mock("../core/Config", () => ({
-  getCurrentBranch: () => "master",
-  getDefaultBranch: () => "master",
-}));
 
 import { clearStaticDataProviderCache, staticDataProvider } from "./staticProvider";
 
@@ -123,7 +113,7 @@ describe("staticDataProvider", () => {
     vi.unstubAllGlobals();
   });
 
-  it("loads manifest, pins default branch first, hides dot-dirs in UI, and resolves hidden asset URLs", async () => {
+  it("browses the manifest's default branch and includes dot-prefixed entries", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url =
         typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
@@ -131,17 +121,34 @@ describe("staticDataProvider", () => {
         return { ok: true, status: 200, statusText: "OK", json: async () => SAMPLE_MANIFEST };
       }
       if (url === "/static-repo/branches/master/tree.json") {
-        return { ok: true, status: 200, statusText: "OK", json: async () => MASTER_TREE };
+        return Response.json({
+          ...MASTER_TREE,
+          entries: [
+            ...MASTER_TREE.entries,
+            { name: ".gitignore", path: ".gitignore", type: "file", sha: "f6" },
+            { name: ".notes.txt", path: ".github/.notes.txt", type: "file", sha: "f7" },
+            { name: ".gitkeep", path: "docs/.gitkeep", type: "file", sha: "f8" },
+          ],
+        });
       }
       return { ok: false, status: 404, statusText: "Not Found" };
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    const branches = await staticDataProvider.getBranches();
-    expect(branches).toEqual(["master", "dev"]);
+    await expect(staticDataProvider.getRepoInfo()).resolves.toEqual({
+      repoOwner: "UE-DND",
+      repoName: "Repo-Viewer",
+      repoBranch: "master",
+    });
+    await expect(staticDataProvider.getBranchTree("dev")).resolves.toBeNull();
+    await expect(staticDataProvider.getContents("", "dev")).rejects.toThrow(
+      "静态快照只提供默认分支",
+    );
 
-    const rootContents = await staticDataProvider.getContents("", "master");
-    expect(rootContents.map((item) => item.name)).toEqual(["docs"]);
+    const rootContents = await staticDataProvider.getContents("");
+    expect(rootContents.map((item) => item.name)).toEqual([".github", "docs", ".gitignore"]);
+    const githubContents = await staticDataProvider.getContents(".github", "master");
+    expect(githubContents.map((item) => item.name)).toEqual(["assets", ".notes.txt"]);
 
     const docsContents = await staticDataProvider.getContents("docs", "master");
     expect(docsContents).toHaveLength(4);
@@ -163,9 +170,29 @@ describe("staticDataProvider", () => {
     expect(treeItems?.some((item) => item.path === "docs/guide.md" && item.type === "blob")).toBe(
       true,
     );
+    expect(fetchMock.mock.calls).toEqual([
+      ["/static-repo/manifest.json", { method: "GET", cache: "no-cache" }],
+      ["/static-repo/branches/master/tree.json", { method: "GET" }],
+    ]);
 
     staticDataProvider.clearCache();
     expect(staticDataProvider.resolveAssetUrl(".github/assets/dark.png", "master")).toBeNull();
+  });
+
+  it("fails manifest loading when the default branch is absent and accepts a corrected manifest", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json({
+          ...SAMPLE_MANIFEST,
+          repo: { ...SAMPLE_MANIFEST.repo, defaultBranch: "main" },
+        }),
+      )
+      .mockResolvedValueOnce(Response.json(SAMPLE_MANIFEST));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(staticDataProvider.getRepoInfo()).rejects.toThrow("manifest.json");
+    await expect(staticDataProvider.getRepoInfo()).resolves.toMatchObject({ repoBranch: "master" });
   });
 
   it("rejects mismatched branch trees and retries the manifest's opaque path", async () => {

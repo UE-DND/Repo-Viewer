@@ -1,4 +1,4 @@
-import { getDataConfig, getGithubConfig } from "@/config";
+import { getDataConfig } from "@/config";
 import type {
   GitHubContent,
   StaticBranchManifestEntry,
@@ -10,7 +10,6 @@ import type {
 import { createAbortError, isAbortError } from "@/utils/network/abort";
 import { buildAbsoluteAppUrl, buildAppPath } from "@/utils/routing/basePath";
 
-import { getCurrentBranch, getDefaultBranch } from "../core/Config";
 import { INITIAL_CONTENT_EXCLUDE_FILES } from "../core/content/hydrationStore";
 import { normalizeDirectoryPath, normalizeFilePath } from "../core/content/pathUtils";
 import type { GitTreeItem } from "../core/search/trees";
@@ -55,7 +54,9 @@ function isStaticRepoManifest(value: unknown): value is StaticRepoManifest {
     typeof value["maxFileSize"] !== "number" ||
     typeof repo["owner"] !== "string" ||
     typeof repo["name"] !== "string" ||
-    typeof repo["defaultBranch"] !== "string"
+    typeof repo["defaultBranch"] !== "string" ||
+    repo["defaultBranch"].trim() === "" ||
+    !Object.hasOwn(branches, repo["defaultBranch"])
   ) {
     return false;
   }
@@ -287,29 +288,12 @@ function buildBranchIndex(
   };
 }
 
-function sortBranchesWithDefault(branches: string[], defaultBranch: string): string[] {
-  const deduplicated = Array.from(
-    new Set(branches.map((branch) => branch.trim()).filter((branch) => branch.length > 0)),
-  );
-  deduplicated.sort((a, b) => a.localeCompare(b));
-  deduplicated.sort((a, b) => {
-    if (a === defaultBranch) {
-      return -1;
-    }
-    if (b === defaultBranch) {
-      return 1;
-    }
-    return 0;
-  });
-  return deduplicated;
-}
-
 function createSnapshotCache() {
   return {
     manifest: null as StaticRepoManifest | null,
     inFlightManifest: null as Promise<StaticRepoManifest> | null,
-    branchIndices: new Map<string, BranchIndex>(),
-    inFlightBranchIndices: new Map<string, Promise<BranchIndex>>(),
+    branchIndex: null as BranchIndex | null,
+    inFlightBranchIndex: null as Promise<BranchIndex> | null,
   };
 }
 
@@ -395,24 +379,20 @@ export async function getStaticSnapshotId(signal?: AbortSignal): Promise<string>
 
 async function loadBranchIndex(
   cache: SnapshotCache,
-  branch: string,
+  manifest: StaticRepoManifest,
   signal?: AbortSignal,
 ): Promise<BranchIndex> {
   throwIfAborted(signal);
-  const cached = cache.branchIndices.get(branch);
-  if (cached !== undefined) {
-    return cached;
+  if (cache.branchIndex !== null) {
+    return cache.branchIndex;
   }
 
-  if (signal === undefined) {
-    const inFlight = cache.inFlightBranchIndices.get(branch);
-    if (inFlight !== undefined) {
-      return inFlight;
-    }
+  if (signal === undefined && cache.inFlightBranchIndex !== null) {
+    return cache.inFlightBranchIndex;
   }
 
+  const branch = manifest.repo.defaultBranch;
   const task = (async (): Promise<BranchIndex> => {
-    const manifest = await getManifest(cache, signal);
     const branchEntry = getBranchEntry(manifest, branch);
     if (branchEntry === undefined) {
       throw new Error(`静态快照未包含分支: ${branch}`);
@@ -433,9 +413,8 @@ async function loadBranchIndex(
       throw new Error(`静态分支索引与快照清单不匹配: ${branch}`);
     }
 
-    const index = buildBranchIndex(rawTree, manifest);
-    cache.branchIndices.set(branch, index);
-    return index;
+    cache.branchIndex = buildBranchIndex(rawTree, manifest);
+    return cache.branchIndex;
   })().catch((error: unknown) => {
     if (isAbortError(error)) {
       throw createAbortError("Request aborted");
@@ -444,11 +423,10 @@ async function loadBranchIndex(
   });
 
   if (signal === undefined) {
-    const sharedTask = task.finally(() => {
-      cache.inFlightBranchIndices.delete(branch);
+    cache.inFlightBranchIndex = task.finally(() => {
+      cache.inFlightBranchIndex = null;
     });
-    cache.inFlightBranchIndices.set(branch, sharedTask);
-    return sharedTask;
+    return cache.inFlightBranchIndex;
   }
 
   return task;
@@ -461,36 +439,22 @@ export function clearStaticDataProviderCache(): void {
 
 export const staticDataProvider: RepoDataProvider = {
   async getRepoInfo(signal?: AbortSignal): Promise<RepoMetadata> {
-    try {
-      const manifest = await getManifest(snapshotCache, signal);
-      return {
-        repoOwner: manifest.repo.owner,
-        repoName: manifest.repo.name,
-        defaultBranch: manifest.repo.defaultBranch,
-      };
-    } catch (error) {
-      if (isAbortError(error)) {
-        throw error;
-      }
-      const fallback = getGithubConfig();
-      return {
-        repoOwner: fallback.repoOwner,
-        repoName: fallback.repoName,
-        defaultBranch: fallback.repoBranch,
-      };
+    const { repo } = await getManifest(snapshotCache, signal);
+    return {
+      repoOwner: repo.owner,
+      repoName: repo.name,
+      repoBranch: repo.defaultBranch,
+    };
+  },
+
+  async getContents(path: string, branch?: string, signal?: AbortSignal): Promise<GitHubContent[]> {
+    const cache = snapshotCache;
+    const manifest = await getManifest(cache, signal);
+    const requestedBranch = branch?.trim() ?? "";
+    if (requestedBranch !== "" && requestedBranch !== manifest.repo.defaultBranch) {
+      throw new Error(`静态快照只提供默认分支: ${manifest.repo.defaultBranch}`);
     }
-  },
-
-  async getBranches(signal?: AbortSignal): Promise<string[]> {
-    const manifest = await getManifest(snapshotCache, signal);
-    const defaultBranch = manifest.repo.defaultBranch || getDefaultBranch();
-    const branchNames = Object.keys(manifest.branches);
-    return sortBranchesWithDefault(branchNames, defaultBranch);
-  },
-
-  async getContents(path: string, branch: string, signal?: AbortSignal): Promise<GitHubContent[]> {
-    const activeBranch = branch.trim() !== "" ? branch.trim() : getCurrentBranch();
-    const index = await loadBranchIndex(snapshotCache, activeBranch, signal);
+    const index = await loadBranchIndex(cache, manifest, signal);
     const lookupDir = normalizeStaticLookupDir(path);
 
     if (!index.knownDirs.has(lookupDir)) {
@@ -500,7 +464,7 @@ export const staticDataProvider: RepoDataProvider = {
     const items = index.directoryMap.get(lookupDir) ?? [];
     const cloned = cloneGitHubContents(items);
     return filterAndNormalizeGitHubContents(cloned, {
-      excludeHidden: true,
+      excludeHidden: false,
       excludeFiles: [...INITIAL_CONTENT_EXCLUDE_FILES],
     });
   },
@@ -513,18 +477,18 @@ export const staticDataProvider: RepoDataProvider = {
 
     const cache = snapshotCache;
     const manifest = await getManifest(cache, signal);
-    if (getBranchEntry(manifest, trimmed) === undefined) {
+    if (trimmed !== manifest.repo.defaultBranch) {
       return null;
     }
 
-    const index = await loadBranchIndex(cache, trimmed, signal);
+    const index = await loadBranchIndex(cache, manifest, signal);
     return index.gitTreeItems;
   },
 
   resolveAssetUrl(repoRelativePath: string, branch: string): ResolvedAssetLocation | null {
-    const activeBranch = branch.trim() !== "" ? branch.trim() : getCurrentBranch();
-    const index = snapshotCache.branchIndices.get(activeBranch);
-    if (index === undefined) {
+    const index = snapshotCache.branchIndex;
+    const requestedBranch = branch.trim();
+    if (index === null || (requestedBranch !== "" && requestedBranch !== index.branch)) {
       return null;
     }
 

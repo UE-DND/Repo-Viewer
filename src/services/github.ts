@@ -9,7 +9,6 @@ import axios from "axios";
 import { getGithubConfig, isStaticDataMode } from "@/config";
 
 import * as ContentServiceModule from "./github/core/content/service";
-import * as ConfigModule from "./github/core/Config";
 import { staticDataProvider } from "./github/providers";
 import type { RepoMetadata } from "./github/providers";
 import {
@@ -20,21 +19,12 @@ import {
 } from "./github/proxy/ProxyService";
 
 type SearchServiceModule = typeof import("./github/core/search");
-type BranchServiceModule = typeof import("./github/core/BranchService");
 type ClearCachesModule = typeof import("./github/cache/clearCaches");
 
 const loadSearchService = (() => {
   let modulePromise: Promise<SearchServiceModule> | null = null;
   return (): Promise<SearchServiceModule> => {
     modulePromise ??= import("./github/core/search");
-    return modulePromise;
-  };
-})();
-
-const loadBranchService = (() => {
-  let modulePromise: Promise<BranchServiceModule> | null = null;
-  return (): Promise<BranchServiceModule> => {
-    modulePromise ??= import("./github/core/BranchService");
     return modulePromise;
   };
 })();
@@ -75,9 +65,8 @@ async function getRepoInfo(): Promise<RepoMetadata> {
         return {
           repoOwner,
           repoName,
-          ...(typeof repoBranch === "string" && repoBranch.length > 0
-            ? { defaultBranch: repoBranch }
-            : {}),
+          repoBranch:
+            typeof repoBranch === "string" && repoBranch !== "" ? repoBranch : fallback.repoBranch,
         };
       }
     }
@@ -88,7 +77,7 @@ async function getRepoInfo(): Promise<RepoMetadata> {
   return {
     repoOwner: fallback.repoOwner,
     repoName: fallback.repoName,
-    defaultBranch: fallback.repoBranch,
+    repoBranch: fallback.repoBranch,
   };
 }
 
@@ -100,7 +89,6 @@ async function getRepoInfo(): Promise<RepoMetadata> {
  * import { GitHub } from '@/services/github';
  *
  * const contents = await GitHub.Content.getContents(path);
- * const branches = await GitHub.Branch.getBranches();
  * ```
  */
 export const GitHub = {
@@ -115,12 +103,6 @@ export const GitHub = {
   },
 
   Search: {
-    searchMultipleBranchesWithTreesApi: (
-      ...args: Parameters<SearchServiceModule["searchMultipleBranchesWithTreesApi"]>
-    ) =>
-      loadSearchService().then(({ searchMultipleBranchesWithTreesApi }) =>
-        searchMultipleBranchesWithTreesApi(...args),
-      ),
     searchCode: (...args: Parameters<SearchServiceModule["searchCodeWithApi"]>) =>
       loadSearchService().then(async ({ searchCodeWithApi }) => {
         const { items } = await searchCodeWithApi(...args);
@@ -129,16 +111,10 @@ export const GitHub = {
   },
 
   Branch: {
-    getBranches: (...args: Parameters<BranchServiceModule["getBranches"]>) =>
-      loadBranchService().then(({ getBranches }) => getBranches(...args)),
     resolveHeadSha: (branch: string, signal?: AbortSignal) =>
       import("./github/core/search/trees").then(({ resolveBranchHeadSha }) =>
         resolveBranchHeadSha(branch, signal),
       ),
-    getCurrentBranch: ConfigModule.getCurrentBranch,
-    setCurrentBranch: ConfigModule.setCurrentBranch,
-    getDefaultBranchName: ConfigModule.getDefaultBranch,
-    initializeStaticBranches: ConfigModule.initializeStaticBranches,
   },
 
   Cache: {

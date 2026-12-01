@@ -3,8 +3,7 @@
     "title": "ファイル検索",
     "empty": "まだ検索していません",
     "label": {
-      "inBranch": "@@branch@@ で検索",
-      "inFolder": "@@branch@@: @@path@@ で検索"
+      "inFolder": "@@path@@ で検索"
     },
     "results": {
       "noResults": "結果がありません",
@@ -116,13 +115,6 @@
     },
     "readme": {
       "empty": "README の内容が空であるか、読み込みに失敗しました。"
-    },
-    "branch": {
-      "snapshotFallback": "スナップショットに @@branch@@ が含まれていないため、@@fallback@@ に切り替えました。",
-      "label": "現在のブランチ",
-      "loading": "読み込み中…",
-      "switch": "ブランチを切り替え",
-      "listLabel": "ブランチリスト"
     },
     "toolbar": {
       "searchFiles": "リポジトリファイルを検索",

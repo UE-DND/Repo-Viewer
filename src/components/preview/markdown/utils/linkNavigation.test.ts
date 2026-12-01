@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { resolveDocumentLink } from "./linkNavigation";
 
-const route = { branch: "dev/stable", path: "docs", preview: "README.md" };
+const route = { path: "docs", preview: "README.md" };
 
 describe("resolveDocumentLink", () => {
   it("preserves the current preview and decodes its heading link", () => {
@@ -16,7 +16,6 @@ describe("resolveDocumentLink", () => {
       kind: "repo",
       target: {
         path: "guide.v2",
-        branch: "dev/stable",
         entry: "guide.v2/README",
         anchor: "usage",
       },
@@ -28,7 +27,6 @@ describe("resolveDocumentLink", () => {
       kind: "repo",
       target: {
         path: "",
-        branch: "dev/stable",
         entry: "Bibliography%20notes.md",
       },
     });

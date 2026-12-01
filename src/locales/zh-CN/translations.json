@@ -3,8 +3,7 @@
     "title": "文件搜索",
     "empty": "尚未搜索",
     "label": {
-      "inBranch": "在 @@branch@@ 中搜索",
-      "inFolder": "在 @@branch@@: @@path@@ 中搜索"
+      "inFolder": "在 @@path@@ 中搜索"
     },
     "results": {
       "noResults": "暂无结果",
@@ -116,13 +115,6 @@
     },
     "readme": {
       "empty": "README 内容为空或加载失败。"
-    },
-    "branch": {
-      "snapshotFallback": "快照未包含 @@branch@@，已切换到 @@fallback@@。",
-      "label": "当前分支",
-      "loading": "加载中…",
-      "switch": "切换分支",
-      "listLabel": "分支列表"
     },
     "toolbar": {
       "searchFiles": "搜索仓库文件",

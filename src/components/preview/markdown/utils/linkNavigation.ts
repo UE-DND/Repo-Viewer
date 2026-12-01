@@ -31,7 +31,6 @@ export function resolveDocumentLink(
         kind: "repo",
         target: {
           path: route.path,
-          branch: route.branch,
           ...(route.preview !== undefined ? { preview: route.preview } : {}),
           ...anchor,
         },
@@ -54,11 +53,11 @@ export function resolveDocumentLink(
 
     const entry = parts.join("/");
     if (entry === "") {
-      return { kind: "repo", target: { path: "", branch: route.branch, ...anchor } };
+      return { kind: "repo", target: { path: "", ...anchor } };
     }
     return {
       kind: "repo",
-      target: { path: getParentDirectory(entry), branch: route.branch, entry, ...anchor },
+      target: { path: getParentDirectory(entry), entry, ...anchor },
     };
   } catch {
     return { kind: "invalid" };

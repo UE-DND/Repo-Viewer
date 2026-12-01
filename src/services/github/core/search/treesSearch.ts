@@ -1,7 +1,7 @@
 /**
  * 本地文件搜索模块
  *
- * 使用 Git Trees API 进行多分支文件搜索。
+ * 使用 Git Trees API 搜索指定分支中的文件。
  *
  * @module search/treesSearch
  */
@@ -27,30 +27,6 @@ function normalizeFileTypeFilters(fileTypeFilter: FileTypeFilter): Set<string> {
   }
 
   return normalized;
-}
-
-/**
- * 使用 Trees API 在多个分支中搜索
- */
-export async function searchMultipleBranchesWithTreesApi(
-  searchTerm: string,
-  branches: string[],
-  pathPrefix = "",
-  fileTypeFilter?: FileTypeFilter,
-  signal?: AbortSignal,
-): Promise<{ branch: string; results: GitHubContent[] }[]> {
-  if (signal?.aborted === true) {
-    throw createAbortError("Request aborted");
-  }
-
-  const searchPromises = branches.map(async (branch) => ({
-    branch,
-    results: (
-      await searchBranchWithTreesApi(searchTerm, branch, pathPrefix, fileTypeFilter, signal)
-    ).items,
-  }));
-
-  return Promise.all(searchPromises);
 }
 
 /**

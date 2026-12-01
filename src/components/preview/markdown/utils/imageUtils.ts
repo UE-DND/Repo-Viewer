@@ -84,20 +84,20 @@ export const tryDirectImageLoad = (imgSrc: string): string | null => {
  *
  * @param src - 原始图片URL
  * @param previewingItem - 当前预览的Markdown文件项
- * @param currentBranch - 当前分支名称（可选）
+ * @param repoBranch - 部署分支名称
  * @returns 包含转换后URL和原始URL的对象
  */
 export const transformImageSrc = (
   src: string | undefined,
   previewingItem: GitHubContent | null,
-  currentBranch?: string,
+  repoBranch: string,
 ): { imgSrc: string; originalSrc: string } => {
   const originalSrc = src ?? "";
   let imgSrc = originalSrc;
 
   if (previewingItem !== null && typeof src === "string" && src.length > 0) {
     // 使用GitHubService处理图片URL
-    const transformedSrc = GitHub.Proxy.transformImageUrl(src, previewingItem.path, currentBranch);
+    const transformedSrc = GitHub.Proxy.transformImageUrl(src, previewingItem.path, repoBranch);
 
     if (typeof transformedSrc === "string" && transformedSrc.length > 0) {
       logger.debug("转换后的图片URL:", transformedSrc);

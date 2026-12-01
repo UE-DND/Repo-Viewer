@@ -20,8 +20,6 @@ interface ReadmeSectionProps {
   readmeLoaded: boolean;
   /** 是否为小屏幕设备 */
   isSmallScreen: boolean;
-  /** 当前分支名称 */
-  currentBranch: string;
   /** README文件项对象 */
   readmeFileItem: GitHubContent | null;
   /** 是否正在过渡动画中 */
@@ -39,7 +37,6 @@ const ReadmeSection: React.FC<ReadmeSectionProps> = ({
   loadingReadme,
   readmeLoaded,
   isSmallScreen,
-  currentBranch,
   readmeFileItem,
   isTransitioning = false,
 }) => {
@@ -96,7 +93,6 @@ const ReadmeSection: React.FC<ReadmeSectionProps> = ({
                 loadingReadme={false}
                 isSmallScreen={isSmallScreen}
                 lazyLoad={false}
-                currentBranch={currentBranch}
                 previewingItem={readmeFileItem}
                 withTopMargin={false}
               />

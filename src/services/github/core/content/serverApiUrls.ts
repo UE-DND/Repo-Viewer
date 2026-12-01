@@ -1,4 +1,4 @@
-import { GITHUB_REPO_NAME, GITHUB_REPO_OWNER, getCurrentBranch } from "../Config";
+import { GITHUB_REPO_BRANCH, GITHUB_REPO_NAME, GITHUB_REPO_OWNER } from "../Config";
 
 interface ParsedConfiguredRepoRawUrl {
   branch: string;
@@ -34,7 +34,7 @@ export function buildRepoFileContentApiUrl(
   params.set("action", "getFileContent");
   params.set("path", sanitizeFilePath(filePath));
 
-  const branchToUse = (branch ?? getCurrentBranch()).trim();
+  const branchToUse = (branch ?? GITHUB_REPO_BRANCH).trim();
   if (branchToUse.length > 0) {
     params.set("branch", branchToUse);
   }
@@ -54,7 +54,7 @@ function buildGitHubAssetApiUrl(url: string): string {
 
 function parseConfiguredRepoRawUrl(
   rawUrl: string,
-  preferredBranch = getCurrentBranch(),
+  preferredBranch: string,
 ): ParsedConfiguredRepoRawUrl | null {
   try {
     const parsed = new URL(rawUrl);
@@ -113,8 +113,11 @@ function parseConfiguredRepoRawUrl(
   }
 }
 
-export function buildServerApiUrlForGitHubResource(url: string, preferredBranch?: string): string {
-  const parsedRepoFile = parseConfiguredRepoRawUrl(url, preferredBranch ?? getCurrentBranch());
+export function buildServerApiUrlForGitHubResource(
+  url: string,
+  preferredBranch = GITHUB_REPO_BRANCH,
+): string {
+  const parsedRepoFile = parseConfiguredRepoRawUrl(url, preferredBranch);
   if (parsedRepoFile !== null) {
     return buildRepoFileContentApiUrl(parsedRepoFile.path, parsedRepoFile.branch);
   }

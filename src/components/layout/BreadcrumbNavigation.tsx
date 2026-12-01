@@ -53,7 +53,7 @@ const BreadcrumbNavigationComponent: FC<BreadcrumbNavigationProps> = ({
 }) => {
   const theme = useTheme();
   const { t } = useI18n();
-  const { currentBranch, routeHref } = useContentContext();
+  const { routeHref } = useContentContext();
 
   // 处理返回上一级
   const handleGoUp = (): void => {
@@ -242,7 +242,7 @@ const BreadcrumbNavigationComponent: FC<BreadcrumbNavigationProps> = ({
               key={segment.path}
               underline="none"
               color={isHome ? "primary" : "inherit"}
-              href={routeHref({ path: segment.path, branch: currentBranch })}
+              href={routeHref({ path: segment.path })}
               onClick={(event) => {
                 if (isPlainLinkClick(event)) {
                   event.preventDefault();

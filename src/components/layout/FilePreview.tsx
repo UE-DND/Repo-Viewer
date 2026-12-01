@@ -5,7 +5,7 @@ import BreadcrumbNavigation from "@/components/layout/BreadcrumbNavigation";
 import { LazyMarkdownPreview, LazyImagePreview, LazyTextPreview } from "@/utils/lazy-loading";
 import type { PreviewState, BreadcrumbSegment } from "@/types";
 import type { NavigationDirection } from "@/contexts/unified";
-import { useDownloadContext, usePreviewContext } from "@/contexts/unified";
+import { useContentContext, useDownloadContext, usePreviewContext } from "@/contexts/unified";
 import { useI18n } from "@/contexts/I18nContext";
 import { isStaticDataMode } from "@/config";
 import { isBundledStaticAssetUrl } from "@/services/github/providers";
@@ -18,7 +18,6 @@ interface FilePreviewBaseProps {
   previewState: PreviewState;
   onClose: () => void;
   isSmallScreen: boolean;
-  currentBranch: string;
 }
 
 interface FilePreviewPageProps extends FilePreviewBaseProps {
@@ -62,9 +61,10 @@ const reducedMotionPreviewAnimation: Variants = {
 const MotionBox = m.create(Box);
 
 const FilePreview: React.FC<FilePreviewProps> = (props) => {
-  const { mode, previewState, onClose, isSmallScreen, currentBranch } = props;
+  const { mode, previewState, onClose, isSmallScreen } = props;
   const shouldReduceMotion = useReducedMotion();
   const { t } = useI18n();
+  const { repoBranch } = useContentContext();
   const { downloadFile, downloadState } = useDownloadContext();
   const { retryPreview } = usePreviewContext();
 
@@ -114,7 +114,7 @@ const FilePreview: React.FC<FilePreviewProps> = (props) => {
       ? downloadUrl !== null && isBundledStaticAssetUrl(downloadUrl)
         ? downloadUrl
         : (githubUrl ?? downloadUrl)
-      : buildRepoFileContentApiUrl(item.path, currentBranch, { inlinePdf: true })
+      : buildRepoFileContentApiUrl(item.path, repoBranch, { inlinePdf: true })
     : null;
 
   const {
@@ -182,7 +182,6 @@ const FilePreview: React.FC<FilePreviewProps> = (props) => {
               isSmallScreen={isSmallScreen}
               previewingItem={previewState.previewingItem}
               lazyLoad={false}
-              currentBranch={currentBranch}
               withTopMargin={false}
             />
           ) : null}

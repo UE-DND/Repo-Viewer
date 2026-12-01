@@ -12,11 +12,11 @@ export function AppContextProvider({ children }: { children: ReactNode }) {
   const content = useGitHubContent();
   const { enqueueSnackbar } = useSnackbar();
   const { t } = useI18n();
-  const download = useDownload((message) => {
+  const { route, navigate, loading, error, allContents, repoBranch } = content;
+  const download = useDownload(repoBranch, (message) => {
     enqueueSnackbar(message, { variant: "error" });
   });
-  const { route, navigate, loading, error, allContents, defaultBranch } = content;
-  const { path, branch, entry, preview, anchor } = route;
+  const { path, entry, preview, anchor } = route;
   const [previewRetry, setPreviewRetry] = useState(0);
 
   const previewPath =
@@ -28,7 +28,7 @@ export function AppContextProvider({ children }: { children: ReactNode }) {
       enqueueSnackbar(message, { variant: "error" });
     },
     entry !== undefined ? undefined : item,
-    branch,
+    repoBranch,
     previewRetry,
   );
 
@@ -38,30 +38,28 @@ export function AppContextProvider({ children }: { children: ReactNode }) {
     }
     if (targetEntry === undefined) {
       enqueueSnackbar(t("error.api.notFound"), { variant: "error" });
-      navigate({ path, branch }, true);
+      navigate({ path }, true);
       return;
     }
 
     navigate(
       {
         path: targetEntry.type === "dir" ? targetEntry.path : path,
-        branch,
         ...(targetEntry.type === "file" ? { preview: targetEntry.name } : {}),
         ...(anchor !== undefined ? { anchor } : {}),
       },
       true,
     );
-  }, [anchor, branch, enqueueSnackbar, entry, error, loading, navigate, path, t, targetEntry]);
+  }, [anchor, enqueueSnackbar, entry, error, loading, navigate, path, t, targetEntry]);
 
   return (
     <ContentContext.Provider
       value={{
         route,
-        routeHref: (target) => buildRepoHref(target, defaultBranch),
+        routeHref: buildRepoHref,
         navigateRoute: navigate,
         currentPath: path,
-        currentBranch: branch,
-        defaultBranch,
+        repoBranch,
         contents: content.contents,
         readmeContent: content.readmeContent,
         loading,
@@ -71,13 +69,8 @@ export function AppContextProvider({ children }: { children: ReactNode }) {
         repositoryReady: content.repositoryReady,
         repoOwner: content.repoOwner,
         repoName: content.repoName,
-        branches: content.branches,
-        branchLoading: content.branchLoading,
-        setCurrentBranch: (target) => {
-          navigate({ path: "", branch: target });
-        },
         navigateTo: (target) => {
-          navigate({ path: target, branch });
+          navigate({ path: target });
         },
         refresh: content.refresh,
         handleRetry: content.refresh,
@@ -90,7 +83,6 @@ export function AppContextProvider({ children }: { children: ReactNode }) {
           selectFile: (file) => {
             navigate({
               path: getParentDirectory(file.path),
-              branch,
               preview: getFileName(file.path),
             });
           },

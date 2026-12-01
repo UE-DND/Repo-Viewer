@@ -1,5 +1,5 @@
 import React, { useMemo, useEffect } from "react";
-import { Alert, Container, Stack, useTheme, useMediaQuery, Box, Portal } from "@mui/material";
+import { Alert, Container, useTheme, useMediaQuery, Box, Portal } from "@mui/material";
 import BreadcrumbNavigation from "@/components/layout/BreadcrumbNavigation";
 import FileList from "@/components/file/FileList";
 import FilePreview from "@/components/layout/FilePreview";
@@ -10,7 +10,6 @@ import { FileListSkeleton } from "@/components/ui/skeletons";
 import PageSEO from "@/components/seo/PageSEO";
 import ScrollToTopFab from "@/components/interactions/ScrollToTopFab";
 import EmptyState from "@/components/ui/EmptyState";
-import BranchSwitcher from "@/components/ui/BranchSwitcher";
 import ReadmeSection from "@/components/layout/ReadmeSection";
 import { useImageNavigation, useBreadcrumbLayout } from "@/components/layout/hooks";
 import { useI18n } from "@/contexts/I18nContext";
@@ -53,7 +52,6 @@ const MainContent: React.FC<MainContentProps> = ({ showBreadcrumbInToolbar }) =>
     navigateTo,
     repoOwner,
     repoName,
-    currentBranch,
   } = useContentContext();
 
   const { previewState, selectFile, closePreview, selectedFile } = usePreviewContext();
@@ -278,25 +276,8 @@ const MainContent: React.FC<MainContentProps> = ({ showBreadcrumbInToolbar }) =>
         </Portal>
       ) : null}
 
-      {!showPreviewPage && (
-        <Stack
-          direction="row"
-          alignItems="center"
-          justifyContent="space-between"
-          spacing={1}
-          sx={{ mb: 1.5 }}
-        >
-          <Box
-            sx={{
-              minWidth: 0,
-              flex: 1,
-              visibility: shouldShowInToolbar ? "hidden" : "visible",
-            }}
-          >
-            {breadcrumbNavigation}
-          </Box>
-          <BranchSwitcher />
-        </Stack>
+      {!showPreviewPage && !shouldShowInToolbar && (
+        <Box sx={{ mb: 1.5, minWidth: 0 }}>{breadcrumbNavigation}</Box>
       )}
 
       {route.preview !== undefined && !loading && error === null && selectedFile === undefined && (
@@ -311,7 +292,6 @@ const MainContent: React.FC<MainContentProps> = ({ showBreadcrumbInToolbar }) =>
           previewState={previewState}
           onClose={closePreview}
           isSmallScreen={isSmallScreen}
-          currentBranch={currentBranch}
           breadcrumbSegments={breadcrumbSegments}
           breadcrumbsMaxItems={breadcrumbsMaxItems}
           handleBreadcrumbClick={handleBreadcrumbClick}
@@ -343,7 +323,6 @@ const MainContent: React.FC<MainContentProps> = ({ showBreadcrumbInToolbar }) =>
             loadingReadme={loadingReadme}
             readmeLoaded={readmeLoaded}
             isSmallScreen={isSmallScreen}
-            currentBranch={currentBranch}
             readmeFileItem={readmeFileItem}
             isTransitioning={isPreviewingReadme}
           />
@@ -356,7 +335,6 @@ const MainContent: React.FC<MainContentProps> = ({ showBreadcrumbInToolbar }) =>
           previewState={previewState}
           onClose={closePreview}
           isSmallScreen={isSmallScreen}
-          currentBranch={currentBranch}
           hasPreviousImage={hasPreviousImage}
           hasNextImage={hasNextImage}
           onPreviousImage={handlePreviousImage}

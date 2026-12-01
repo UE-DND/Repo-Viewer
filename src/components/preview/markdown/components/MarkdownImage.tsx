@@ -22,7 +22,7 @@ interface MarkdownImageProps extends Omit<
   style?: React.CSSProperties | undefined;
   previewingItem: GitHubContent | null;
   imageState: ImageLoadingState;
-  currentBranch?: string | undefined;
+  repoBranch: string;
 }
 
 /**
@@ -36,7 +36,7 @@ export const MarkdownImage: React.FC<MarkdownImageProps> = ({
   style,
   previewingItem,
   imageState,
-  currentBranch,
+  repoBranch,
   ...rest
 }) => {
   const normalizedSrc = typeof src === "string" ? src.trim() : "";
@@ -45,7 +45,7 @@ export const MarkdownImage: React.FC<MarkdownImageProps> = ({
     normalizedSrc.length > 0 && imageState.failedImages.has(normalizedSrc),
   );
 
-  const { imgSrc, originalSrc } = transformImageSrc(src, previewingItem, currentBranch);
+  const { imgSrc, originalSrc } = transformImageSrc(src, previewingItem, repoBranch);
   const sanitizedImgSrc = imgSrc.trim();
   const sanitizedOriginalSrc = originalSrc.trim();
   const stateKey =
@@ -126,7 +126,7 @@ export const MarkdownImage: React.FC<MarkdownImageProps> = ({
           event.currentTarget.src = newSrc;
         } else if (newSrc === null) {
           // 代理已切换，用新代理重新转换 URL 并重试
-          const retrySrc = transformImageSrc(src, previewingItem, currentBranch).imgSrc.trim();
+          const retrySrc = transformImageSrc(src, previewingItem, repoBranch).imgSrc.trim();
           if (retrySrc.length > 0 && retrySrc !== stateKey) {
             event.currentTarget.src = retrySrc;
           }

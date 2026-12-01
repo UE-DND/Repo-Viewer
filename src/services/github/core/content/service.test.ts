@@ -69,7 +69,7 @@ vi.mock("../apiError", () => ({
 }));
 
 vi.mock("../Config", () => ({
-  getCurrentBranch: vi.fn(() => "main"),
+  GITHUB_REPO_BRANCH: "main",
 }));
 
 vi.mock("../../schemas/apiSchemas", () => ({
@@ -328,7 +328,7 @@ describe("content service", () => {
 
     const contents = await getContents("docs");
 
-    expect(staticGetContentsMock).toHaveBeenCalledWith("docs", "main", undefined);
+    expect(staticGetContentsMock).toHaveBeenCalledWith("docs", undefined, undefined);
     expect(axiosGetMock).not.toHaveBeenCalled();
     expect(contents.map((item) => item.name)).toEqual(["README.md"]);
     expect(getCachedDirectoryContents).not.toHaveBeenCalled();

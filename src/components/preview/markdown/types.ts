@@ -9,6 +9,5 @@ export interface MarkdownPreviewProps {
   isSmallScreen: boolean;
   previewingItem?: GitHubContent | null;
   lazyLoad?: boolean;
-  currentBranch?: string | undefined;
   withTopMargin?: boolean;
 }

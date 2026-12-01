@@ -4,9 +4,8 @@ import App from "@/App";
 import "@/index.css";
 import "github-markdown-css/github-markdown.css";
 import ThemeProvider from "@/providers/ThemeProvider";
-import { GitHub } from "@/services/github";
 import { ResponsiveSnackbarProvider } from "@/components/ui/ResponsiveSnackbarProvider";
-import { isStaticDataMode } from "@/config";
+import { getGithubConfig, isStaticDataMode } from "@/config";
 import { ErrorManager, setupGlobalErrorHandlers } from "@/utils/error";
 import { prepareInitialContent } from "@/services/github/core/content/hydrationStore";
 import { readRepoRoute } from "@/utils/routing/urlManager";
@@ -20,15 +19,9 @@ if (rootElement === null) {
 }
 
 if (!isStaticDataMode()) {
-  const defaultBranch = GitHub.Branch.getDefaultBranchName();
-  const route = readRepoRoute(defaultBranch);
-  if (
-    route.path === "" &&
-    route.branch === defaultBranch &&
-    route.preview === undefined &&
-    route.entry === undefined
-  ) {
-    prepareInitialContent(defaultBranch);
+  const route = readRepoRoute();
+  if (route.path === "" && route.preview === undefined && route.entry === undefined) {
+    prepareInitialContent(getGithubConfig().repoBranch);
   }
 }
 
