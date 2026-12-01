@@ -9,7 +9,6 @@
  */
 
 /// <reference types="vite-plus/client" />
-/// <reference types="vite-plugin-pwa/client" />
 
 /**
  * Vite环境变量接口
