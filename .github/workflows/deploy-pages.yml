@@ -1,45 +1,32 @@
 name: Deploy Static Repo-Viewer to GitHub Pages
 
 on:
+  push:
+    branches: [master]
   workflow_dispatch:
     inputs:
-      repo:
-        description: "Optional external GitHub repository (owner/repo; defaults to current repository)"
-        type: string
-        required: false
-        default: ""
-      branch:
-        description: "Branch to publish (defaults to the target repository's default branch)"
-        type: string
-        required: false
-        default: ""
       max_file_size:
         description: "Optional max file size to bundle locally (e.g. 2MB; empty uses repo-viewer.config.json)"
         type: string
         required: false
         default: ""
-  # 如需每次推送到默认分支时自动部署，可取消下面注释：
-  # push:
-  #   branches: [master, main]
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
+    if: github.repository == 'UE-DND/Repo-Viewer' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # The branch to publish may differ from the workflow ref.
-          fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup Vite+
         uses: voidzero-dev/setup-vp@cab1ab9eaff52d4857875f4f2c016e36af8f2c76 # v1.22.0
@@ -54,21 +41,48 @@ jobs:
       - name: Build static site
         env:
           DATA_MODE: static
-          BASE_PATH: /${{ github.event.repository.name }}/
-          GITHUB_REPO: ${{ inputs.repo || github.repository }}${{ inputs.branch && format('@{0}', inputs.branch) || (!inputs.repo && format('@{0}', github.event.repository.default_branch)) || '' }}
-          STATIC_SOURCE: ${{ inputs.repo && 'remote' || 'local' }}
+          BASE_PATH: /Repo-Viewer/
+          GITHUB_REPO: UE-DND/Repo-Viewer@master
+          STATIC_SOURCE: local
           STATIC_MAX_FILE_SIZE: ${{ inputs.max_file_size }}
           DOWNLOAD_PROXY_URL: ${{ vars.DOWNLOAD_PROXY_URL }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: vp build
 
+      - name: Verify Pages artifact
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from "node:assert/strict";
+          import { existsSync, readFileSync } from "node:fs";
+          import { join } from "node:path";
+          import { loadRepoViewerConfigFile } from "./scripts/utils/env.ts";
+          import { resolveStaticBuildConfig } from "./src/shared/repoConfig.ts";
+
+          const fileConfig = loadRepoViewerConfigFile(process.cwd());
+          const { staticBasePath } = resolveStaticBuildConfig({ env: process.env, fileConfig });
+          const manifestPath = join("dist", staticBasePath.slice(1), "manifest.json");
+          const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+
+          assert.equal(manifest.source, "local-git");
+          assert.equal(manifest.repo.defaultBranch, "master");
+          assert.deepEqual(Object.keys(manifest.branches), ["master"]);
+          assert.ok(process.env.GITHUB_SHA, "Missing triggering commit SHA");
+          assert.equal(manifest.branches.master.commitSha, process.env.GITHUB_SHA);
+
+          for (const file of ["index.html", "404.html", ".nojekyll"]) {
+            assert.ok(existsSync(join("dist", file)), `Missing Pages artifact: ${file}`);
+          }
+          NODE
+
       - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         with:
           path: dist
 
   deploy:
     needs: build
+    permissions:
+      pages: write
+      id-token: write
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -76,4 +90,4 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

@@ -30,7 +30,7 @@ Repo-Viewer 将配置分为两层（优先级：`环境变量 > repo-viewer.conf
 
 ### 使用纯静态 / 混合模式部署（GitHub Pages / Cloudflare Pages）
 
-- **GitHub Pages（零 env 开箱即用）**：直接运行仓库自带的 [部署工作流](.github/workflows/deploy-pages.yml) 即可发布当前仓库；按需在 `repo-viewer.config.json` 中定制标题、首页过滤与排除规则。如需远端大文件下载代理，可在 Actions Variables 中配置 `DOWNLOAD_PROXY_URL`。
+- **GitHub Pages**：推送到 `master` 后，[部署工作流](.github/workflows/deploy-pages.yml) 自动构建该提交的静态快照，并发布到 [ue-dnd.github.io/Repo-Viewer/](https://ue-dnd.github.io/Repo-Viewer/)。也可在 Actions 中选择 `master` 手动重跑并指定文件打包上限。
 - **本地 / 自定义 CI 构建**：使用 `DATA_MODE=static` 构建静态站点，目录索引与小文件随站点发布，默认超过 `2MB` 的文件由浏览器从 GitHub 读取：
 
 ```bash
