@@ -339,7 +339,11 @@ export async function inferGitRepoInfo(dir: string): Promise<InferredGitRepoInfo
 
 async function resolveGitCommitSha(dir: string, branch: string): Promise<string> {
   await runGitCommand(dir, ["check-ref-format", "--branch", branch]);
-  const candidates = [`refs/heads/${branch}^{commit}`, `refs/remotes/origin/${branch}^{commit}`];
+  const candidates = [
+    `refs/heads/${branch}^{commit}`,
+    `refs/remotes/origin/${branch}^{commit}`,
+    `refs/tags/${branch}^{commit}`,
+  ];
 
   for (const ref of candidates) {
     try {
@@ -352,7 +356,7 @@ async function resolveGitCommitSha(dir: string, branch: string): Promise<string>
     }
   }
 
-  throw new Error(`Unable to resolve Git commit for branch "${branch}" in ${dir}`);
+  throw new Error(`Unable to resolve Git commit for branch or tag "${branch}" in ${dir}`);
 }
 
 async function listGitTreeBlobs(dir: string, commitSha: string): Promise<GitTreeBlobCandidate[]> {

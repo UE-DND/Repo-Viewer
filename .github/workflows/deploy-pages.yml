@@ -1,32 +1,55 @@
 name: Deploy Static Repo-Viewer to GitHub Pages
 
 on:
-  push:
-    branches: [master]
-  workflow_dispatch:
-    inputs:
-      max_file_size:
-        description: "Optional max file size to bundle locally (e.g. 2MB; empty uses repo-viewer.config.json)"
-        type: string
-        required: false
-        default: ""
+  release:
+    types: [published]
 
 permissions:
   contents: read
 
 concurrency:
-  group: pages-${{ github.ref }}
-  cancel-in-progress: false
+  group: pages
+  queue: max
 
 jobs:
-  build:
-    if: github.repository == 'UE-DND/Repo-Viewer' && github.ref == 'refs/heads/master'
+  resolve-release:
+    if: >-
+      github.repository == 'UE-DND/Repo-Viewer' &&
+      startsWith(github.event.release.tag_name, 'v') &&
+      !github.event.release.prerelease &&
+      !github.event.release.draft
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.latest.outputs.tag }}
     steps:
-      - name: Checkout repository
+      - name: Confirm the latest Release
+        id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          latest_tag=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq '.tag_name')
+          if [[ "$RELEASE_TAG" == "$latest_tag" ]]; then
+            printf 'tag=%s\n' "$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          else
+            printf 'Skipping %s because the latest Release is %s.\n' "$RELEASE_TAG" "$latest_tag"
+          fi
+
+  build:
+    needs: resolve-release
+    if: needs.resolve-release.outputs.tag != ''
+    runs-on: ubuntu-latest
+    env:
+      RELEASE_TAG: ${{ needs.resolve-release.outputs.tag }}
+    steps:
+      - name: Checkout Release tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
           persist-credentials: false
+
+      - name: Verify Release checkout
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
       - name: Setup Vite+
         uses: voidzero-dev/setup-vp@cab1ab9eaff52d4857875f4f2c016e36af8f2c76 # v1.22.0
@@ -42,9 +65,9 @@ jobs:
         env:
           DATA_MODE: static
           BASE_PATH: /Repo-Viewer/
-          GITHUB_REPO: UE-DND/Repo-Viewer@master
+          GITHUB_REPO: UE-DND/Repo-Viewer@${{ env.RELEASE_TAG }}
           STATIC_SOURCE: local
-          STATIC_MAX_FILE_SIZE: ${{ inputs.max_file_size }}
+          STATIC_MAX_FILE_SIZE: ${{ vars.STATIC_MAX_FILE_SIZE }}
           DOWNLOAD_PROXY_URL: ${{ vars.DOWNLOAD_PROXY_URL }}
         run: vp build
 
@@ -61,12 +84,14 @@ jobs:
           const { staticBasePath } = resolveStaticBuildConfig({ env: process.env, fileConfig });
           const manifestPath = join("dist", staticBasePath.slice(1), "manifest.json");
           const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+          const { RELEASE_TAG: tag, GITHUB_SHA: sha } = process.env;
 
+          assert.ok(tag, "Missing Release tag");
+          assert.ok(sha, "Missing Release commit SHA");
           assert.equal(manifest.source, "local-git");
-          assert.equal(manifest.repo.defaultBranch, "master");
-          assert.deepEqual(Object.keys(manifest.branches), ["master"]);
-          assert.ok(process.env.GITHUB_SHA, "Missing triggering commit SHA");
-          assert.equal(manifest.branches.master.commitSha, process.env.GITHUB_SHA);
+          assert.equal(manifest.repo.defaultBranch, tag);
+          assert.deepEqual(Object.keys(manifest.branches), [tag]);
+          assert.equal(manifest.branches[tag].commitSha, sha);
 
           for (const file of ["index.html", "404.html", ".nojekyll"]) {
             assert.ok(existsSync(join("dist", file)), `Missing Pages artifact: ${file}`);
