@@ -1,16 +1,8 @@
 import axios from "axios";
 import { isStaticDataMode } from "@/config";
 import { logger } from "@/utils/logging/logger";
-import { getForceServerProxy } from "../config/ProxyForceManager";
 import { staticDataProvider } from "../providers";
-import { getAuthHeaders, handleApiError } from "./Auth";
-import {
-  GITHUB_API_BASE,
-  GITHUB_REPO_OWNER,
-  GITHUB_REPO_NAME,
-  getDefaultBranch,
-  getCurrentBranch,
-} from "./Config";
+import { getCurrentBranch, getDefaultBranch } from "./Config";
 
 /**
  * GitHub分支API响应项接口
@@ -96,53 +88,9 @@ async function fetchBranchesViaServer(): Promise<string[]> {
 }
 
 /**
- * 直接从GitHub API获取分支列表
- *
- * 支持分页和Link头解析，获取所有分支。
- *
- * @returns Promise，解析为分支名称数组
- * @throws 当API请求失败时抛出错误
- */
-async function fetchBranchesDirect(): Promise<string[]> {
-  const headers = getAuthHeaders();
-  const branches: string[] = [];
-  let page = 1;
-  let hasNext = true;
-
-  while (hasNext) {
-    const url = `${GITHUB_API_BASE}/repos/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/branches?per_page=${MAX_PER_PAGE.toString()}&page=${page.toString()}`;
-    const response = await fetch(url, {
-      method: "GET",
-      headers,
-    });
-
-    if (!response.ok) {
-      throw handleApiError(response, url);
-    }
-
-    const raw = (await response.json()) as unknown;
-    const branchNames = normalizeBranchNames(raw);
-    branches.push(...branchNames);
-
-    const linkHeader = response.headers.get("Link") ?? response.headers.get("link");
-    if (linkHeader?.includes('rel="next"') ?? false) {
-      hasNext = true;
-      page += 1;
-    } else {
-      hasNext = branchNames.length === MAX_PER_PAGE;
-      if (hasNext) {
-        page += 1;
-      }
-    }
-  }
-
-  return branches;
-}
-
-/**
  * 获取仓库的所有分支
  *
- * 根据环境自动选择使用服务端API或直接请求GitHub。
+ * API 模式使用服务端代理，静态模式使用快照。
  * 返回的分支列表已去重并排序，默认分支始终在最前面。
  *
  * @returns Promise，解析为排序后的分支名称数组
@@ -153,9 +101,7 @@ export async function getBranches(): Promise<string[]> {
       return await staticDataProvider.getBranches();
     }
 
-    const branches = getForceServerProxy()
-      ? await fetchBranchesViaServer()
-      : await fetchBranchesDirect();
+    const branches = await fetchBranchesViaServer();
 
     const defaultBranch = getDefaultBranch();
     const currentBranch = getCurrentBranch();

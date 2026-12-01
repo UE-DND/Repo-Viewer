@@ -5,44 +5,35 @@ import * as path from "path";
 import { fileURLToPath } from "url";
 import { ROLLDOWN_OUTPUT_OPTIONS } from "./config/vite/build";
 import {
-  applyEnvMappingForVite,
+  applyDevServerProcessEnv,
   getPackageVersion,
-  normalizeBaseUrl,
-  normalizeEnvValue,
+  loadRepoViewerConfigFile,
 } from "./config/vite/env";
 import { createViteLogger } from "./config/vite/logger";
 import {
   createBuildArtifactsPlugin,
+  createConfigWatchPlugin,
   createHtmlMetadataPlugin,
   createStaticHostingPlugin,
   createVercelApiHandlerPlugin,
 } from "./config/vite/plugins";
-import { createProxyConfig } from "./config/vite/proxy";
+import { normalizeBaseUrl, resolvePublicAppConfig } from "./src/shared/repoConfig";
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, rootDir, "");
-  const isProdLike =
-    command === "build" || mode === "production" || process.env.NODE_ENV === "production";
-  const isTestMode = mode === "test" || process.env.VITEST === "true";
-  const rawDataMode =
-    env.VITE_DATA_MODE ?? env.DATA_MODE ?? process.env.VITE_DATA_MODE ?? process.env.DATA_MODE;
-  const dataMode: "api" | "static" =
-    rawDataMode?.trim().toLowerCase() === "static" ? "static" : "api";
+  const isTestMode = mode === "test" || process.env["VITEST"] === "true";
+  const fileConfig = isTestMode ? null : loadRepoViewerConfigFile(rootDir);
+  const publicConfig = resolvePublicAppConfig({ env, fileConfig });
 
-  applyEnvMappingForVite(env, isProdLike || dataMode === "static");
+  if (!isTestMode && command === "serve") {
+    applyDevServerProcessEnv(env);
+  }
 
-  const developerMode = (env.VITE_DEVELOPER_MODE ?? env.DEVELOPER_MODE) === "true";
-  const appBaseUrl = normalizeBaseUrl(env.VITE_BASE_PATH ?? process.env.VITE_BASE_PATH);
-  const siteTitle = normalizeEnvValue(env.VITE_SITE_TITLE ?? env.SITE_TITLE) ?? "Repo-Viewer";
-  const siteDescription =
-    normalizeEnvValue(env.VITE_SITE_DESCRIPTION ?? env.SITE_DESCRIPTION) ??
-    "基于MD3设计语言的GitHub仓库浏览应用";
-  const siteKeywords =
-    normalizeEnvValue(env.VITE_SITE_KEYWORDS ?? env.SITE_KEYWORDS) ??
-    "GitHub, 仓库, 浏览器, 代码, 查看器";
-  const logger = createViteLogger(developerMode);
+  const dataMode = publicConfig.data.mode;
+  const appBaseUrl = normalizeBaseUrl(env["BASE_PATH"] ?? process.env["BASE_PATH"]);
+  const logger = createViteLogger(publicConfig.logging.level);
 
   return {
     base: appBaseUrl,
@@ -128,12 +119,17 @@ export default defineConfig(({ command, mode }) => {
     plugins: lazyPlugins(() => [
       react(),
       babel({ presets: [reactCompilerPreset()] }),
-      createHtmlMetadataPlugin({ siteTitle, siteDescription, siteKeywords }),
+      createHtmlMetadataPlugin({
+        siteTitle: publicConfig.site.title,
+        siteDescription: publicConfig.site.description,
+        siteKeywords: publicConfig.site.keywords,
+      }),
+      !isTestMode && createConfigWatchPlugin(rootDir, logger),
       !isTestMode && createBuildArtifactsPlugin(rootDir, logger, dataMode),
       dataMode === "api" && createVercelApiHandlerPlugin(logger),
       dataMode === "static" &&
         !isTestMode &&
-        createStaticHostingPlugin(rootDir, appBaseUrl, siteTitle),
+        createStaticHostingPlugin(rootDir, appBaseUrl, publicConfig.site.title),
     ]),
     build: {
       chunkSizeWarningLimit: 2000,
@@ -144,7 +140,6 @@ export default defineConfig(({ command, mode }) => {
     server: {
       port: 3000,
       open: true,
-      proxy: createProxyConfig(logger),
     },
     css: {
       transformer: "lightningcss",
@@ -157,6 +152,7 @@ export default defineConfig(({ command, mode }) => {
     },
     define: {
       __APP_VERSION__: JSON.stringify(getPackageVersion(rootDir)),
+      ...(!isTestMode ? { __REPO_VIEWER_CONFIG__: JSON.stringify(publicConfig) } : {}),
     },
   };
 });

@@ -11,14 +11,6 @@ vi.mock("axios", () => ({
   },
 }));
 
-vi.mock("../../config/ProxyForceManager", () => ({
-  getForceServerProxy: vi.fn(() => true),
-}));
-
-vi.mock("../Auth", () => ({
-  getAuthHeaders: vi.fn(() => ({})),
-}));
-
 import { clearBranchTreeCache, getBranchTree } from "./trees";
 
 describe("getBranchTree", () => {

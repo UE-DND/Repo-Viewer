@@ -1,4 +1,4 @@
-export type { Config, DataMode } from "./types";
+export type { Config, DataMode, LogLevel, PublicAppConfig, RepoViewerFileConfig } from "./types";
 export { EnvParser } from "./utils/env-parser";
 export {
   getSiteConfig,
@@ -8,11 +8,8 @@ export {
   getDataMode,
   isStaticDataMode,
   getProxyConfig,
-  getAccessConfig,
-  getDeveloperConfig,
+  getLoggingConfig,
+  isDebugMode,
   getRuntimeConfig,
-  isDeveloperMode,
-  isTokenMode,
-  getGithubPATs,
 } from "./utils/config-accessors";
 export { configManager } from "./core/ConfigManager";

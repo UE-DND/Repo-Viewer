@@ -1,7 +1,8 @@
 import fs from "fs";
 import path from "path";
+import { CONFIG_DEFAULTS, resolveConfiguredRepoSpec } from "../src/shared/repoConfig.ts";
 import { resolveRepoRoot } from "./utils/paths.ts";
-import { collectTokens, loadEnvFiles, resolveEnvValue } from "./utils/env.ts";
+import { collectTokens, loadEnvFiles, loadRepoViewerConfigFile } from "./utils/env.ts";
 
 type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
@@ -50,9 +51,11 @@ if (process.argv[2] !== "--vite-env") {
   loadEnvFiles(rootDir);
 }
 
-const owner = resolveEnvValue(["VITE_GITHUB_REPO_OWNER", "GITHUB_REPO_OWNER"]);
-const repo = resolveEnvValue(["VITE_GITHUB_REPO_NAME", "GITHUB_REPO_NAME"]);
-const branch = resolveEnvValue(["VITE_GITHUB_REPO_BRANCH", "GITHUB_REPO_BRANCH"], "master");
+const fileConfig = loadRepoViewerConfigFile(rootDir);
+const configuredRepo = resolveConfiguredRepoSpec(process.env, fileConfig);
+const owner = configuredRepo?.owner ?? "";
+const repo = configuredRepo?.name ?? "";
+const branch = configuredRepo?.branch ?? CONFIG_DEFAULTS.OMITTED_BRANCH_FALLBACK;
 const tokens = collectTokens();
 
 const buildHeaders = (token: string, accept: string): Record<string, string> => {
@@ -174,7 +177,7 @@ const writeOutput = async (payload: InitialContentHydrationPayload | null): Prom
 
 const run = async (): Promise<void> => {
   if (owner.length === 0 || repo.length === 0) {
-    console.warn("[hydration] Missing repo envs, writing null payload.");
+    console.warn("[hydration] Missing GITHUB_REPO, writing null payload.");
     await writeOutput(null);
     return;
   }

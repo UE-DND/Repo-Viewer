@@ -89,7 +89,6 @@ describe("ProxyUrlTransformer.transformImageUrl in static mode", () => {
     const result = ProxyUrlTransformer.transformImageUrl(
       "/static-repo/files/main/.github/assets/dark.png",
       "README.md",
-      true,
       (url) => `https://proxy.example/${url}`,
     );
     expect(result).toBe("/static-repo/files/main/.github/assets/dark.png");
@@ -104,7 +103,6 @@ describe("ProxyUrlTransformer.transformImageUrl in static mode", () => {
     const bundledResult = ProxyUrlTransformer.transformImageUrl(
       ".github/assets/dark.png",
       "README.md",
-      true,
       (url) => `https://proxy.example/${url}`,
     );
     expect(bundledResult).toBe("/static-repo/files/main/.github/assets/dark.png");
@@ -117,7 +115,6 @@ describe("ProxyUrlTransformer.transformImageUrl in static mode", () => {
     const remoteResult = ProxyUrlTransformer.transformImageUrl(
       "./huge.png",
       "docs/guide.md",
-      true,
       (url) => url,
     );
     expect(remoteResult).toBe("https://raw.githubusercontent.com/o/r/sha123/docs/huge.png");

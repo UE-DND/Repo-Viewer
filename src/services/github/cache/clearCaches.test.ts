@@ -15,10 +15,6 @@ vi.mock("../proxy/ProxyService", () => ({
   resetFailedProxyServices: vi.fn(),
 }));
 
-vi.mock("../core/content/service", () => ({
-  clearBatcherCache: vi.fn(),
-}));
-
 vi.mock("../core/search/trees", () => ({
   clearBranchTreeCache: vi.fn(),
 }));

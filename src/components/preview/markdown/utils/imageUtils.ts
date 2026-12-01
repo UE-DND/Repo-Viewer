@@ -97,12 +97,7 @@ export const transformImageSrc = (
 
   if (previewingItem !== null && typeof src === "string" && src.length > 0) {
     // 使用GitHubService处理图片URL
-    const transformedSrc = GitHub.Proxy.transformImageUrl(
-      src,
-      previewingItem.path,
-      true,
-      currentBranch,
-    );
+    const transformedSrc = GitHub.Proxy.transformImageUrl(src, previewingItem.path, currentBranch);
 
     if (typeof transformedSrc === "string" && transformedSrc.length > 0) {
       logger.debug("转换后的图片URL:", transformedSrc);

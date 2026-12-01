@@ -3,11 +3,9 @@ import { saveAs } from "file-saver";
 import { getGithubConfig, isStaticDataMode } from "@/config";
 import { useI18n } from "@/contexts/I18nContext";
 import { GitHub } from "@/services/github";
-import { getForceServerProxy } from "@/services/github/config/ProxyForceManager";
 import { fetchResponseWithStaticHybridFallback } from "@/services/github/core/content/remoteFetch";
 import { buildRepoFileContentApiUrl } from "@/services/github/core/content/serverApiUrls";
 import { encodeStaticPathSegments, getStaticSnapshotId } from "@/services/github/providers";
-import { ProxyUrlTransformer } from "@/services/github/proxy";
 import type { DownloadState, GitHubContent } from "@/types";
 import {
   downloadFolderAsZip,
@@ -44,30 +42,22 @@ function isCommitPinnedRawUrl(url: string): boolean {
 async function fetchDynamicFile(
   path: string,
   revision: string,
-  rawUrl: string,
   signal: AbortSignal,
 ): Promise<Response> {
-  if (getForceServerProxy()) {
-    try {
-      const response = await fetch(buildRepoFileContentApiUrl(path, revision), { signal });
-      if (response.ok) {
-        return response;
-      }
-      await response.body?.cancel();
-    } catch (error) {
-      if (isAbortError(error)) {
-        throw error;
-      }
-      logger.debug("下载代理不可用，尝试从 GitHub 读取文件", error);
+  try {
+    const response = await fetch(buildRepoFileContentApiUrl(path, revision), { signal });
+    if (response.ok) {
+      return response;
     }
-    // An upstream response can exceed the deployment's serverless response limit.
-    return fetch(buildRawUrl(path, revision), { signal });
+    await response.body?.cancel();
+  } catch (error) {
+    if (isAbortError(error)) {
+      throw error;
+    }
+    logger.debug("下载代理不可用，尝试从 GitHub 读取文件", error);
   }
-  const proxy = GitHub.Proxy.getCurrentProxyService();
-  const destination = rawUrl.includes("?")
-    ? rawUrl
-    : ProxyUrlTransformer.applyProxyToUrl(rawUrl, proxy);
-  return fetch(destination, { signal });
+  // An upstream response can exceed the deployment's serverless response limit.
+  return fetch(buildRawUrl(path, revision), { signal });
 }
 
 export const useDownload = (onError: (message: string) => void) => {
@@ -124,10 +114,9 @@ export const useDownload = (onError: (message: string) => void) => {
       return;
     }
     try {
-      const branch = GitHub.Branch.getCurrentBranch();
       const response = staticMode
         ? await fetchResponseWithStaticHybridFallback(downloadUrl, signal)
-        : await fetchDynamicFile(item.path, branch, downloadUrl, signal);
+        : await fetchDynamicFile(item.path, GitHub.Branch.getCurrentBranch(), signal);
       if (!response.ok) {
         throw new Error(`HTTP ${response.status.toString()} ${response.statusText}`);
       }
@@ -255,7 +244,6 @@ export const useDownload = (onError: (message: string) => void) => {
             : fetchDynamicFile(
                 path === "" ? file.path : `${path}/${file.path}`,
                 revision,
-                url,
                 fileSignal,
               ),
         onFileComplete: (completed, total) => {

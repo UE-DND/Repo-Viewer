@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Repo-Viewer Configuration",
+  "description": "Declarative site and build configuration for Repo-Viewer. Environment variables override values defined here.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Path or URL to the JSON Schema for editor validation."
+    },
+    "repo": {
+      "type": "string",
+      "description": "Target GitHub repository in 'owner/repo' or 'owner/repo@branch' format. Leave omitted in static mode to infer from the local Git repository."
+    },
+    "site": {
+      "type": "object",
+      "description": "Site metadata and branding.",
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Title displayed in the top navigation bar and browser tab."
+        },
+        "description": {
+          "type": "string",
+          "description": "Meta description for SEO."
+        },
+        "keywords": {
+          "oneOf": [
+            {
+              "type": "array",
+              "items": { "type": "string" }
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "SEO keywords (array of strings or comma-separated string)."
+        },
+        "ogImage": {
+          "type": "string",
+          "description": "Open Graph share image path or URL."
+        },
+        "footerLeftText": {
+          "type": "string",
+          "description": "Optional custom footer text or Markdown link '[label](https://...)'."
+        }
+      }
+    },
+    "homepage": {
+      "type": "object",
+      "description": "Homepage whitelist filters. Leave empty to show all items.",
+      "additionalProperties": false,
+      "properties": {
+        "allowedFolders": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Top-level folder names allowed on the homepage."
+        },
+        "allowedFileTypes": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Top-level file extensions (without leading dot) allowed on the homepage."
+        }
+      }
+    },
+    "download": {
+      "type": "object",
+      "description": "Folder download button controls.",
+      "additionalProperties": false,
+      "properties": {
+        "hideFolders": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Top-level folder names whose download actions are hidden on the homepage."
+        }
+      }
+    },
+    "preview": {
+      "type": "object",
+      "description": "Client-side file preview limits (applies to both api and static modes).",
+      "additionalProperties": false,
+      "properties": {
+        "maxTextSize": {
+          "oneOf": [{ "type": "string" }, { "type": "integer", "minimum": 1 }],
+          "description": "Max size for text/Markdown previews (e.g. '10MB' or bytes)."
+        }
+      }
+    },
+    "static": {
+      "type": "object",
+      "description": "Static snapshot and hybrid mode build options (DATA_MODE=static).",
+      "additionalProperties": false,
+      "properties": {
+        "maxFileSize": {
+          "oneOf": [{ "type": "string" }, { "type": "integer", "minimum": 0 }],
+          "description": "Files larger than this threshold are fetched remotely (e.g. '2MB'; '0' routes all files remotely)."
+        },
+        "remoteExtensions": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "File extensions always served remotely (e.g. ['pdf', 'mp4'])."
+        },
+        "exclude": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Extra path prefixes or glob patterns excluded from the snapshot."
+        },
+        "remoteRefStrategy": {
+          "type": "string",
+          "enum": ["commit", "branch"],
+          "description": "Git reference used in remote raw URLs ('commit' pins snapshot consistency; 'branch' tracks latest)."
+        },
+        "basePath": {
+          "type": "string",
+          "description": "Internal snapshot mount path under public/ (default '/static-repo')."
+        }
+      }
+    }
+  }
+}

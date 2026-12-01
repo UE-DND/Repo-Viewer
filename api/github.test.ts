@@ -19,9 +19,7 @@ interface MockResponseState {
 
 const originalEnv = { ...process.env };
 const baseEnv = Object.fromEntries(
-  Object.entries(originalEnv).filter(
-    ([key]) => !key.startsWith("GITHUB_PAT") && !key.startsWith("VITE_GITHUB_PAT"),
-  ),
+  Object.entries(originalEnv).filter(([key]) => key !== "GITHUB_TOKEN" && key !== "GITHUB_REPO"),
 );
 
 const createMockRes = (): {
@@ -73,10 +71,8 @@ describe("api/github handler security hardening", () => {
     mockedAxiosGet.mockReset();
     process.env = {
       ...baseEnv,
-      GITHUB_REPO_OWNER: "test-owner",
-      GITHUB_REPO_NAME: "test-repo",
-      GITHUB_REPO_BRANCH: "main",
-      GITHUB_PAT1: "",
+      GITHUB_REPO: "test-owner/test-repo@main",
+      GITHUB_TOKEN: "",
     };
   });
 
@@ -124,7 +120,7 @@ describe("api/github handler security hardening", () => {
   });
 
   it("fetches repo files with composed raw URL and auth header", async () => {
-    process.env["GITHUB_PAT1"] = "secret-token";
+    process.env["GITHUB_TOKEN"] = "secret-token";
     const handler = await loadHandler();
     const { res, state } = createMockRes();
 
@@ -158,7 +154,7 @@ describe("api/github handler security hardening", () => {
   });
 
   it("returns upstream search branch separately from the configured browsing branch", async () => {
-    process.env["GITHUB_REPO_BRANCH"] = "release";
+    process.env["GITHUB_REPO"] = "test-owner/test-repo@release";
     const handler = await loadHandler();
     const legacy = createMockRes();
     await handler({ query: { action: "getConfig" } }, legacy.res);
@@ -289,7 +285,7 @@ describe("api/github handler security hardening", () => {
   });
 
   it("fetches allowlisted GitHub assets without Authorization", async () => {
-    process.env["GITHUB_PAT1"] = "secret-token";
+    process.env["GITHUB_TOKEN"] = "secret-token";
     const handler = await loadHandler();
     const { res, state } = createMockRes();
 
@@ -343,8 +339,7 @@ describe("api/github handler security hardening", () => {
   });
 
   it("does not get stuck in infinite retry loop when all tokens return 401", async () => {
-    process.env["GITHUB_PAT1"] = "bad-token-1";
-    process.env["GITHUB_PAT2"] = "bad-token-2";
+    process.env["GITHUB_TOKEN"] = "bad-token-1, bad-token-2";
     const handler = await loadHandler();
     const { res, state } = createMockRes();
 
@@ -370,8 +365,7 @@ describe("api/github handler security hardening", () => {
   });
 
   it("recovers a failed token after the backoff window", async () => {
-    process.env["GITHUB_PAT1"] = "pat-a";
-    process.env["GITHUB_PAT2"] = "pat-b";
+    process.env["GITHUB_TOKEN"] = "pat-a\npat-b";
     vi.useFakeTimers();
     const handler = await loadHandler();
     const mockOk = {
@@ -403,5 +397,22 @@ describe("api/github handler security hardening", () => {
 
     expect(state3.statusCode).toBe(200);
     vi.useRealTimers();
+  });
+
+  it("defaults branch to main when GITHUB_REPO omits @branch and rejects malformed values", async () => {
+    process.env["GITHUB_REPO"] = "test-owner/test-repo";
+    const handler = await loadHandler();
+    const ok = createMockRes();
+    await handler({ query: { action: "getConfig" } }, ok.res);
+    expect(ok.state.statusCode).toBe(200);
+    expect(ok.state.jsonBody).toMatchObject({
+      data: { repoOwner: "test-owner", repoName: "test-repo", repoBranch: "main" },
+    });
+
+    process.env["GITHUB_REPO"] = "not-valid-repo";
+    const bad = createMockRes();
+    await handler({ query: { action: "getContents", path: "" } }, bad.res);
+    expect(bad.state.statusCode).toBe(500);
+    expect(bad.state.jsonBody).toMatchObject({ error: "Repository configuration missing" });
   });
 });

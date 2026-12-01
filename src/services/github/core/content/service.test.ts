@@ -64,17 +64,11 @@ vi.mock("@/utils/logging/logger", () => ({
   },
 }));
 
-vi.mock("../../config/ProxyForceManager", () => ({
-  getForceServerProxy: vi.fn(() => false),
-}));
-
-vi.mock("../Auth", () => ({
-  getAuthHeaders: vi.fn(() => ({ Authorization: "Bearer test-token" })),
+vi.mock("../apiError", () => ({
   handleApiError: handleApiErrorMock,
 }));
 
 vi.mock("../Config", () => ({
-  getApiUrl: vi.fn((path: string, branch: string) => `https://api.example.com/${branch}/${path}`),
   getCurrentBranch: vi.fn(() => "main"),
 }));
 
@@ -126,22 +120,19 @@ if (typeof window === "undefined") {
   vi.stubGlobal("window", globalThis);
 }
 
-import { getForceServerProxy } from "../../config/ProxyForceManager";
 import {
   getCachedDirectoryContents,
   getCachedFileContent,
   storeDirectoryContents,
   storeFileContent,
 } from "./cacheState";
-const { clearBatcherCache, getContents, getFileContent } = await import("./service");
+const { getContents, getFileContent } = await import("./service");
 
-describe("content service abort handling", () => {
+describe("content service", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.unstubAllGlobals();
     vi.stubGlobal("window", globalThis);
-    clearBatcherCache();
-    vi.mocked(getForceServerProxy).mockReturnValue(false);
     isStaticDataModeMock.mockReturnValue(false);
     getCurrentProxyServiceMock.mockReturnValue("https://proxy.example.com");
     getAvailableProxyServicesMock.mockReturnValue(["https://proxy.example.com"]);
@@ -155,7 +146,6 @@ describe("content service abort handling", () => {
   });
 
   it("uses the requested branch for a directory instead of the selected branch", async () => {
-    vi.mocked(getForceServerProxy).mockReturnValue(true);
     axiosGetMock.mockResolvedValueOnce({ data: [] });
 
     await expect(getContents("docs", undefined, { branch: "release/v2" })).resolves.toEqual([]);
@@ -168,7 +158,6 @@ describe("content service abort handling", () => {
   });
 
   it("rejects a listing at the API entry limit for folder downloads", async () => {
-    vi.mocked(getForceServerProxy).mockReturnValue(true);
     axiosGetMock.mockResolvedValueOnce({ data: Array.from({ length: 1000 }, () => ({})) });
 
     await expect(getContents("docs", undefined, { archive: true })).rejects.toThrow("entry limit");
@@ -176,36 +165,7 @@ describe("content service abort handling", () => {
     expect(storeDirectoryContents).not.toHaveBeenCalled();
   });
 
-  it("propagates abort to direct fetch requests", async () => {
-    let fetchSignal: AbortSignal | null | undefined;
-    let resolveFetchStarted: (() => void) | null = null;
-    const fetchStarted = new Promise<void>((resolve) => {
-      resolveFetchStarted = resolve;
-    });
-    const fetchMock = vi.fn((_: RequestInfo | URL, init?: RequestInit) => {
-      fetchSignal = init?.signal;
-      resolveFetchStarted?.();
-
-      return new Promise<Response>((_, reject) => {
-        fetchSignal?.addEventListener("abort", () => reject(createAbortError("Request aborted")), {
-          once: true,
-        });
-      });
-    });
-    const controller = new AbortController();
-    vi.stubGlobal("fetch", fetchMock);
-
-    const promise = getContents("docs", controller.signal);
-    await fetchStarted;
-    controller.abort();
-
-    await expect(promise).rejects.toMatchObject({ name: "AbortError" });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchSignal?.aborted).toBe(true);
-  });
-
   it("propagates abort to server proxy axios requests", async () => {
-    vi.mocked(getForceServerProxy).mockReturnValue(true);
     const controller = new AbortController();
     let resolveAxiosStarted: (() => void) | null = null;
     const axiosStarted = new Promise<void>((resolve) => {
@@ -274,7 +234,7 @@ describe("content service abort handling", () => {
     expect(fetchSignal?.aborted).toBe(true);
   });
 
-  it("routes API errors through handleApiError for token rotation", async () => {
+  it("routes upstream file errors through handleApiError and falls back to server API", async () => {
     handleApiErrorMock.mockClear();
     const fetchMock = vi.fn(async () => ({
       ok: false,
@@ -288,7 +248,7 @@ describe("content service abort handling", () => {
       getFileContent("https://raw.githubusercontent.com/test-owner/test-repo/main/docs/readme.md"),
     ).rejects.toThrow("获取文件内容失败");
 
-    expect(handleApiErrorMock).toHaveBeenCalledTimes(1);
+    expect(handleApiErrorMock).toHaveBeenCalledTimes(2);
     expect(handleApiErrorMock.mock.calls[0]?.[0].status).toBe(401);
   });
 
@@ -312,8 +272,7 @@ describe("content service abort handling", () => {
     );
   });
 
-  it("falls back to server API when direct proxy request fails in force mode", async () => {
-    vi.mocked(getForceServerProxy).mockReturnValue(true);
+  it("falls back to server API when direct proxy request fails in api mode", async () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce({
