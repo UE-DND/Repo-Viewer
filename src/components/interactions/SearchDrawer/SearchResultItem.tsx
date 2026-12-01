@@ -5,17 +5,7 @@
  * 支持关键词高亮显示。
  */
 
-import {
-  Box,
-  Chip,
-  IconButton,
-  ListItem,
-  ListItemButton,
-  ListItemText,
-  Stack,
-  Tooltip,
-  Typography,
-} from "@mui/material";
+import { Box, IconButton, ListItem, ListItemButton, ListItemText, Tooltip } from "@mui/material";
 import { GitHub as GitHubIcon } from "@mui/icons-material";
 import { g3BorderRadius, G3_PRESETS } from "@/theme/g3Curves";
 import { highlightKeyword, highlightKeywords, resolveItemHtmlUrl } from "./utils";
@@ -58,11 +48,10 @@ interface SearchResultItemProps {
   /** 关键词高亮正则表达式 */
   highlightRegex: RegExp | null;
   /** 是否小屏幕 */
-  isSmallScreen: boolean;
   /** 点击结果项回调 */
-  onClick: (item: RepoSearchItem) => void;
+  onClick: (item: RepoSearchItem, event: React.MouseEvent<HTMLAnchorElement>) => void;
   /** 在GitHub打开回调 */
-  onOpenGithub: (item: RepoSearchItem) => void;
+  href: string;
   /** 自定义样式 */
   style?: CSSProperties;
   /** ARIA无障碍属性 */
@@ -83,9 +72,8 @@ export const SearchResultItem: React.FC<SearchResultItemProps> = ({
   keyword,
   keywordLower,
   highlightRegex,
-  isSmallScreen,
   onClick,
-  onOpenGithub,
+  href,
   style,
   ariaAttributes,
 }) => {
@@ -124,8 +112,10 @@ export const SearchResultItem: React.FC<SearchResultItemProps> = ({
         }}
       >
         <ListItemButton
-          onClick={() => {
-            onClick(item);
+          component="a"
+          href={href}
+          onClick={(event) => {
+            onClick(item, event);
           }}
           sx={{
             flex: 1,
@@ -135,45 +125,20 @@ export const SearchResultItem: React.FC<SearchResultItemProps> = ({
         >
           <ListItemText
             primary={
-              <Stack direction="row" spacing={isSmallScreen ? 0.5 : 1} alignItems="center">
-                <Chip
-                  size="small"
-                  label={item.branch}
-                  color={item.source === "code-search" ? "primary" : "default"}
-                  sx={{
-                    borderRadius: g3BorderRadius({ radius: 12, smoothness: 0.8 }),
-                    fontSize: isSmallScreen ? "0.7rem" : undefined,
-                  }}
-                />
-                <Typography variant={isSmallScreen ? "caption" : "body2"} color="text.secondary">
-                  {item.source === "code-search"
-                    ? t("search.results.source.code")
-                    : t("search.results.source.api")}
-                </Typography>
-              </Stack>
+              <Box component="span" sx={{ overflowWrap: "anywhere" }}>
+                {pathParts.map((part) => (
+                  <Box
+                    component="span"
+                    key={part.key}
+                    sx={part.highlight ? { color: "primary.main", fontWeight: 600 } : undefined}
+                  >
+                    {part.text}
+                  </Box>
+                ))}
+              </Box>
             }
             secondary={
               <Box component="span">
-                <Box component="span">
-                  {pathParts.map((part) =>
-                    part.highlight ? (
-                      <Box
-                        component="span"
-                        key={part.key}
-                        sx={{
-                          color: (theme) => theme.palette.primary.main,
-                          fontWeight: 600,
-                        }}
-                      >
-                        {part.text}
-                      </Box>
-                    ) : (
-                      <Box component="span" key={part.key}>
-                        {part.text}
-                      </Box>
-                    ),
-                  )}
-                </Box>
                 {snippetParts !== null && snippetParts.length > 0 && (
                   <Box component="span" display="block" mt={0.5}>
                     {snippetParts.map((part) =>
@@ -213,9 +178,10 @@ export const SearchResultItem: React.FC<SearchResultItemProps> = ({
         {githubUrl !== undefined && (
           <Tooltip title={t("search.github.open")} placement="left">
             <IconButton
-              onClick={() => {
-                onOpenGithub(item);
-              }}
+              component="a"
+              href={githubUrl}
+              target="_blank"
+              rel="noopener noreferrer"
               aria-label={t("search.github.open")}
               sx={{
                 mt: 1,

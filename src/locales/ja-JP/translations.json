@@ -3,44 +3,26 @@
     "title": "ファイル検索",
     "empty": "まだ検索していません",
     "label": {
-      "default": "リポジトリ内を検索",
-      "inBranch": "@@branch@@ で検索",
-      "inBranches": "@@branches@@ で検索",
-      "inBranchesWithPath": "@@branches@@: @@path@@ で検索",
-      "inMultipleBranches": "@@count@@ 個のブランチで検索",
-      "inMultipleBranchesWithPath": "@@branches@@ など @@count@@ 個のブランチ: @@path@@ で検索"
+      "inFolder": "@@path@@ で検索"
     },
     "results": {
-      "summary": "@@count@@ 件の結果 • @@took@@ ms • @@mode@@",
-      "apiMode": "APIモード",
       "noResults": "結果がありません",
       "noResultsHint": "キーワードを変更するか、フィルタを調整してください",
-      "source": {
-        "api": "API",
-        "code": "コード"
-      },
-      "codeMode": "コード検索モード",
-      "aggregatedMode": "統合検索",
-      "defaultBranchHint": "デフォルトブランチはコンテンツとパスを検索；その他のブランチはパスのみ一致"
+      "loading": "検索中…",
+      "unavailable": "検索できません。もう一度お試しください。",
+      "incomplete": "一部のファイルや内容を検索できなかったため、結果が不完全な場合があります。",
+      "count": "@@count@@ 件の結果"
     },
     "input": {
-      "placeholder": "検索キーワードを入力",
-      "label": "リポジトリ内を検索"
+      "contentAndPath": "ファイル名、パス、内容を検索",
+      "path": "ファイル名とパスを検索"
     },
     "filter": {
-      "toggle": "フィルタ条件",
-      "collapse": "フィルタを閉じる",
-      "title": "フィルタオプション",
-      "noBranches": "利用可能なブランチがありません",
-      "clear": "クリア",
       "extensionLabel": "ファイル拡張子で絞り込み",
       "extensionPlaceholder": "例：pdf,docx,xlsx",
-      "pathLabel": "検索パスで絞り込み",
-      "pathPlaceholder": "例：src/components"
+      "currentFolder": "現在のフォルダのみ検索"
     },
     "actions": {
-      "resetFilters": "フィルタをリセット",
-      "clearResults": "結果をクリア",
       "close": "検索パネルを閉じる",
       "search": "検索"
     },
@@ -55,6 +37,7 @@
       "connection": "ネットワーク接続に失敗しました。後でもう一度お試しください"
     },
     "api": {
+      "snapshotLoadFailed": "リポジトリのスナップショットを読み込めませんでした。もう一度お試しください。",
       "forbidden": "APIアクセスが拒否されました。アクセス権限を確認してください",
       "notFound": "要求されたリソースが見つかりません",
       "serverError": "サーバーエラーが発生しました。後でもう一度お試しください",
@@ -64,11 +47,17 @@
       "download": "ファイルのダウンロードに失敗しました。もう一度お試しください",
       "downloadFailed": "ファイルのダウンロードに失敗しました：@@message@@",
       "folderDownloadFailed": "フォルダのダウンロードに失敗しました：@@message@@",
+      "folderEntryUnavailable": "@@path@@ をダウンロードできません",
+      "folderLfsUnavailable": "@@path@@ は Git LFS で管理されています。個別にダウンロードしてください。",
       "downloadInProgress": "ダウンロードが既に進行中です。完了するまでお待ちください",
       "downloadLinkUnavailable": "ファイルのダウンロードリンクを取得できません",
       "compress": "ファイルの圧縮に失敗しました。ファイルサイズが大きすぎる可能性があります",
       "parse": "ファイルの解析に失敗しました。形式がサポートされていない可能性があります",
-      "default": "ファイル操作に失敗しました"
+      "default": "ファイル操作に失敗しました",
+      "folderRevisionUnavailable": "ブランチ @@branch@@ のスナップショットを取得できませんでした",
+      "folderSnapshotChanged": "リポジトリのスナップショットが変わりました。ダウンロードをやり直してください。",
+      "folderDirectoryUnavailable": "フォルダー @@path@@ の全内容を読み込めませんでした",
+      "folderZipLimit": "フォルダーが ZIP の容量またはファイル数の上限を超えています。"
     },
     "component": "ページコンポーネントでエラーが発生しました。ページを更新してください",
     "validation": "入力データが無効です。確認して再試行してください",
@@ -79,10 +68,10 @@
       "downloadLinkUnavailable": "ファイルのダウンロードリンクを取得できません",
       "markdownLoadFailed": "Markdownファイルの読み込みに失敗しました：@@message@@",
       "textLoadFailed": "テキストファイルの読み込みに失敗しました：@@message@@",
-      "pdfLoadFailed": "PDFの読み込みに失敗しました：@@message@@",
       "imageLoadFailed": "画像ファイルの読み込みに失敗しました：@@message@@",
       "filePreviewFailed": "ファイルのプレビューに失敗しました：@@message@@",
-      "imageError": "画像の読み込みに失敗しました：@@message@@"
+      "imageError": "画像の読み込みに失敗しました：@@message@@",
+      "fileTooLarge": "ファイルサイズが大きすぎます（@@size@@、上限 @@limit@@）。直接ダウンロードしてご確認ください。"
     },
     "boundary": {
       "retryExceeded": "複数回の再試行後もエラーが続いています。ページを更新するか、サポートにお問い合わせください",
@@ -99,8 +88,14 @@
   "ui": {
     "download": {
       "file": "@@name@@ をダウンロード",
-      "folder": "フォルダ @@name@@ をダウンロード",
-      "cancel": "ダウンロードをキャンセル"
+      "cancel": "ダウンロードをキャンセル",
+      "folderActions": "@@name@@ の操作",
+      "folderZip": "フォルダーを ZIP でダウンロード",
+      "preparing": "フォルダーの内容を読み込み中…",
+      "downloading": "ダウンロード中…",
+      "archiving": "@@count@@ 件中 @@completed@@ 件を圧縮済み",
+      "saving": "ZIP を保存中…",
+      "cancelling": "キャンセル中…"
     },
     "image": {
       "loading": "画像を読み込み中",
@@ -120,12 +115,6 @@
     },
     "readme": {
       "empty": "README の内容が空であるか、読み込みに失敗しました。"
-    },
-    "branch": {
-      "label": "現在のブランチ",
-      "loading": "読み込み中…",
-      "switch": "ブランチを切り替え",
-      "listLabel": "ブランチリスト"
     },
     "toolbar": {
       "searchFiles": "リポジトリファイルを検索",
@@ -172,14 +161,7 @@
       "info": "情報"
     },
     "pdf": {
-      "loading": "PDF を読み込み中…",
-      "cancel": "キャンセル",
-      "cancelled": "読み込みをキャンセルしました",
-      "loadFailed": "@@fileName@@ の読み込みに失敗しました",
-      "openOriginal": "元のファイルを直接開く",
-      "viewerTitle": "PDF ビューア",
-      "downloaded": "@@loaded@@ をダウンロード済み",
-      "downloadedWithProgress": "@@loaded@@ / @@total@@ (@@percent@@%) をダウンロード済み"
+      "open": "PDF を開く"
     },
     "text": {
       "title": "テキストプレビュー",
@@ -200,6 +182,16 @@
       "fileDescription": "@@path@@ の詳細を表示",
       "fileTypeSuffix": "（@@fileType@@ 形式）",
       "repoSuffix": " - @@owner@@/@@repo@@ GitHub リポジトリ"
+    },
+    "preview": {
+      "loadFailed": "プレビューを読み込めませんでした",
+      "retry": "プレビューを再読み込み"
+    },
+    "fileList": {
+      "label": "ファイル一覧（@@count@@ 件）"
+    },
+    "offline": {
+      "message": "オフラインです。読み込み済みでキャッシュに残っている内容は引き続き閲覧できます。"
     }
   }
 }

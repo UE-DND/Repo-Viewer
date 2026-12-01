@@ -1,0 +1,17 @@
+packages:
+  - "."
+
+catalog:
+  vite: npm:@voidzero-dev/vite-plus-core@8.3.8001
+  vite-plus: 1.8.0
+
+overrides:
+  esbuild: ^0.28.1
+  js-yaml: ^4.3.0
+  smol-toml: ^1.6.1
+  vite@*: "catalog:"
+
+allowBuilds:
+  dotenv: false
+  esbuild: true
+  skills: false

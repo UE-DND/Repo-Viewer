@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import axios, { type AxiosResponse } from "axios";
 
@@ -99,23 +101,36 @@ const parseBooleanFlag = (value?: string | null): boolean => {
   return ["1", "true", "yes", "on"].includes(value.trim().toLowerCase());
 };
 
-const resolveBooleanFlag = (keys: string[]): boolean =>
-  keys.some((key) => parseBooleanFlag(process.env[key]));
+type LogLevel = "silent" | "error" | "warn" | "debug";
 
-const developerModeEnabled = resolveBooleanFlag(["DEVELOPER_MODE", "VITE_DEVELOPER_MODE"]);
-const consoleLoggingEnabled = resolveBooleanFlag(["CONSOLE_LOGGING", "VITE_CONSOLE_LOGGING"]);
+const parseLogLevel = (value?: string | null): LogLevel => {
+  if (typeof value !== "string") {
+    return "error";
+  }
+  const normalized = value.trim().toLowerCase();
+  if (
+    normalized === "silent" ||
+    normalized === "error" ||
+    normalized === "warn" ||
+    normalized === "debug"
+  ) {
+    return normalized;
+  }
+  return "error";
+};
 
-type LogLevel = "info" | "warn" | "error";
+const configuredLogLevel: LogLevel = parseLogLevel(process.env["LOG_LEVEL"]);
 
-const shouldLog = (level: LogLevel): boolean => {
+type LogSeverity = "info" | "warn" | "error";
+
+const shouldLog = (level: LogSeverity): boolean => {
   switch (level) {
     case "info":
-      return developerModeEnabled;
+      return configuredLogLevel === "debug";
     case "warn":
+      return configuredLogLevel === "warn" || configuredLogLevel === "debug";
     case "error":
-      return developerModeEnabled || consoleLoggingEnabled;
-    default:
-      return developerModeEnabled;
+      return configuredLogLevel !== "silent";
   }
 };
 
@@ -165,11 +180,19 @@ class ApiTokenManager {
 
   private loadTokensFromEnv(): void {
     try {
-      const envKeys = Object.keys(process.env);
-      const tokens = envKeys
-        .filter((key) => key.startsWith("GITHUB_PAT") || key.startsWith("VITE_GITHUB_PAT"))
-        .map((key) => process.env[key])
-        .filter((token): token is string => token !== undefined && token.trim().length > 0);
+      const rawTokens = process.env["GITHUB_TOKEN"];
+      const tokens =
+        typeof rawTokens === "string"
+          ? rawTokens
+              .split(/[\s,]+/u)
+              .map((token) => token.trim())
+              .filter(
+                (token) =>
+                  token.length > 0 &&
+                  token !== "your_token_here" &&
+                  !token.toLowerCase().includes("placeholder"),
+              )
+          : [];
       this.rotator.setTokens(tokens);
       apiLogger.info(
         `${colors.green}Loaded${colors.reset} ${colors.brightWhite}${String(this.rotator.getTokenCount())}${colors.reset} GitHub token(s)`,
@@ -210,14 +233,68 @@ const normalizeEnvValue = (value?: string | null): string | undefined => {
   return trimmed.length > 0 ? trimmed : undefined;
 };
 
-const resolveEnvValue = (keys: string[], fallback = ""): string => {
-  for (const key of keys) {
-    const value = normalizeEnvValue(process.env[key]);
-    if (value !== undefined && value.length > 0) {
-      return value;
-    }
+const parseRepoSpec = (
+  raw?: string | null,
+): { owner: string; name: string; branch?: string } | null => {
+  const trimmed = normalizeEnvValue(raw);
+  if (trimmed === undefined) {
+    return null;
   }
-  return fallback;
+
+  let candidate = trimmed;
+  let branch: string | undefined;
+
+  const atIndex = candidate.indexOf("@");
+  if (atIndex !== -1) {
+    const rawBranch = candidate.slice(atIndex + 1).trim();
+    candidate = candidate.slice(0, atIndex).trim();
+    if (rawBranch.length === 0) {
+      return null;
+    }
+    branch = rawBranch;
+  }
+
+  if (/^https?:\/\/github\.com\//iu.test(candidate)) {
+    candidate = candidate.replace(/^https?:\/\/github\.com\//iu, "");
+  }
+
+  candidate = candidate.replace(/^\/+|\/+$/gu, "").replace(/\.git$/iu, "");
+  const segments = candidate.split("/");
+  if (segments.length !== 2) {
+    return null;
+  }
+
+  const owner = segments[0]?.trim() ?? "";
+  const name = segments[1]?.trim() ?? "";
+  if (
+    owner.length === 0 ||
+    name.length === 0 ||
+    owner === "." ||
+    owner === ".." ||
+    name === "." ||
+    name === ".." ||
+    /\s/u.test(owner) ||
+    /\s/u.test(name)
+  ) {
+    return null;
+  }
+
+  return branch !== undefined ? { owner, name, branch } : { owner, name };
+};
+
+const readRepoSpecFromConfigFile = (): string | undefined => {
+  try {
+    const configPath = path.resolve(process.cwd(), "repo-viewer.config.json");
+    const rawText = fs.readFileSync(configPath, "utf-8");
+    const parsed: unknown = JSON.parse(rawText);
+    if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+      const repoValue = (parsed as Record<string, unknown>)["repo"];
+      return normalizeEnvValue(typeof repoValue === "string" ? repoValue : undefined);
+    }
+  } catch {
+    // Config file is optional; missing or unreadable file falls back cleanly.
+  }
+  return undefined;
 };
 
 interface RepoEnvConfig {
@@ -226,12 +303,23 @@ interface RepoEnvConfig {
   repoBranch: string;
 }
 
+const MISSING_REPO_CONFIG_MESSAGE =
+  "Missing or invalid GITHUB_REPO configuration (expected owner/repo or owner/repo@branch)";
+
 const getRepoEnvConfig = (): RepoEnvConfig => {
-  const branch = resolveEnvValue(["GITHUB_REPO_BRANCH", "VITE_GITHUB_REPO_BRANCH"], "main");
+  const rawSpec = normalizeEnvValue(process.env["GITHUB_REPO"]) ?? readRepoSpecFromConfigFile();
+  const parsed = parseRepoSpec(rawSpec);
+  if (parsed === null) {
+    return {
+      repoOwner: "",
+      repoName: "",
+      repoBranch: "main",
+    };
+  }
   return {
-    repoOwner: resolveEnvValue(["GITHUB_REPO_OWNER", "VITE_GITHUB_REPO_OWNER"]),
-    repoName: resolveEnvValue(["GITHUB_REPO_NAME", "VITE_GITHUB_REPO_NAME"]),
-    repoBranch: branch.length > 0 ? branch : "main",
+    repoOwner: parsed.owner,
+    repoName: parsed.name,
+    repoBranch: parsed.branch ?? "main",
   };
 };
 
@@ -474,12 +562,35 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     // 获取配置信息 - 新增API
     if (actionParam === "getConfig") {
       const { repoOwner, repoName, repoBranch } = getRepoEnvConfig();
+      let searchBranch: string | undefined;
+      if (
+        getSingleQueryParam(req.query["includeSearchBranch"]) === "1" &&
+        repoOwner.length > 0 &&
+        repoName.length > 0
+      ) {
+        try {
+          const endpoint = `${GITHUB_API_BASE}/repos/${encodeURIComponent(repoOwner)}/${encodeURIComponent(repoName)}`;
+          const response = await handleRequestWithRetry(() =>
+            axios.get<{ default_branch?: unknown }>(endpoint, {
+              headers: getAuthHeaders(),
+              timeout: PROXY_REQUEST_TIMEOUT_MS,
+            }),
+          );
+          const defaultBranch = response.data?.default_branch;
+          if (typeof defaultBranch === "string" && defaultBranch.trim().length > 0) {
+            searchBranch = defaultBranch.trim();
+          }
+        } catch {
+          // The configured browsing branch is still available when repository metadata is not.
+        }
+      }
       res.status(200).json({
         status: "success",
         data: {
           repoOwner,
           repoName,
           repoBranch,
+          ...(searchBranch !== undefined ? { searchBranch } : {}),
         },
       });
       return;
@@ -491,7 +602,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       if (repoOwner.length === 0 || repoName.length === 0) {
         res.status(500).json({
           error: "Repository configuration missing",
-          message: "Missing GITHUB_REPO_OWNER or GITHUB_REPO_NAME environment variable",
+          message: MISSING_REPO_CONFIG_MESSAGE,
         });
         return;
       }
@@ -543,7 +654,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       if (repoOwner.length === 0 || repoName.length === 0) {
         res.status(500).json({
           error: "Repository configuration missing",
-          message: "Missing GITHUB_REPO_OWNER or GITHUB_REPO_NAME environment variable",
+          message: MISSING_REPO_CONFIG_MESSAGE,
         });
         return;
       }
@@ -591,7 +702,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       if (repoOwner.length === 0 || repoName.length === 0) {
         res.status(500).json({
           error: "Repository configuration missing",
-          message: "Missing GITHUB_REPO_OWNER or GITHUB_REPO_NAME environment variable",
+          message: MISSING_REPO_CONFIG_MESSAGE,
         });
         return;
       }
@@ -635,7 +746,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       if (repoOwner.length === 0 || repoName.length === 0) {
         res.status(500).json({
           error: "Repository configuration missing",
-          message: "Missing GITHUB_REPO_OWNER or GITHUB_REPO_NAME environment variable",
+          message: MISSING_REPO_CONFIG_MESSAGE,
         });
         return;
       }
@@ -667,12 +778,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
           }),
         );
 
-        const payload = response.data as { total_count?: number; items?: unknown };
+        const payload = response.data as {
+          total_count?: number;
+          incomplete_results?: boolean;
+          items?: unknown;
+        };
         res.status(200).json({
           status: "success",
           data: {
             totalCount: typeof payload.total_count === "number" ? payload.total_count : 0,
             items: normalizeCodeSearchItems(payload.items),
+            ...(payload.incomplete_results === true ? { incompleteResults: true } : {}),
           },
         });
         return;
@@ -711,7 +827,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       if (repoOwner.length === 0 || repoName.length === 0) {
         res.status(500).json({
           error: "Repository configuration missing",
-          message: "Missing GITHUB_REPO_OWNER or GITHUB_REPO_NAME environment variable",
+          message: MISSING_REPO_CONFIG_MESSAGE,
         });
         return;
       }
@@ -765,7 +881,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       if (repoOwner.length === 0 || repoName.length === 0) {
         res.status(500).json({
           error: "Repository configuration missing",
-          message: "Missing GITHUB_REPO_OWNER or GITHUB_REPO_NAME environment variable",
+          message: MISSING_REPO_CONFIG_MESSAGE,
         });
         return;
       }
@@ -775,6 +891,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       const normalizedPath = pathParam.trim().replace(/^\/+/u, "");
       if (normalizedPath.length === 0) {
         res.status(400).json({ error: "Missing path parameter" });
+        return;
+      }
+      if (
+        [normalizedPath, branchToUse].some((value) =>
+          value.split("/").some((segment) => segment === "." || segment === ".."),
+        )
+      ) {
+        res.status(400).json({ error: "Invalid repository file path or branch" });
+        return;
+      }
+      const inlinePdf = getSingleQueryParam(req.query["inline"]) === "pdf";
+      if (inlinePdf && !/\.pdf$/iu.test(normalizedPath)) {
+        res.status(400).json({ error: "PDF preview requires a .pdf path" });
         return;
       }
 
@@ -797,8 +926,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
           }),
         );
 
-        copyFileResponseHeaders(res, response);
         const buffer = Buffer.from(response.data);
+        if (inlinePdf) {
+          if (!buffer.subarray(0, 5).equals(Buffer.from("%PDF-"))) {
+            res.status(415).json({ error: "File does not have a PDF header" });
+            return;
+          }
+          res.setHeader("Content-Type", "application/pdf");
+          res.setHeader("Content-Disposition", "inline");
+          res.setHeader("Content-Length", buffer.length);
+          res.setHeader("Cache-Control", "private, no-store");
+          res.setHeader("X-Content-Type-Options", "nosniff");
+        } else {
+          copyFileResponseHeaders(res, response);
+        }
         res.status(200).send(buffer);
         return;
       } catch (error) {

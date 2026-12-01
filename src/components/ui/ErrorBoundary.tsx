@@ -33,7 +33,7 @@ import {
   ExpandMore,
 } from "@mui/icons-material";
 import { ErrorManager } from "@/utils/error";
-import { isDeveloperMode } from "@/config";
+import { isDebugMode } from "@/config";
 import { useI18n } from "@/contexts/I18nContext";
 import { buildAppPath } from "@/utils/routing/basePath";
 
@@ -223,7 +223,7 @@ const DefaultErrorFallback: React.FC<
   goHome,
 }) => {
   const isPageLevel = level === "page";
-  const isDev = isDeveloperMode();
+  const isDev = isDebugMode();
   const { t } = useI18n();
 
   const getErrorTitle = (): string => {

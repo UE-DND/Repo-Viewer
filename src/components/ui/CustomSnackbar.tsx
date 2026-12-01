@@ -1,35 +1,15 @@
-import React, { forwardRef } from "react";
-import { Alert, AlertTitle, Box, IconButton, LinearProgress, alpha } from "@mui/material";
+import { forwardRef } from "react";
+import { Alert, AlertTitle, Box, IconButton } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
 import { useSnackbar } from "notistack";
 import type { CustomContentProps } from "notistack";
-import { cancelActiveDownload } from "@/hooks/downloadCancelBridge";
 import { g3BorderRadius, G3_PRESETS } from "@/theme/g3Curves";
 import { useI18n } from "@/contexts/I18nContext";
 
-/**
- * 自定义通知组件属性接口
- */
-interface CustomSnackbarProps extends CustomContentProps {
-  progress?: number;
-}
-
-/**
- * 自定义通知组件
- *
- * 提供增强的通知UI，支持进度显示和自定义样式。
- */
-const CustomSnackbar = forwardRef<HTMLDivElement, CustomSnackbarProps>(
-  ({ id, message, variant, progress }, ref) => {
+const CustomSnackbar = forwardRef<HTMLDivElement, CustomContentProps>(
+  ({ id, message, variant }, ref) => {
     const { closeSnackbar } = useSnackbar();
     const { t } = useI18n();
-
-    const handleDismiss = (): void => {
-      if (isDownloadRelated()) {
-        cancelActiveDownload();
-      }
-      closeSnackbar(id);
-    };
 
     const severity = variant === "default" ? "info" : variant;
     const title =
@@ -40,48 +20,6 @@ const CustomSnackbar = forwardRef<HTMLDivElement, CustomSnackbarProps>(
           : variant === "warning"
             ? t("ui.notification.warning")
             : t("ui.notification.info");
-
-    const isDownloadRelated = (): boolean => {
-      if (variant === "success" && typeof message === "string" && message.includes("下载成功")) {
-        return false;
-      }
-
-      if (progress !== undefined && progress >= 0) {
-        return true;
-      }
-
-      if (React.isValidElement(message)) {
-        const hasProgressBar = (node: React.ReactNode): boolean => {
-          if (!React.isValidElement(node)) {
-            return false;
-          }
-
-          if (node.type === LinearProgress) {
-            return true;
-          }
-
-          const { children } = node.props as { children?: React.ReactNode };
-
-          if (children === null || children === undefined) {
-            return false;
-          }
-
-          if (Array.isArray(children)) {
-            return children.some(hasProgressBar);
-          }
-
-          return hasProgressBar(children);
-        };
-
-        return hasProgressBar(message);
-      }
-
-      if (typeof message === "string" && (message.includes("下载") || message.includes("准备"))) {
-        return !message.includes("下载成功");
-      }
-
-      return false;
-    };
 
     return (
       <Alert
@@ -96,37 +34,20 @@ const CustomSnackbar = forwardRef<HTMLDivElement, CustomSnackbarProps>(
           borderRadius: g3BorderRadius(G3_PRESETS.card),
         }}
         action={
-          isDownloadRelated() ? (
-            <IconButton
-              size="small"
-              color="inherit"
-              onClick={handleDismiss}
-              aria-label={t("ui.notification.close")}
-            >
-              <CloseIcon fontSize="small" />
-            </IconButton>
-          ) : null
+          <IconButton
+            size="small"
+            color="inherit"
+            onClick={() => {
+              closeSnackbar(id);
+            }}
+            aria-label={t("ui.notification.close")}
+          >
+            <CloseIcon fontSize="small" />
+          </IconButton>
         }
       >
         <AlertTitle sx={{ fontWeight: 500 }}>{title}</AlertTitle>
-        <Box sx={{ width: "100%" }}>
-          {message}
-          {progress !== undefined && progress >= 0 && (
-            <LinearProgress
-              variant="determinate"
-              value={progress}
-              sx={{
-                mt: 1,
-                height: 6,
-                borderRadius: g3BorderRadius(G3_PRESETS.button),
-                backgroundColor: (theme) => alpha(theme.palette.common.white, 0.3),
-                "& .MuiLinearProgress-bar": {
-                  backgroundColor: (theme) => theme.palette.common.white,
-                },
-              }}
-            />
-          )}
-        </Box>
+        <Box sx={{ width: "100%" }}>{message}</Box>
       </Alert>
     );
   },

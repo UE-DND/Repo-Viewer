@@ -1,165 +1,101 @@
-import React from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useSnackbar } from "notistack";
-import type { ReactNode, ReactElement } from "react";
-import { useMemo } from "react";
 import { useDownload } from "@/hooks/useDownload";
+import DownloadProgress from "@/components/ui/DownloadProgress";
 import { useFilePreview } from "@/hooks/useFilePreview";
 import { useGitHubContent } from "@/hooks/useGitHubContent";
-import {
-  ContentContext,
-  PreviewContext,
-  DownloadContext,
-  type ContentContextValue,
-  type PreviewContextValue,
-  type DownloadContextValue,
-  type NavigationDirection,
-} from "./context";
+import { useI18n } from "@/contexts/I18nContext";
+import { buildRepoHref, getFileName, getParentDirectory } from "@/utils/routing/urlManager";
+import { ContentContext, PreviewContext, DownloadContext } from "./context";
 
-/**
- * 应用上下文提供者组件属性接口
- */
-interface AppContextProviderProps {
-  children: ReactNode;
-}
-
-/**
- * 应用上下文提供者组件
- *
- * 统一管理应用的内容、预览和下载状态，为子组件提供全局上下文。
- */
-export function AppContextProvider({ children }: AppContextProviderProps): ReactElement {
+export function AppContextProvider({ children }: { children: ReactNode }) {
   const content = useGitHubContent();
   const { enqueueSnackbar } = useSnackbar();
+  const { t } = useI18n();
+  const { route, navigate, loading, error, allContents, repoBranch } = content;
+  const download = useDownload(repoBranch, (message) => {
+    enqueueSnackbar(message, { variant: "error" });
+  });
+  const { path, entry, preview, anchor } = route;
+  const [previewRetry, setPreviewRetry] = useState(0);
 
-  const {
-    currentPath,
-    contents,
-    readmeContent,
-    loading,
-    loadingReadme,
-    readmeLoaded,
-    error,
-    repoOwner,
-    repoName,
-    currentBranch,
-    defaultBranch,
-    branches,
-    branchLoading,
-    setCurrentBranch,
-    refreshBranches,
-    setCurrentPath,
-    refreshContents,
-    search,
-  } = content;
-
-  const handleError = React.useCallback(
-    (message: string) => {
+  const previewPath =
+    preview === undefined ? undefined : path === "" ? preview : `${path}/${preview}`;
+  const item = allContents.find((file) => file.type === "file" && file.path === previewPath);
+  const targetEntry = allContents.find((file) => file.path === entry);
+  const previewState = useFilePreview(
+    (message) => {
       enqueueSnackbar(message, { variant: "error" });
     },
-    [enqueueSnackbar],
+    entry !== undefined ? undefined : item,
+    repoBranch,
+    previewRetry,
   );
 
-  const findFileItemByPath = React.useCallback(
-    (pathOrFileName: string) =>
-      contents.find(
-        (item) =>
-          item.path === pathOrFileName ||
-          item.name === pathOrFileName ||
-          item.path.endsWith(`/${pathOrFileName}`),
-      ),
-    [contents],
-  );
+  useEffect(() => {
+    if (loading || error !== null || entry === undefined) {
+      return;
+    }
+    if (targetEntry === undefined) {
+      enqueueSnackbar(t("error.api.notFound"), { variant: "error" });
+      navigate({ path }, true);
+      return;
+    }
 
-  const preview = useFilePreview(handleError, findFileItemByPath);
-  const download = useDownload(handleError);
-
-  const navigateTo = React.useCallback(
-    (path: string, direction: NavigationDirection = "forward"): void => {
-      setCurrentPath(path, direction);
-    },
-    [setCurrentPath],
-  );
-
-  const refresh = React.useCallback((): void => {
-    refreshContents();
-  }, [refreshContents]);
-
-  const contentValue = useMemo<ContentContextValue>(
-    () => ({
-      currentPath,
-      contents,
-      readmeContent,
-      loading,
-      loadingReadme,
-      readmeLoaded,
-      error,
-      repoOwner,
-      repoName,
-      currentBranch,
-      defaultBranch,
-      branches,
-      branchLoading,
-      setCurrentBranch,
-      refreshBranches,
-      setCurrentPath,
-      navigateTo,
-      refresh,
-      handleRetry: refresh,
-      findFileItemByPath,
-      search,
-    }),
-    [
-      currentPath,
-      contents,
-      readmeContent,
-      loading,
-      loadingReadme,
-      readmeLoaded,
-      error,
-      repoOwner,
-      repoName,
-      currentBranch,
-      defaultBranch,
-      branches,
-      branchLoading,
-      setCurrentBranch,
-      refreshBranches,
-      setCurrentPath,
-      navigateTo,
-      refresh,
-      findFileItemByPath,
-      search,
-    ],
-  );
-
-  const previewValue = useMemo<PreviewContextValue>(
-    () => ({
-      previewState: preview.previewState,
-      selectFile: preview.selectFile,
-      closePreview: preview.closePreview,
-    }),
-    [preview.previewState, preview.selectFile, preview.closePreview],
-  );
-
-  const downloadValue = useMemo<DownloadContextValue>(
-    () => ({
-      downloadState: download.downloadState,
-      downloadFile: download.downloadFile,
-      downloadFolder: download.downloadFolder,
-      cancelDownload: download.cancelDownload,
-    }),
-    [
-      download.downloadState,
-      download.downloadFile,
-      download.downloadFolder,
-      download.cancelDownload,
-    ],
-  );
+    navigate(
+      {
+        path: targetEntry.type === "dir" ? targetEntry.path : path,
+        ...(targetEntry.type === "file" ? { preview: targetEntry.name } : {}),
+        ...(anchor !== undefined ? { anchor } : {}),
+      },
+      true,
+    );
+  }, [anchor, enqueueSnackbar, entry, error, loading, navigate, path, t, targetEntry]);
 
   return (
-    <ContentContext.Provider value={contentValue}>
-      <PreviewContext.Provider value={previewValue}>
-        <DownloadContext.Provider value={downloadValue}>{children}</DownloadContext.Provider>
+    <ContentContext.Provider
+      value={{
+        route,
+        routeHref: buildRepoHref,
+        navigateRoute: navigate,
+        currentPath: path,
+        repoBranch,
+        contents: content.contents,
+        readmeContent: content.readmeContent,
+        loading,
+        loadingReadme: content.loadingReadme,
+        readmeLoaded: content.readmeLoaded,
+        error,
+        repositoryReady: content.repositoryReady,
+        repoOwner: content.repoOwner,
+        repoName: content.repoName,
+        navigateTo: (target) => {
+          navigate({ path: target });
+        },
+        refresh: content.refresh,
+        handleRetry: content.refresh,
+      }}
+    >
+      <PreviewContext.Provider
+        value={{
+          previewState,
+          selectedFile: item,
+          selectFile: (file) => {
+            navigate({
+              path: getParentDirectory(file.path),
+              preview: getFileName(file.path),
+            });
+          },
+          closePreview: content.closePreview,
+          retryPreview: () => {
+            setPreviewRetry((prev) => prev + 1);
+          },
+        }}
+      >
+        <DownloadContext.Provider value={download}>
+          {children}
+          <DownloadProgress />
+        </DownloadContext.Provider>
       </PreviewContext.Provider>
     </ContentContext.Provider>
   );

@@ -1,158 +1,160 @@
-import { GitHub } from "@/services/github";
-import { logger } from "../logging/logger";
 import { buildAppPath, stripBasePath } from "./basePath";
 
-function isValidPath(path: string): boolean {
-  const illegalChars = /[<>"|*]/;
-  return !illegalChars.test(path);
+export interface RepoRoute {
+  path: string;
+  preview?: string;
+  anchor?: string;
+  entry?: string;
+}
+
+interface RepoHistoryState {
+  path?: string;
+  preview?: string;
+  returnToDirectory?: boolean;
+}
+
+export function getParentDirectory(path: string): string {
+  const slash = path.lastIndexOf("/");
+  return slash === -1 ? "" : path.slice(0, slash);
+}
+
+export function getFileName(path: string): string {
+  return path.slice(path.lastIndexOf("/") + 1);
 }
 
 function encodePathSegments(path: string): string {
-  if (path.length === 0) {
-    return "";
-  }
-  return path
-    .split("/")
-    .map((segment) => encodeURIComponent(segment))
-    .join("/");
+  return path.split("/").map(encodeURIComponent).join("/");
 }
 
-/**
- * 从 URL 路径段解析文件路径
- */
+function decodeUrlPart(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 export function getPathFromUrl(): string {
-  try {
-    let pathname = stripBasePath(window.location.pathname);
-
-    if (pathname.startsWith("/")) {
-      pathname = pathname.substring(1);
-    }
-
-    if (pathname.length > 0 && pathname !== "/") {
-      try {
-        const decodedPath = decodeURIComponent(pathname);
-        if (!isValidPath(decodedPath)) {
-          logger.warn(`URL 路径包含非法字符，已忽略: ${pathname}`);
-          return "";
-        }
-        return decodedPath;
-      } catch (decodeError) {
-        logger.error("URL 路径解码失败:", decodeError);
-        if (isValidPath(pathname)) {
-          return pathname;
-        }
-        return "";
-      }
-    }
-
-    return "";
-  } catch (error) {
-    logger.error("解析 URL 路径参数失败:", error);
-    return "";
-  }
+  const pathname = stripBasePath(window.location.pathname);
+  return decodeUrlPart(pathname.replace(/^\/+|\/+$/gu, ""));
 }
 
-/**
- * 从 URL 解析分支：优先 ?branch=，再 history.state（兼容旧链接）
- */
-export function getBranchFromUrl(): string {
-  try {
-    const params = new URLSearchParams(window.location.search);
-    const queryBranch = params.get("branch");
-    if (queryBranch !== null && queryBranch.trim().length > 0) {
-      return queryBranch.trim();
-    }
-
-    const state = window.history.state as { branch?: string } | null;
-    const stateBranch = state?.branch;
-    if (typeof stateBranch === "string" && stateBranch.trim().length > 0) {
-      return stateBranch.trim();
-    }
-
-    return "";
-  } catch (error) {
-    logger.error("解析 URL 分支参数失败:", error);
-    return "";
-  }
-}
-
-/**
- * 从 hash 解析预览文件名
- */
 export function getPreviewFromUrl(): string {
+  const prefix = "#preview=";
+  const hash = window.location.hash;
+  if (!hash.startsWith(prefix)) {
+    return "";
+  }
   try {
-    const hash = window.location.hash;
-    if (hash.length > 0 && hash.startsWith("#preview=")) {
-      return decodeURIComponent(hash.substring("#preview=".length));
-    }
-    return "";
-  } catch (error) {
-    logger.error("解析 URL 预览参数失败:", error);
+    return decodeURIComponent(hash.slice(prefix.length));
+  } catch {
     return "";
   }
 }
 
-interface UrlBuildResult {
-  url: string;
-  state: {
-    path: string;
-    preview?: string;
-    branch: string;
-  };
-}
-
-function buildUrl(path: string, preview?: string, branch?: string): UrlBuildResult {
-  const encodedPath = encodePathSegments(path);
-  let url = buildAppPath(encodedPath);
-
-  const defaultBranch = GitHub.Branch.getDefaultBranchName().trim();
-  const branchValue = (branch ?? GitHub.Branch.getCurrentBranch()).trim();
-  const activeBranch = branchValue.length > 0 ? branchValue : defaultBranch;
-
-  if (activeBranch.length > 0 && activeBranch !== defaultBranch) {
-    url += `${url.includes("?") ? "&" : "?"}branch=${encodeURIComponent(activeBranch)}`;
-  }
-
-  if (preview !== undefined && preview.length > 0) {
-    const fileName = preview.split("/").pop();
-    url += `#preview=${encodeURIComponent(fileName ?? "")}`;
-  }
-
+export function readRepoRoute(): RepoRoute {
+  const path = getPathFromUrl();
+  const params = new URLSearchParams(window.location.search);
+  const entryParam = params.get("entry") ?? "";
+  const entry = entryParam
+    .split("/")
+    .every((part) => part !== "" && part !== "." && part !== ".." && !part.includes("\0"))
+    ? entryParam
+    : "";
+  const preview = getFileName(getPreviewFromUrl());
+  const hash = window.location.hash;
+  const anchor =
+    params.get("anchor") ??
+    (preview === "" && !hash.startsWith("#preview=") ? decodeUrlPart(hash.slice(1)) : "");
   return {
-    url,
-    state: {
-      path,
-      ...(preview !== undefined ? { preview } : {}),
-      branch: activeBranch,
-    },
+    path: entry !== "" ? getParentDirectory(entry) : path,
+    ...(preview !== "" ? { preview } : {}),
+    ...(anchor !== "" ? { anchor } : {}),
+    ...(entry !== "" ? { entry } : {}),
   };
 }
 
-export function updateUrlWithoutHistory(path: string, preview?: string, branch?: string): void {
-  try {
-    const { url, state } = buildUrl(path, preview, branch);
+export function buildRepoHref(route: RepoRoute, baseUrl?: string): string {
+  const path = buildAppPath(encodePathSegments(route.path), baseUrl);
+  const params = new URLSearchParams();
+  if (route.entry !== undefined) {
+    params.set("entry", route.entry);
+  }
+  if (route.anchor !== undefined) {
+    params.set("anchor", route.anchor);
+  }
+  const query = params.size > 0 ? `?${params.toString()}` : "";
+  const preview =
+    route.preview === undefined ? "" : `#preview=${encodeURIComponent(route.preview)}`;
+  return `${path}${query}${preview}`;
+}
+
+export function writeRepoRoute(
+  route: RepoRoute,
+  options?: { replace?: boolean; returnToDirectory?: boolean },
+): void {
+  const state: RepoHistoryState = {
+    path: route.path,
+    ...(route.preview !== undefined
+      ? { preview: route.path === "" ? route.preview : `${route.path}/${route.preview}` }
+      : {}),
+    ...(options?.returnToDirectory === true ? { returnToDirectory: true } : {}),
+  };
+  const url = buildRepoHref(route);
+  if (options?.replace === true) {
     window.history.replaceState(state, "", url);
-    logger.debug(`URL 已更新（不添加历史记录）: ${url}`);
-  } catch (error) {
-    logger.error("更新 URL 失败:", error);
-  }
-}
-
-export function updateUrlWithHistory(path: string, preview?: string, branch?: string): void {
-  try {
-    const { url, state } = buildUrl(path, preview, branch);
+  } else {
     window.history.pushState(state, "", url);
-    logger.debug(`URL 已更新（添加历史记录）: ${url}`);
-  } catch (error) {
-    logger.error("更新 URL 失败:", error);
   }
 }
 
-export function hasPreviewParam(): boolean {
-  try {
-    return window.location.hash.startsWith("#preview=");
-  } catch (error) {
-    logger.error("检查 URL 预览参数失败:", error);
-    return false;
-  }
+export function getRepoHistoryOptions(
+  previous: RepoRoute,
+  next: RepoRoute,
+  replace: boolean,
+  previousCanReturn: boolean,
+): { replace: boolean; returnToDirectory: boolean } {
+  const sameDirectory = previous.path === next.path;
+  const replacesPreview =
+    sameDirectory &&
+    previous.preview !== undefined &&
+    next.preview !== undefined &&
+    previous.preview !== next.preview;
+  return {
+    replace: replace || replacesPreview,
+    returnToDirectory:
+      sameDirectory &&
+      previous.entry === undefined &&
+      next.preview !== undefined &&
+      (previous.preview === undefined || (replacesPreview && previousCanReturn)),
+  };
+}
+
+export function canClosePreviewWithBack(): boolean {
+  const state = window.history.state as RepoHistoryState | null;
+  return state?.returnToDirectory === true;
+}
+
+export function hasSameRepoRoute(a: RepoRoute, b: RepoRoute): boolean {
+  return (
+    a.path === b.path && a.preview === b.preview && a.anchor === b.anchor && a.entry === b.entry
+  );
+}
+
+export function isPlainLinkClick(event: {
+  defaultPrevented: boolean;
+  button: number;
+  metaKey: boolean;
+  ctrlKey: boolean;
+  shiftKey: boolean;
+  altKey: boolean;
+}): boolean {
+  return (
+    !event.defaultPrevented &&
+    event.button === 0 &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.shiftKey &&
+    !event.altKey
+  );
 }

@@ -1,4 +1,12 @@
 /**
+ * 静态模式下文件存储位置分类
+ * - bundled: 已随静态构建产物打包，同源路径直接读取
+ * - remote: 超出体积或扩展名阈值，运行时按本机 IP 直连 raw.githubusercontent.com
+ * - lfs: Git LFS 指针文件，外链跳转至 GitHub Raw
+ */
+export type StaticFileStorage = "bundled" | "remote" | "lfs";
+
+/**
  * GitHub仓库内容项接口
  */
 export interface GitHubContent {
@@ -8,6 +16,7 @@ export interface GitHubContent {
   sha: string;
   size?: number;
   download_url: string | null;
+  staticStorage?: StaticFileStorage;
   url?: string;
   html_url?: string;
   git_url?: string;
@@ -16,6 +25,63 @@ export interface GitHubContent {
     git: string;
     html: string;
   };
+}
+
+/**
+ * 静态快照分支清单条目
+ */
+export interface StaticBranchManifestEntry {
+  branchKey: string;
+  commitSha?: string;
+  treePath: string;
+  fileCount: number;
+  bundledCount: number;
+  remoteCount: number;
+  lfsCount: number;
+  bundledBytes: number;
+}
+
+/**
+ * 静态快照全局清单（manifest.json）
+ */
+export interface StaticRepoManifest {
+  version: number;
+  generatedAt: string;
+  source: "local-git" | "local-dir" | "remote-tarball";
+  maxFileSize: number;
+  repo: {
+    owner: string;
+    name: string;
+    defaultBranch: string;
+  };
+  branches: Record<string, StaticBranchManifestEntry>;
+}
+
+/**
+ * 静态分支树条目
+ */
+export interface StaticTreeEntry {
+  name: string;
+  path: string;
+  type: "file" | "dir";
+  sha: string;
+  size?: number;
+  storage?: StaticFileStorage;
+  downloadPath?: string;
+  remoteUrl?: string;
+  htmlUrl?: string;
+}
+
+/**
+ * 静态分支树载荷（branches/<key>/tree.json）
+ */
+export interface StaticBranchTreePayload {
+  version: number;
+  generatedAt: string;
+  branch: string;
+  branchKey: string;
+  commitSha?: string;
+  entries: StaticTreeEntry[];
 }
 
 /**

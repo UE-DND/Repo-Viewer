@@ -19,9 +19,7 @@ interface MockResponseState {
 
 const originalEnv = { ...process.env };
 const baseEnv = Object.fromEntries(
-  Object.entries(originalEnv).filter(
-    ([key]) => !key.startsWith("GITHUB_PAT") && !key.startsWith("VITE_GITHUB_PAT"),
-  ),
+  Object.entries(originalEnv).filter(([key]) => key !== "GITHUB_TOKEN" && key !== "GITHUB_REPO"),
 );
 
 const createMockRes = (): {
@@ -73,10 +71,8 @@ describe("api/github handler security hardening", () => {
     mockedAxiosGet.mockReset();
     process.env = {
       ...baseEnv,
-      GITHUB_REPO_OWNER: "test-owner",
-      GITHUB_REPO_NAME: "test-repo",
-      GITHUB_REPO_BRANCH: "main",
-      GITHUB_PAT1: "",
+      GITHUB_REPO: "test-owner/test-repo@main",
+      GITHUB_TOKEN: "",
     };
   });
 
@@ -124,7 +120,7 @@ describe("api/github handler security hardening", () => {
   });
 
   it("fetches repo files with composed raw URL and auth header", async () => {
-    process.env["GITHUB_PAT1"] = "secret-token";
+    process.env["GITHUB_TOKEN"] = "secret-token";
     const handler = await loadHandler();
     const { res, state } = createMockRes();
 
@@ -155,6 +151,71 @@ describe("api/github handler security hardening", () => {
     expect(calledConfig?.headers?.Authorization).toBe("token secret-token");
     expect(state.statusCode).toBe(200);
     expect(Buffer.isBuffer(state.sentBody)).toBe(true);
+  });
+
+  it("returns upstream search branch separately from the configured browsing branch", async () => {
+    process.env["GITHUB_REPO"] = "test-owner/test-repo@release";
+    const handler = await loadHandler();
+    const legacy = createMockRes();
+    await handler({ query: { action: "getConfig" } }, legacy.res);
+    expect(legacy.state.jsonBody).toMatchObject({ data: { repoBranch: "release" } });
+    expect(mockedAxiosGet).not.toHaveBeenCalled();
+
+    mockedAxiosGet.mockResolvedValueOnce({ data: { default_branch: "main" } });
+    const metadata = createMockRes();
+    await handler({ query: { action: "getConfig", includeSearchBranch: "1" } }, metadata.res);
+    expect(metadata.state.jsonBody).toMatchObject({
+      data: { repoBranch: "release", searchBranch: "main" },
+    });
+    expect(mockedAxiosGet).toHaveBeenCalledWith(
+      "https://api.github.com/repos/test-owner/test-repo",
+      expect.objectContaining({ headers: expect.any(Object) }),
+    );
+  });
+
+  it("serves verified PDFs inline from the requested repository branch", async () => {
+    const handler = await loadHandler();
+    const { res, state } = createMockRes();
+    const pdf = Buffer.from("%PDF-1.7\n");
+    mockedAxiosGet.mockResolvedValueOnce({
+      data: pdf,
+      headers: { "content-type": "application/octet-stream", "content-disposition": "attachment" },
+    });
+    await handler(
+      {
+        query: {
+          action: "getFileContent",
+          branch: "release/v2",
+          path: "docs/a b.PDF",
+          inline: "pdf",
+        },
+      },
+      res,
+    );
+    expect(mockedAxiosGet).toHaveBeenCalledWith(
+      "https://raw.githubusercontent.com/test-owner/test-repo/release/v2/docs/a%20b.PDF",
+      expect.objectContaining({ maxRedirects: 0 }),
+    );
+    expect(state.statusCode).toBe(200);
+    expect(state.headers).toMatchObject({
+      "Content-Type": "application/pdf",
+      "Content-Disposition": "inline",
+      "Content-Length": pdf.length,
+      "X-Content-Type-Options": "nosniff",
+    });
+    expect(state.sentBody).toEqual(pdf);
+  });
+
+  it("rejects non-PDF content in inline responses", async () => {
+    const handler = await loadHandler();
+    const { res, state } = createMockRes();
+    mockedAxiosGet.mockResolvedValueOnce({ data: Buffer.from("Not a PDF"), headers: {} });
+    await handler(
+      { query: { action: "getFileContent", path: "docs/mislabeled.pdf", inline: "pdf" } },
+      res,
+    );
+    expect(state.statusCode).toBe(415);
+    expect(state.sentBody).toBeNull();
   });
 
   it("encodes special characters in the getContents directory path", async () => {
@@ -224,7 +285,7 @@ describe("api/github handler security hardening", () => {
   });
 
   it("fetches allowlisted GitHub assets without Authorization", async () => {
-    process.env["GITHUB_PAT1"] = "secret-token";
+    process.env["GITHUB_TOKEN"] = "secret-token";
     const handler = await loadHandler();
     const { res, state } = createMockRes();
 
@@ -278,8 +339,7 @@ describe("api/github handler security hardening", () => {
   });
 
   it("does not get stuck in infinite retry loop when all tokens return 401", async () => {
-    process.env["GITHUB_PAT1"] = "bad-token-1";
-    process.env["GITHUB_PAT2"] = "bad-token-2";
+    process.env["GITHUB_TOKEN"] = "bad-token-1, bad-token-2";
     const handler = await loadHandler();
     const { res, state } = createMockRes();
 
@@ -305,8 +365,7 @@ describe("api/github handler security hardening", () => {
   });
 
   it("recovers a failed token after the backoff window", async () => {
-    process.env["GITHUB_PAT1"] = "pat-a";
-    process.env["GITHUB_PAT2"] = "pat-b";
+    process.env["GITHUB_TOKEN"] = "pat-a\npat-b";
     vi.useFakeTimers();
     const handler = await loadHandler();
     const mockOk = {
@@ -338,5 +397,22 @@ describe("api/github handler security hardening", () => {
 
     expect(state3.statusCode).toBe(200);
     vi.useRealTimers();
+  });
+
+  it("defaults branch to main when GITHUB_REPO omits @branch and rejects malformed values", async () => {
+    process.env["GITHUB_REPO"] = "test-owner/test-repo";
+    const handler = await loadHandler();
+    const ok = createMockRes();
+    await handler({ query: { action: "getConfig" } }, ok.res);
+    expect(ok.state.statusCode).toBe(200);
+    expect(ok.state.jsonBody).toMatchObject({
+      data: { repoOwner: "test-owner", repoName: "test-repo", repoBranch: "main" },
+    });
+
+    process.env["GITHUB_REPO"] = "not-valid-repo";
+    const bad = createMockRes();
+    await handler({ query: { action: "getContents", path: "" } }, bad.res);
+    expect(bad.state.statusCode).toBe(500);
+    expect(bad.state.jsonBody).toMatchObject({ error: "Repository configuration missing" });
   });
 });

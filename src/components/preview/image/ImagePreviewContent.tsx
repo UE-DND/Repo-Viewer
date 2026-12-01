@@ -277,12 +277,22 @@ const ImagePreviewContent: React.FC<ImagePreviewContentProps> = ({
           wheel={{ disabled: hasError }}
           pinch={{ disabled: hasError }}
           panning={{ disabled: hasError || (isSmallScreen && currentScale === 1) }}
-          onTransform={(ref, state) => {
+          onTransform={(_ref, state) => {
             onTransformed(state.scale);
           }}
         >
           {({ zoomIn, zoomOut, resetTransform }) => {
-            transformControlsRef.current = { zoomIn, zoomOut, resetTransform };
+            transformControlsRef.current = {
+              zoomIn: () => {
+                void zoomIn();
+              },
+              zoomOut: () => {
+                void zoomOut();
+              },
+              resetTransform: () => {
+                void resetTransform();
+              },
+            };
 
             return (
               <>
@@ -331,7 +341,7 @@ const ImagePreviewContent: React.FC<ImagePreviewContentProps> = ({
                     >
                       <img
                         ref={handleImageRef}
-                        src={shouldLoad ? imageUrl : ""}
+                        src={shouldLoad && imageUrl !== "" ? imageUrl : undefined}
                         alt={altText}
                         className="loaded"
                         style={{
@@ -352,7 +362,7 @@ const ImagePreviewContent: React.FC<ImagePreviewContentProps> = ({
                   {!hasError && loading && (
                     <img
                       ref={handleImageRef}
-                      src={shouldLoad ? imageUrl : ""}
+                      src={shouldLoad && imageUrl !== "" ? imageUrl : undefined}
                       alt={altText}
                       style={{
                         display: "none",

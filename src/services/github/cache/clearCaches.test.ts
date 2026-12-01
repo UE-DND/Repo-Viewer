@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import type { GitHubContent } from "@/types";
 
 const initializeMock = vi.fn();
 const clearAllCachesMock = vi.fn();
@@ -14,21 +15,26 @@ vi.mock("../proxy/ProxyService", () => ({
   resetFailedProxyServices: vi.fn(),
 }));
 
-vi.mock("../core/content/service", () => ({
-  clearBatcherCache: vi.fn(),
-}));
-
 vi.mock("../core/search/trees", () => ({
   clearBranchTreeCache: vi.fn(),
 }));
 
-const STALE_ITEMS = [{ name: "stale.txt", path: "stale.txt", type: "file", sha: "s" }];
+const clearStaticDataProviderCacheMock = vi.fn();
+
+vi.mock("../providers", () => ({
+  clearStaticDataProviderCache: () => clearStaticDataProviderCacheMock(),
+}));
+
+const STALE_ITEMS: GitHubContent[] = [
+  { name: "stale.txt", path: "stale.txt", type: "file", sha: "s", download_url: null },
+];
 
 describe("clearCaches", () => {
   beforeEach(() => {
     vi.resetModules();
     initializeMock.mockReset();
     clearAllCachesMock.mockReset();
+    clearStaticDataProviderCacheMock.mockReset();
   });
 
   it("clears the memory fallback cache used in degraded mode", async () => {
@@ -47,5 +53,6 @@ describe("clearCaches", () => {
     await clearCaches();
 
     expect(await cacheState.getCachedDirectoryContents("dir:main:")).toBeNull();
+    expect(clearStaticDataProviderCacheMock).toHaveBeenCalledTimes(1);
   });
 });

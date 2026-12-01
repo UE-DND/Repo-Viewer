@@ -1,50 +1,19 @@
+import type {
+  DataMode,
+  LogLevel,
+  PublicAppConfig,
+  RepoViewerFileConfig,
+} from "@/shared/repoConfig";
+
+export type { DataMode, LogLevel, PublicAppConfig, RepoViewerFileConfig };
+
 /**
- * 应用配置接口
+ * 完整运行时应用配置接口
  */
-export interface Config {
-  site: {
-    title: string;
-    description: string;
-    keywords: string;
-    ogImage: string;
-  };
-  github: {
-    repoOwner: string;
-    repoName: string;
-    repoBranch: string;
-  };
-  features: {
-    homepageFilter: {
-      enabled: boolean;
-      allowedFolders: string[];
-      allowedFileTypes: string[];
-    };
-    hideDownload: {
-      enabled: boolean;
-      hiddenFolders: string[];
-    };
-    footer: {
-      leftText: string;
-    };
-  };
-  proxy: {
-    urls: string[];
-    recoveryTime: number;
-  };
-  access: {
-    useTokenMode: boolean;
-  };
-  developer: {
-    mode: boolean;
-    consoleLogging: boolean;
-  };
+export interface Config extends PublicAppConfig {
   runtime: {
     isDev: boolean;
     isProd: boolean;
-  };
-  tokens: {
-    githubPATs: string[];
-    totalCount: number;
   };
 }
 
@@ -63,10 +32,8 @@ export interface ConfigDebugInfo {
     siteTitle: string;
     repoOwner: string;
     repoName: string;
-    developerMode: boolean;
-    tokenMode: boolean;
-    tokenCount: number;
+    repoBranch: string;
+    dataMode: DataMode;
+    logLevel: LogLevel;
   };
-  envVarStatus: Record<string, boolean>;
-  tokenSources: { key: string; hasValue: boolean; isValid: boolean }[];
 }

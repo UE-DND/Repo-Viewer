@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, type AnimationEvent } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -19,52 +19,28 @@ import { MarkdownLink } from "./components/MarkdownLink";
 import { MarkdownTable } from "./components/MarkdownTable";
 import { logger } from "@/utils/logging/logger";
 import { MarkdownPreviewSkeleton } from "@/components/ui/skeletons";
+import { useContentContext } from "@/contexts/unified";
+import { headingId, rehypeHeadingIds } from "./utils/linkNavigation";
 
-/**
- * 内部链接点击处理器类型
- */
-export type InternalLinkClickHandler = (relativePath: string) => void;
-
-/**
- * 扩展的 Markdown 预览组件属性接口
- */
-export interface ExtendedMarkdownPreviewProps extends MarkdownPreviewProps {
-  /** 内部链接点击处理器（由父组件提供） */
-  onInternalLinkClick?: InternalLinkClickHandler;
-  /** 渲染完成回调（用于滚动或后续处理） */
-  onRenderComplete?: () => void;
-}
-
-/**
- * Markdown预览组件
- *
- * 渲染Markdown内容，支持GFM语法、LaTeX公式、代码高亮等。
- * 包含图片代理处理、懒加载和主题切换优化。
- */
 const MarkdownPreview = ({
   readmeContent,
   loadingReadme,
   isSmallScreen,
   previewingItem,
   lazyLoad = true,
-  currentBranch,
   withTopMargin = true,
-  onInternalLinkClick,
-  onRenderComplete,
-}: ExtendedMarkdownPreviewProps) => {
+}: MarkdownPreviewProps) => {
   const theme = useTheme();
+  const { route, repoBranch } = useContentContext();
 
   // 懒加载状态
   const [shouldRender, setShouldRender] = useState<boolean>(!lazyLoad);
   const markdownRef = useRef<HTMLDivElement>(null);
   const observerRef = useRef<IntersectionObserver | null>(null);
-  const renderCompleteRef = useRef<string | null>(null);
 
   // 图片加载状态
   const imageStateRef = useRef<ImageLoadingState>(createImageLoadingState());
 
-  // 添加主题切换状态追踪
-  const [isThemeChanging, setIsThemeChanging] = useState<boolean>(false);
   // LaTeX公式数量
   const [latexCount, setLatexCount] = useState<number>(0);
   // 检测LaTeX公式数量的回调
@@ -74,30 +50,6 @@ const MarkdownPreview = ({
 
   const isLazyLoadEnabled = lazyLoad;
   const hasReadmeContent = typeof readmeContent === "string" && readmeContent.length > 0;
-  const previewPath = previewingItem?.path ?? "";
-
-  const notifyRenderComplete = React.useCallback((): void => {
-    if (onRenderComplete === undefined) {
-      return;
-    }
-    if (!shouldRender || !hasReadmeContent || isThemeChanging) {
-      return;
-    }
-    const renderKey = `${previewPath}:${readmeContent}`;
-    if (renderCompleteRef.current === renderKey) {
-      return;
-    }
-    renderCompleteRef.current = renderKey;
-    onRenderComplete();
-  }, [
-    onRenderComplete,
-    shouldRender,
-    hasReadmeContent,
-    isThemeChanging,
-    previewPath,
-    readmeContent,
-  ]);
-
   // 动态加载 katex 样式
   useEffect(() => {
     if (
@@ -147,29 +99,6 @@ const MarkdownPreview = ({
     };
   }, [isLazyLoadEnabled, shouldRender, hasReadmeContent]);
 
-  // 监听主题切换事件
-  useEffect(() => {
-    const handleThemeChanging = (): void => {
-      setIsThemeChanging(true);
-    };
-
-    const handleThemeChanged = (): void => {
-      // 主题切换完成后再显示公式并检测 LaTeX 数量
-      setTimeout(() => {
-        setIsThemeChanging(false);
-        handleLatexCheck();
-      }, 300);
-    };
-
-    window.addEventListener("theme:changing", handleThemeChanging);
-    window.addEventListener("theme:changed", handleThemeChanged);
-
-    return () => {
-      window.removeEventListener("theme:changing", handleThemeChanging);
-      window.removeEventListener("theme:changed", handleThemeChanged);
-    };
-  }, [handleLatexCheck]);
-
   // 初始检测LaTeX公式数量
   useEffect(() => {
     if (shouldRender && hasReadmeContent) {
@@ -191,39 +120,21 @@ const MarkdownPreview = ({
   // 创建LaTeX代码处理器
   const latexCodeHandler = createLatexCodeHandler();
 
-  // 内部链接点击处理（仅当提供了处理器时才处理）
-  const handleLinkClick = (relativePath: string) => {
-    if (onInternalLinkClick !== undefined) {
-      onInternalLinkClick(relativePath);
-    }
-  };
-
   useEffect(() => {
-    if (onRenderComplete === undefined) {
+    if (
+      route.anchor === undefined ||
+      !shouldRender ||
+      loadingReadme ||
+      markdownRef.current === null
+    ) {
       return;
     }
-    if (!shouldRender || !hasReadmeContent || isThemeChanging) {
-      return;
-    }
-
-    const timer = window.setTimeout(() => {
-      notifyRenderComplete();
-    }, 300);
-
-    return () => {
-      window.clearTimeout(timer);
-    };
-  }, [onRenderComplete, shouldRender, hasReadmeContent, isThemeChanging, notifyRenderComplete]);
-
-  const handleFadeInAnimationEnd = (event: AnimationEvent<HTMLDivElement>) => {
-    if (event.currentTarget !== event.target) {
-      return;
-    }
-    if (event.animationName !== "markdownFadeIn") {
-      return;
-    }
-    notifyRenderComplete();
-  };
+    const id = headingId(route.anchor);
+    const heading = Array.from(markdownRef.current.querySelectorAll<HTMLElement>("[id]")).find(
+      (element) => element.id === id || element.id === route.anchor,
+    );
+    heading?.scrollIntoView({ block: "start" });
+  }, [route.anchor, route.path, route.preview, shouldRender, loadingReadme, readmeContent]);
 
   if (loadingReadme) {
     return <MarkdownPreviewSkeleton isSmallScreen={isSmallScreen} withTopMargin={withTopMargin} />;
@@ -241,23 +152,21 @@ const MarkdownPreview = ({
       <Paper
         square
         elevation={0}
-        className={isThemeChanging ? "theme-transition-katex" : ""}
         sx={createMarkdownStyles(theme, latexCount, isSmallScreen, withTopMargin)}
       >
-        {shouldRender && !isThemeChanging && (
+        {shouldRender && (
           <Box
             key={readmeContent}
             className="markdown-body markdown-fade-in"
             data-color-mode={theme.palette.mode}
             data-light-theme="light"
             data-dark-theme="dark"
-            onAnimationEnd={handleFadeInAnimationEnd}
           >
             <ReactMarkdown
               remarkPlugins={[remarkGfm, remarkAlert, remarkMath]}
-              rehypePlugins={[rehypeRaw, [rehypeKatex, katexOptions]]}
+              rehypePlugins={[rehypeRaw, rehypeHeadingIds, [rehypeKatex, katexOptions]]}
               components={{
-                a: ({ href, children, style: linkStyle, ...props }) => {
+                a: ({ href, children, node: _node, ...props }) => {
                   if (typeof href !== "string" || href.trim().length === 0) {
                     return <>{children}</>;
                   }
@@ -265,8 +174,10 @@ const MarkdownPreview = ({
                   return (
                     <MarkdownLink
                       href={href}
-                      style={linkStyle}
-                      onInternalLinkClick={handleLinkClick}
+                      sourcePath={
+                        previewingItem?.path ??
+                        (route.path === "" ? "README.md" : `${route.path}/README.md`)
+                      }
                       {...props}
                     >
                       {children}
@@ -285,7 +196,7 @@ const MarkdownPreview = ({
                       style={imageStyle}
                       previewingItem={previewingItem ?? null}
                       imageState={imageStateRef.current}
-                      currentBranch={currentBranch}
+                      repoBranch={repoBranch}
                       {...props}
                     />
                   );
@@ -299,8 +210,7 @@ const MarkdownPreview = ({
           </Box>
         )}
 
-        {/* 加载中或切换主题时显示 */}
-        {(isThemeChanging || !shouldRender) && (
+        {!shouldRender && (
           <Box
             sx={{
               height: "200px",

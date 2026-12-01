@@ -1,37 +1,32 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { Config } from "@/config";
 import { shouldLog } from "./filters";
 
-const createDeveloperConfig = (
-  overrides: Partial<Config["developer"]> = {},
-): Config["developer"] => ({
-  mode: false,
-  consoleLogging: false,
-  ...overrides,
-});
-
 describe("shouldLog", () => {
-  it("allows debug logs when developer mode is enabled", () => {
-    const config = createDeveloperConfig({ mode: true });
-    expect(shouldLog("debug", config)).toBe(true);
-    expect(shouldLog("info", config)).toBe(true);
-    expect(shouldLog("warn", config)).toBe(true);
-    expect(shouldLog("error", config)).toBe(true);
+  it("allows all levels when LOG_LEVEL is debug", () => {
+    expect(shouldLog("debug", "debug")).toBe(true);
+    expect(shouldLog("info", "debug")).toBe(true);
+    expect(shouldLog("warn", "debug")).toBe(true);
+    expect(shouldLog("error", "debug")).toBe(true);
   });
 
-  it("allows warn and error logs when console logging is enabled", () => {
-    const config = createDeveloperConfig({ consoleLogging: true });
-    expect(shouldLog("debug", config)).toBe(false);
-    expect(shouldLog("info", config)).toBe(false);
-    expect(shouldLog("warn", config)).toBe(true);
-    expect(shouldLog("error", config)).toBe(true);
+  it("allows warn and error logs when LOG_LEVEL is warn", () => {
+    expect(shouldLog("debug", "warn")).toBe(false);
+    expect(shouldLog("info", "warn")).toBe(false);
+    expect(shouldLog("warn", "warn")).toBe(true);
+    expect(shouldLog("error", "warn")).toBe(true);
   });
 
-  it("allows only error logs in the default production profile", () => {
-    const config = createDeveloperConfig();
-    expect(shouldLog("debug", config)).toBe(false);
-    expect(shouldLog("info", config)).toBe(false);
-    expect(shouldLog("warn", config)).toBe(false);
-    expect(shouldLog("error", config)).toBe(true);
+  it("allows only error logs in the default error level", () => {
+    expect(shouldLog("debug", "error")).toBe(false);
+    expect(shouldLog("info", "error")).toBe(false);
+    expect(shouldLog("warn", "error")).toBe(false);
+    expect(shouldLog("error", "error")).toBe(true);
+  });
+
+  it("suppresses all logs when LOG_LEVEL is silent", () => {
+    expect(shouldLog("debug", "silent")).toBe(false);
+    expect(shouldLog("info", "silent")).toBe(false);
+    expect(shouldLog("warn", "silent")).toBe(false);
+    expect(shouldLog("error", "silent")).toBe(false);
   });
 });

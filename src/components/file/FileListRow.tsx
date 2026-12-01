@@ -31,17 +31,12 @@ const RowComponent = ({
 }: RowComponentProps<VirtualListItemData>): ReactElement => {
   const {
     contents,
-    downloadingPath,
-    downloadingFolderPath,
-    folderDownloadProgress,
     handleItemClick,
     handleDownloadClick,
     handleFolderDownloadClick,
-    handleCancelDownload,
     currentPath,
     isScrolling,
     scrollSpeed,
-    highlightedIndex,
     rowPaddingBottom,
   } = rowData;
   const shouldReduceMotion = useReducedMotion();
@@ -51,8 +46,6 @@ const RowComponent = ({
   if (item === undefined) {
     return <div style={style} {...ariaAttributes} aria-hidden="true" />;
   }
-
-  const isHighlighted = highlightedIndex === index;
 
   const adjustedStyle: CSSProperties = {
     ...style,
@@ -70,32 +63,25 @@ const RowComponent = ({
     ...optimizedAnimationStyle,
   };
 
-  const currentVariants = shouldReduceMotion
-    ? undefined
-    : getDynamicItemVariants(scrollSpeed, isScrolling);
+  const motionProps = shouldReduceMotion
+    ? { initial: false as const }
+    : {
+        variants: getDynamicItemVariants(scrollSpeed, isScrolling),
+        initial: "hidden" as const,
+        animate: "visible" as const,
+      };
 
   return (
     <div style={adjustedStyle} className="file-list-item-container" {...ariaAttributes}>
-      <m.div
-        style={innerStyle}
-        variants={currentVariants}
-        custom={index}
-        initial={shouldReduceMotion ? false : "hidden"}
-        animate={shouldReduceMotion ? undefined : "visible"}
-      >
+      <m.div style={innerStyle} custom={index} {...motionProps}>
         <FileListItem
           key={item.path}
           item={item}
-          downloadingPath={downloadingPath}
-          downloadingFolderPath={downloadingFolderPath}
-          folderDownloadProgress={folderDownloadProgress}
           handleItemClick={handleItemClick}
           handleDownloadClick={handleDownloadClick}
           handleFolderDownloadClick={handleFolderDownloadClick}
-          handleCancelDownload={handleCancelDownload}
           currentPath={currentPath}
           contents={contents}
-          isHighlighted={isHighlighted}
         />
       </m.div>
     </div>

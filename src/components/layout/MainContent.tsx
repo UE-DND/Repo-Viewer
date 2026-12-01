@@ -1,5 +1,5 @@
-import React, { useMemo, useEffect, useState } from "react";
-import { Container, useTheme, useMediaQuery, Box, Portal } from "@mui/material";
+import React, { useMemo, useEffect } from "react";
+import { Alert, Container, useTheme, useMediaQuery, Box, Portal } from "@mui/material";
 import BreadcrumbNavigation from "@/components/layout/BreadcrumbNavigation";
 import FileList from "@/components/file/FileList";
 import FilePreview from "@/components/layout/FilePreview";
@@ -11,14 +11,13 @@ import PageSEO from "@/components/seo/PageSEO";
 import ScrollToTopFab from "@/components/interactions/ScrollToTopFab";
 import EmptyState from "@/components/ui/EmptyState";
 import ReadmeSection from "@/components/layout/ReadmeSection";
-import {
-  useImageNavigation,
-  useBreadcrumbLayout,
-  usePreviewFromUrl,
-} from "@/components/layout/hooks";
+import { useImageNavigation, useBreadcrumbLayout } from "@/components/layout/hooks";
 import { useI18n } from "@/contexts/I18nContext";
 import type { NavigationDirection } from "@/contexts/unified";
 import type { BreadcrumbSegment, GitHubContent } from "@/types";
+
+const getToolbarBreadcrumbContainer = (): HTMLElement | null =>
+  typeof document === "undefined" ? null : document.getElementById("toolbar-breadcrumb-container");
 
 /**
  * 主内容区组件属性接口
@@ -41,6 +40,7 @@ const MainContent: React.FC<MainContentProps> = ({ showBreadcrumbInToolbar }) =>
 
   // 从上下文获取数据和方法
   const {
+    route,
     currentPath,
     contents,
     readmeContent,
@@ -52,12 +52,11 @@ const MainContent: React.FC<MainContentProps> = ({ showBreadcrumbInToolbar }) =>
     navigateTo,
     repoOwner,
     repoName,
-    currentBranch,
   } = useContentContext();
 
-  const { previewState, selectFile, closePreview } = usePreviewContext();
+  const { previewState, selectFile, closePreview, selectedFile } = usePreviewContext();
 
-  const { downloadState, downloadFile, downloadFolder, cancelDownload } = useDownloadContext();
+  const { downloadFile, downloadFolder } = useDownloadContext();
 
   // 获取当前目录中的 README 文件，用于统一 Markdown 渲染逻辑
   const readmeFileItem = useMemo<GitHubContent | null>(() => {
@@ -82,11 +81,6 @@ const MainContent: React.FC<MainContentProps> = ({ showBreadcrumbInToolbar }) =>
     // 比较文件路径来判断是否是同一个 README 文件
     return previewState.previewingItem.path === readmeFileItem.path;
   }, [previewState.previewingItem, readmeFileItem]);
-
-  // 检查是否有任何预览活动（Markdown 或图片）
-  const isPreviewActive = useMemo(() => {
-    return previewState.previewingItem !== null || previewState.previewingImageItem !== null;
-  }, [previewState.previewingItem, previewState.previewingImageItem]);
 
   // 获取当前目录中的所有图片文件
   const imageFiles = useMemo(() => {
@@ -113,16 +107,13 @@ const MainContent: React.FC<MainContentProps> = ({ showBreadcrumbInToolbar }) =>
     onSelectFile: selectFile,
   });
 
-  const showPreviewPage =
-    previewState.previewingItem !== null &&
-    previewState.previewType !== null &&
-    previewState.previewContent !== null;
+  const showPreviewPage = previewState.previewingItem !== null && previewState.previewType !== null;
 
   // 生成面包屑导航路径段
   const breadcrumbSegments = useMemo(() => {
     const segments: BreadcrumbSegment[] = [{ name: "Home", path: "" }];
 
-    const normalizedPath = currentPath.trim();
+    const normalizedPath = currentPath;
     if (normalizedPath === "") {
       return segments;
     }
@@ -140,8 +131,6 @@ const MainContent: React.FC<MainContentProps> = ({ showBreadcrumbInToolbar }) =>
 
   const isHomePage = breadcrumbSegments.length <= 1;
   const shouldShowInToolbar = showBreadcrumbInToolbar && !isHomePage;
-  const [toolbarBreadcrumbContainer, setToolbarBreadcrumbContainer] =
-    useState<HTMLDivElement | null>(null);
 
   // 使用面包屑布局 Hook
   const { breadcrumbsMaxItems, breadcrumbsContainerRef } = useBreadcrumbLayout({
@@ -154,12 +143,6 @@ const MainContent: React.FC<MainContentProps> = ({ showBreadcrumbInToolbar }) =>
     path: string,
     direction: NavigationDirection = "backward",
   ): void => {
-    // 如果有正在预览的文件，直接关闭预览
-    const previewingItem = previewState.previewingItem ?? previewState.previewingImageItem;
-    if (previewingItem !== null) {
-      closePreview();
-    }
-
     navigateTo(path, direction);
   };
 
@@ -170,39 +153,16 @@ const MainContent: React.FC<MainContentProps> = ({ showBreadcrumbInToolbar }) =>
       return;
     }
 
-    void selectFile(item);
+    selectFile(item);
   };
 
-  // 处理下载点击
-  const handleDownloadClick = (e: React.MouseEvent, item: GitHubContent): void => {
-    e.preventDefault();
-    e.stopPropagation();
+  const handleDownloadClick = (item: GitHubContent): void => {
     void downloadFile(item);
   };
 
-  // 处理文件夹下载点击
-  const handleFolderDownloadClick = (e: React.MouseEvent, item: GitHubContent): void => {
-    e.preventDefault();
-    e.stopPropagation();
+  const handleFolderDownloadClick = (item: GitHubContent): void => {
     void downloadFolder(item.path, item.name);
   };
-
-  // 处理取消下载点击
-  const handleCancelDownload = (e: React.MouseEvent): void => {
-    e.preventDefault();
-    e.stopPropagation();
-    cancelDownload();
-  };
-
-  // 使用 URL 预览加载 Hook
-  usePreviewFromUrl({
-    contents,
-    loading,
-    error,
-    previewingItem: previewState.previewingItem,
-    previewingImageItem: previewState.previewingImageItem,
-    onSelectFile: selectFile,
-  });
 
   // 在内容加载完成后预加载预览组件
   useEffect(() => {
@@ -252,16 +212,6 @@ const MainContent: React.FC<MainContentProps> = ({ showBreadcrumbInToolbar }) =>
     };
   }, [currentPath, previewState.previewingItem, previewState.previewingImageItem, t]);
 
-  // 吸顶切换时在 effect 阶段重新解析容器，避免渲染阶段拿到空节点
-  useEffect(() => {
-    if (typeof document === "undefined") {
-      return;
-    }
-
-    const container = document.getElementById("toolbar-breadcrumb-container");
-    setToolbarBreadcrumbContainer(container as HTMLDivElement | null);
-  }, [showBreadcrumbInToolbar]);
-
   // 渲染面包屑导航组件
   const breadcrumbNavigation = (
     <BreadcrumbNavigation
@@ -284,7 +234,7 @@ const MainContent: React.FC<MainContentProps> = ({ showBreadcrumbInToolbar }) =>
       breadcrumbsContainerRef={breadcrumbsContainerRef as React.RefObject<HTMLDivElement>}
       compact={true}
       showBackButton={showPreviewPage}
-      onBack={showPreviewPage ? closePreview : undefined}
+      {...(showPreviewPage ? { onBack: closePreview } : {})}
     />
   );
 
@@ -307,8 +257,8 @@ const MainContent: React.FC<MainContentProps> = ({ showBreadcrumbInToolbar }) =>
       />
 
       {/* 面包屑导航 */}
-      {shouldShowInToolbar && toolbarBreadcrumbContainer !== null ? (
-        <Portal container={toolbarBreadcrumbContainer}>
+      {shouldShowInToolbar ? (
+        <Portal container={getToolbarBreadcrumbContainer}>
           <Box
             sx={{
               display: "flex",
@@ -326,17 +276,14 @@ const MainContent: React.FC<MainContentProps> = ({ showBreadcrumbInToolbar }) =>
         </Portal>
       ) : null}
 
-      {!showPreviewPage && (
-        <Box
-          sx={{
-            opacity: shouldShowInToolbar ? 0 : 1,
-            transform: shouldShowInToolbar ? "translateY(-20px)" : "translateY(0)",
-            transition: "all 0.3s cubic-bezier(0.4, 0, 0.2, 1)",
-            pointerEvents: shouldShowInToolbar ? "none" : "auto",
-          }}
-        >
-          {breadcrumbNavigation}
-        </Box>
+      {!showPreviewPage && !shouldShowInToolbar && (
+        <Box sx={{ mb: 1.5, minWidth: 0 }}>{breadcrumbNavigation}</Box>
+      )}
+
+      {route.preview !== undefined && !loading && error === null && selectedFile === undefined && (
+        <Alert severity="warning" onClose={closePreview} sx={{ mb: 2 }}>
+          {t("error.api.notFound")}
+        </Alert>
       )}
 
       {showPreviewPage ? (
@@ -345,7 +292,6 @@ const MainContent: React.FC<MainContentProps> = ({ showBreadcrumbInToolbar }) =>
           previewState={previewState}
           onClose={closePreview}
           isSmallScreen={isSmallScreen}
-          currentBranch={currentBranch}
           breadcrumbSegments={breadcrumbSegments}
           breadcrumbsMaxItems={breadcrumbsMaxItems}
           handleBreadcrumbClick={handleBreadcrumbClick}
@@ -363,16 +309,11 @@ const MainContent: React.FC<MainContentProps> = ({ showBreadcrumbInToolbar }) =>
           <FileList
             contents={contents}
             isSmallScreen={isSmallScreen}
-            downloadingPath={downloadState.downloadingPath}
-            downloadingFolderPath={downloadState.downloadingFolderPath}
-            folderDownloadProgress={downloadState.folderDownloadProgress}
             handleItemClick={handleItemClick}
             handleDownloadClick={handleDownloadClick}
             handleFolderDownloadClick={handleFolderDownloadClick}
-            handleCancelDownload={handleCancelDownload}
             currentPath={currentPath}
             hasReadmePreview={hasReadmeFile}
-            isPreviewActive={isPreviewActive}
           />
 
           {/* README 自动预览区域（仅在未全屏预览时显示） */}
@@ -382,23 +323,23 @@ const MainContent: React.FC<MainContentProps> = ({ showBreadcrumbInToolbar }) =>
             loadingReadme={loadingReadme}
             readmeLoaded={readmeLoaded}
             isSmallScreen={isSmallScreen}
-            currentBranch={currentBranch}
             readmeFileItem={readmeFileItem}
             isTransitioning={isPreviewingReadme}
           />
-
-          <FilePreview
-            mode="overlay"
-            previewState={previewState}
-            onClose={closePreview}
-            isSmallScreen={isSmallScreen}
-            currentBranch={currentBranch}
-            hasPreviousImage={hasPreviousImage}
-            hasNextImage={hasNextImage}
-            onPreviousImage={handlePreviousImage}
-            onNextImage={handleNextImage}
-          />
         </>
+      )}
+
+      {previewState.previewingImageItem !== null && (
+        <FilePreview
+          mode="overlay"
+          previewState={previewState}
+          onClose={closePreview}
+          isSmallScreen={isSmallScreen}
+          hasPreviousImage={hasPreviousImage}
+          hasNextImage={hasNextImage}
+          onPreviousImage={handlePreviousImage}
+          onNextImage={handleNextImage}
+        />
       )}
 
       {/* 返回顶部浮动操作按钮 */}

@@ -1,11 +1,6 @@
 import { logger } from "@/utils/logging/logger";
-import { getProxyConfig, getRuntimeConfig } from "@/config";
-import { USE_TOKEN_MODE } from "./ProxyConfig";
 import { proxyHealthManager } from "./ProxyHealthManager";
 import { ProxyUrlTransformer } from "./ProxyUrlTransformer";
-
-const proxyConfig = getProxyConfig();
-const runtimeConfig = getRuntimeConfig();
 
 const failedProxyServices = new Set<string>();
 
@@ -15,10 +10,6 @@ const failedProxyServices = new Set<string>();
 export function getProxiedUrlSync(url: string): string {
   if (url === "") {
     return "";
-  }
-
-  if (runtimeConfig.isDev && !USE_TOKEN_MODE && proxyConfig.urls.length === 0) {
-    return url;
   }
 
   const bestProxy = proxyHealthManager.getBestProxy();
@@ -60,6 +51,10 @@ export function getCurrentProxyService(): string {
   return proxyHealthManager.getBestProxy();
 }
 
+export function getAvailableProxyServices(): string[] {
+  return proxyHealthManager.getAvailableProxies();
+}
+
 /**
  * 重置失败的代理服务记录
  */
@@ -75,14 +70,7 @@ export function resetFailedProxyServices(): void {
 export function transformImageUrl(
   src: string | undefined,
   markdownFilePath: string,
-  useTokenMode: boolean,
   branch?: string,
 ): string | undefined {
-  return ProxyUrlTransformer.transformImageUrl(
-    src,
-    markdownFilePath,
-    useTokenMode,
-    getProxiedUrlSync,
-    branch,
-  );
+  return ProxyUrlTransformer.transformImageUrl(src, markdownFilePath, getProxiedUrlSync, branch);
 }

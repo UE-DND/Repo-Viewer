@@ -1,10 +1,6 @@
-import { getProxyConfig, isTokenMode } from "@/config";
-
-const proxyConfig = getProxyConfig();
-
-export const USE_TOKEN_MODE = isTokenMode();
+import { getProxyConfig } from "@/config";
 
 /**
  * 代理服务URL列表
  */
-export const PROXY_SERVICES = proxyConfig.urls;
+export const PROXY_SERVICES = getProxyConfig().urls;

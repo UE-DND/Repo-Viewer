@@ -15,6 +15,6 @@ export const isAbortError = (error: unknown): error is Error & { code?: string }
   return (
     error.name === "AbortError" ||
     error.name === "CanceledError" ||
-    (typeof error.code === "string" && error.code === "ERR_CANCELED")
+    ("code" in error && error.code === "ERR_CANCELED")
   );
 };

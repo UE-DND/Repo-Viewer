@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import {
   createImageLoadingState,
   handleImageError,
@@ -18,22 +18,12 @@ vi.mock("@/services/github", () => ({
   },
 }));
 
-const getGithubConfigMock = vi.fn();
-vi.mock("@/config", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/config")>();
-  return {
-    ...actual,
-    getGithubConfig: () => getGithubConfigMock(),
-  };
-});
-
-const PROXIED_SRC = "https://gh-proxy.com/https://raw.githubusercontent.com/o/r/main/img.png";
+const RAW_SRC = "https://raw.githubusercontent.com/o/r/feature/docs/docs/img%23.png";
+const PROXIED_SRC = `https://gh-proxy.com/${RAW_SRC}`;
 
 beforeEach(() => {
   markProxyServiceFailedMock.mockReset();
   getCurrentProxyServiceMock.mockReset();
-  getGithubConfigMock.mockReset();
-  getGithubConfigMock.mockReturnValue({ repoOwner: "CQUT-OpenProject", repoName: "Repo-Viewer" });
   vi.stubGlobal("window", {
     setTimeout: (fn: () => void) => setTimeout(fn, 0) as unknown as number,
     clearTimeout: (id: number) => clearTimeout(id as unknown as NodeJS.Timeout),
@@ -42,12 +32,18 @@ beforeEach(() => {
 });
 
 describe("tryDirectImageLoad", () => {
-  it("builds the jsDelivr URL from the configured repository", () => {
-    getGithubConfigMock.mockReturnValue({ repoOwner: "Royfor12", repoName: "Repo-Viewer" });
+  it("preserves the requested repository, slash branch, and encoded path", () => {
+    expect(tryDirectImageLoad(PROXIED_SRC)).toBe(RAW_SRC);
+    expect(tryDirectImageLoad(`https://gh-proxy.com/${RAW_SRC.slice("https://".length)}`)).toBe(
+      RAW_SRC,
+    );
+    expect(tryDirectImageLoad(RAW_SRC)).toBeNull();
+  });
 
-    const result = tryDirectImageLoad(PROXIED_SRC);
-
-    expect(result).toBe("https://cdn.jsdelivr.net/gh/Royfor12/Repo-Viewer@main/img.png");
+  it("preserves a static asset's pinned commit from the proxy query", () => {
+    const pinned = `https://raw.githubusercontent.com/o/r/${"c".repeat(40)}/docs/img.png`;
+    const proxied = `/api/github?action=getGitHubAsset&url=${encodeURIComponent(pinned)}`;
+    expect(tryDirectImageLoad(proxied)).toBe(pinned);
   });
 });
 
@@ -64,7 +60,7 @@ describe("handleImageError", () => {
     expect(result).toBeNull();
   });
 
-  it("falls back to the jsDelivr direct URL when no other proxy is available", () => {
+  it("falls back to the original raw URL when no other proxy is available", () => {
     getCurrentProxyServiceMock.mockReturnValue("https://gh-proxy.com");
     const imageState = createImageLoadingState();
     const setIsImageFailed = vi.fn();
@@ -72,8 +68,7 @@ describe("handleImageError", () => {
     const result = handleImageError(PROXIED_SRC, PROXIED_SRC, imageState, setIsImageFailed);
 
     expect(markProxyServiceFailedMock).toHaveBeenCalledWith("https://gh-proxy.com");
-    expect(result).toContain("cdn.jsdelivr.net/gh");
-    expect(result).toContain("img.png");
+    expect(result).toBe(RAW_SRC);
   });
 
   it("tries the original source after a transformed URL fails", () => {
@@ -112,6 +107,7 @@ describe("handleImageError", () => {
       vi.stubGlobal("window", {
         setTimeout: (fn: () => void, ms?: number) => setTimeout(fn, ms ?? 0) as unknown as number,
         clearTimeout: (id: number) => clearTimeout(id as unknown as NodeJS.Timeout),
+        location: { href: "https://app.example.com/view" },
       });
     });
 
@@ -119,13 +115,13 @@ describe("handleImageError", () => {
       vi.useRealTimers();
     });
 
-    it("does not mark failure when the jsDelivr fallback loads", () => {
+    it("does not mark failure when the direct fallback loads", () => {
       getCurrentProxyServiceMock.mockReturnValue("https://gh-proxy.com");
       const imageState = createImageLoadingState();
       const setIsImageFailed = vi.fn();
 
       const directSrc = handleImageError(PROXIED_SRC, PROXIED_SRC, imageState, setIsImageFailed);
-      expect(directSrc).toContain("cdn.jsdelivr.net/gh");
+      expect(directSrc).toBe(RAW_SRC);
 
       // The <img> fires onLoad with the URL actually loaded (the fallback)
       handleImageLoad(directSrc as string, imageState, vi.fn());
@@ -165,7 +161,7 @@ describe("handleImageError", () => {
       const setIsImageFailed = vi.fn();
 
       const directSrc = handleImageError(PROXIED_SRC, PROXIED_SRC, imageState, setIsImageFailed);
-      expect(directSrc).toContain("cdn.jsdelivr.net/gh");
+      expect(directSrc).toBe(RAW_SRC);
       expect(imageState.imageTimers.size).toBe(1);
 
       handleImageLoad(directSrc as string, imageState, vi.fn());

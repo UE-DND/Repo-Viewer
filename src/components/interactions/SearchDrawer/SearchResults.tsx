@@ -29,15 +29,10 @@ interface SearchResultsProps {
   items: RepoSearchItem[];
   /** 搜索关键词 */
   keyword: string;
-  /** 搜索结果数据 */
-  searchResult: {
-    mode: string;
-    items: RepoSearchItem[];
-  } | null;
   /** 点击结果项回调 */
-  onResultClick: (item: RepoSearchItem) => void;
+  onResultClick: (item: RepoSearchItem, event: React.MouseEvent<HTMLAnchorElement>) => void;
   /** 在GitHub打开回调 */
-  onOpenGithub: (item: RepoSearchItem) => void;
+  getResultHref: (item: RepoSearchItem) => string;
 }
 
 /**
@@ -52,12 +47,10 @@ interface SearchResultRowData {
   keywordLower: string;
   /** 高亮正则 */
   highlightRegex: RegExp | null;
-  /** 是否小屏幕 */
-  isSmallScreen: boolean;
   /** 点击回调 */
-  onResultClick: (item: RepoSearchItem) => void;
+  onResultClick: (item: RepoSearchItem, event: React.MouseEvent<HTMLAnchorElement>) => void;
   /** GitHub打开回调 */
-  onOpenGithub: (item: RepoSearchItem) => void;
+  getResultHref: (item: RepoSearchItem) => string;
 }
 
 /** 虚拟化阈值，超过此数量启用虚拟列表 */
@@ -86,9 +79,8 @@ const SearchResultRow = ({
       keyword={rowData.keyword}
       keywordLower={rowData.keywordLower}
       highlightRegex={rowData.highlightRegex}
-      isSmallScreen={rowData.isSmallScreen}
       onClick={rowData.onResultClick}
-      onOpenGithub={rowData.onOpenGithub}
+      href={rowData.getResultHref(item)}
       style={style}
       ariaAttributes={ariaAttributes}
     />
@@ -103,9 +95,8 @@ const SearchResultRow = ({
 export const SearchResults: React.FC<SearchResultsProps> = ({
   items,
   keyword,
-  searchResult,
   onResultClick,
-  onOpenGithub,
+  getResultHref,
 }) => {
   const theme = useTheme();
   const isSmallScreen = useMediaQuery(theme.breakpoints.down("sm"));
@@ -123,11 +114,10 @@ export const SearchResults: React.FC<SearchResultsProps> = ({
       keyword,
       keywordLower,
       highlightRegex,
-      isSmallScreen,
       onResultClick,
-      onOpenGithub,
+      getResultHref,
     }),
-    [items, keyword, keywordLower, highlightRegex, isSmallScreen, onResultClick, onOpenGithub],
+    [items, keyword, keywordLower, highlightRegex, onResultClick, getResultHref],
   );
 
   return (
@@ -177,12 +167,11 @@ export const SearchResults: React.FC<SearchResultsProps> = ({
               keyword={keyword}
               keywordLower={keywordLower}
               highlightRegex={highlightRegex}
-              isSmallScreen={isSmallScreen}
               onClick={onResultClick}
-              onOpenGithub={onOpenGithub}
+              href={getResultHref(item)}
             />
           ))}
-          {searchResult !== null && searchResult.items.length === 0 && (
+          {items.length === 0 && (
             <ListItem>
               <ListItemText
                 primary={t("search.results.noResults")}

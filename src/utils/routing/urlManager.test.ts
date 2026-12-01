@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
-import { getPathFromUrl, getPreviewFromUrl, updateUrlWithHistory } from "./urlManager";
+import {
+  buildRepoHref,
+  getPathFromUrl,
+  getRepoHistoryOptions,
+  getPreviewFromUrl,
+  readRepoRoute,
+  writeRepoRoute,
+} from "./urlManager";
 
 describe("urlManager special character handling flow", () => {
   let currentUrl: URL;
@@ -52,32 +59,102 @@ describe("urlManager special character handling flow", () => {
     globalObj.window = originalWindow;
   });
 
-  it("fails to preserve path containing '#' when updating URL and reading it back", () => {
+  it("preserves path containing '#' when updating URL and reading it back", () => {
     const specialPath = "docs/C#/README.md";
-    updateUrlWithHistory(specialPath);
+    writeRepoRoute({ path: specialPath });
 
     // Get back the path from window.location
     const parsedPath = getPathFromUrl();
     expect(parsedPath).toBe(specialPath);
   });
 
-  it("fails to preserve path containing '?' when updating URL and reading it back", () => {
+  it("preserves path containing '?' when updating URL and reading it back", () => {
     const specialPath = "faq/what?why.md";
-    updateUrlWithHistory(specialPath);
+    writeRepoRoute({ path: specialPath });
 
     const parsedPath = getPathFromUrl();
     expect(parsedPath).toBe(specialPath);
   });
 
-  it("fails to preserve preview parameter when path contains '#'", () => {
+  it("preserves preview parameter when path contains '#'", () => {
     const specialPath = "docs/C#";
-    const previewFile = "docs/C#/README.md";
-    updateUrlWithHistory(specialPath, previewFile);
+    writeRepoRoute({ path: specialPath, preview: "README.md" });
 
     const parsedPath = getPathFromUrl();
     const parsedPreview = getPreviewFromUrl();
 
     expect(parsedPath).toBe(specialPath);
     expect(parsedPreview).toBe("README.md");
+  });
+
+  it("restores preview and heading links on non-root deployments", () => {
+    const route = {
+      path: "docs/a?b",
+      preview: "File %23.md",
+      anchor: "配置",
+    };
+    const href = buildRepoHref(route, "/Repo-Viewer/");
+    expect(href).toBe("/Repo-Viewer/docs/a%3Fb?anchor=%E9%85%8D%E7%BD%AE#preview=File%20%2523.md");
+    currentUrl = new URL(href.slice("/Repo-Viewer".length), currentUrl);
+    expect(readRepoRoute()).toEqual(route);
+  });
+
+  it("ignores legacy query and history branches while preserving a hash anchor", () => {
+    currentUrl = new URL("/docs?branch=other%2Fref#%E6%A0%87%E9%A2%98", currentUrl);
+    historyState = { path: "docs", branch: "legacy/branch" };
+    const route = readRepoRoute();
+    expect(route).toEqual({
+      path: "docs",
+      anchor: "标题",
+    });
+    writeRepoRoute(route);
+    expect(currentUrl.searchParams.has("branch")).toBe(false);
+    expect(historyState).toEqual({ path: "docs" });
+  });
+
+  it("supports a linked entry with an unclassified path", () => {
+    currentUrl = new URL("/docs?entry=docs%2Fguide.v2", currentUrl);
+    expect(readRepoRoute()).toEqual({ path: "docs", entry: "docs/guide.v2" });
+  });
+});
+
+describe("repository navigation history", () => {
+  const directory = { path: "docs" };
+  const preview = { ...directory, preview: "README.md" };
+
+  it("can return from a preview opened within the directory", () => {
+    expect(getRepoHistoryOptions(directory, preview, false, false)).toEqual({
+      replace: false,
+      returnToDirectory: true,
+    });
+  });
+
+  it("replaces another preview in the same folder but pushes a heading jump", () => {
+    expect(
+      getRepoHistoryOptions(preview, { ...preview, preview: "other.md" }, false, true),
+    ).toEqual({
+      replace: true,
+      returnToDirectory: true,
+    });
+    expect(getRepoHistoryOptions(preview, { ...preview, anchor: "heading" }, false, true)).toEqual({
+      replace: false,
+      returnToDirectory: false,
+    });
+  });
+
+  it("opens a preview in a different directory in its own entry", () => {
+    expect(getRepoHistoryOptions(directory, { ...preview, path: "public" }, false, true)).toEqual({
+      replace: false,
+      returnToDirectory: false,
+    });
+  });
+
+  it("canonicalizes an unclassified Markdown link without creating another entry", () => {
+    expect(
+      getRepoHistoryOptions({ ...directory, entry: "docs/README.md" }, preview, true, false),
+    ).toEqual({
+      replace: true,
+      returnToDirectory: false,
+    });
   });
 });

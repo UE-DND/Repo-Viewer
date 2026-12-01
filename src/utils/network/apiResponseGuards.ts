@@ -24,12 +24,12 @@ export function assertGitHubContentsPayload(data: unknown): void {
   }
 
   if ("error" in data) {
-    const record = data;
+    const record = data as Record<string, unknown>;
     const message =
-      typeof record.message === "string"
-        ? record.message
-        : typeof record.error === "string"
-          ? record.error
+      typeof record["message"] === "string"
+        ? record["message"]
+        : typeof record["error"] === "string"
+          ? record["error"]
           : "API 请求失败";
     throw new Error(message);
   }

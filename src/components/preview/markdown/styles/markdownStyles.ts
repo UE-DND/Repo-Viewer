@@ -278,13 +278,6 @@ export const createMarkdownStyles = (
       whiteSpace: "break-spaces",
     },
 
-    // 主题切换时的过渡效果
-    "&.theme-transition-katex .katex-display, &.theme-transition-katex .katex": {
-      visibility: "hidden",
-      opacity: 0,
-      transition: "visibility 0s, opacity 0.3s linear",
-    },
-
     // 大量公式时的特殊优化
     ...(latexCount > 50 && {
       "& .markdown-body .katex": {
@@ -317,10 +310,6 @@ export const createMarkdownStyles = (
     "& .markdown-body img.failed": {
       filter: "grayscale(0.5) brightness(0.9)",
       border: `1px dashed ${theme.palette.error.main}`,
-    },
-
-    "& .markdown-body img.theme-transition": {
-      transition: "none !important",
     },
 
     // LaTeX公式样式

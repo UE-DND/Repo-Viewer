@@ -1,9 +1,7 @@
 /**
- * GitHub搜索服务模块
- *
- * 提供 Trees API 多分支搜索。
+ * GitHub 文件路径与正文搜索
  */
 
-export { searchMultipleBranchesWithTreesApi } from "./treesSearch";
+export { searchBranchWithTreesApi } from "./treesSearch";
 export { searchCodeWithApi } from "./codeSearch";
 export type { CodeSearchOptions, CodeSearchResultItem } from "./codeSearch";

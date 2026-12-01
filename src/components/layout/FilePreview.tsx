@@ -1,10 +1,15 @@
 import React from "react";
-import { Box } from "@mui/material";
+import { Alert, Box, Button, Stack, Typography } from "@mui/material";
 import { m, useReducedMotion, type Variants } from "framer-motion";
 import BreadcrumbNavigation from "@/components/layout/BreadcrumbNavigation";
 import { LazyMarkdownPreview, LazyImagePreview, LazyTextPreview } from "@/utils/lazy-loading";
 import type { PreviewState, BreadcrumbSegment } from "@/types";
 import type { NavigationDirection } from "@/contexts/unified";
+import { useContentContext, useDownloadContext, usePreviewContext } from "@/contexts/unified";
+import { useI18n } from "@/contexts/I18nContext";
+import { isStaticDataMode } from "@/config";
+import { isBundledStaticAssetUrl } from "@/services/github/providers";
+import { buildRepoFileContentApiUrl } from "@/services/github/core/content/serverApiUrls";
 
 export type FilePreviewMode = "page" | "overlay";
 
@@ -13,7 +18,6 @@ interface FilePreviewBaseProps {
   previewState: PreviewState;
   onClose: () => void;
   isSmallScreen: boolean;
-  currentBranch: string;
 }
 
 interface FilePreviewPageProps extends FilePreviewBaseProps {
@@ -57,8 +61,12 @@ const reducedMotionPreviewAnimation: Variants = {
 const MotionBox = m.create(Box);
 
 const FilePreview: React.FC<FilePreviewProps> = (props) => {
-  const { mode, previewState, onClose, isSmallScreen, currentBranch } = props;
+  const { mode, previewState, onClose, isSmallScreen } = props;
   const shouldReduceMotion = useReducedMotion();
+  const { t } = useI18n();
+  const { repoBranch } = useContentContext();
+  const { downloadFile, downloadState } = useDownloadContext();
+  const { retryPreview } = usePreviewContext();
 
   if (mode === "overlay") {
     const { hasPreviousImage, hasNextImage, onPreviousImage, onNextImage } = props;
@@ -86,13 +94,28 @@ const FilePreview: React.FC<FilePreviewProps> = (props) => {
     );
   }
 
-  if (previewState.previewingItem === null) {
+  const item = previewState.previewingItem;
+  if (item === null) {
     return null;
   }
 
-  const hasMarkdown =
-    previewState.previewType === "markdown" && previewState.previewContent !== null;
-  const hasText = previewState.previewType === "text" && previewState.previewContent !== null;
+  const hasMarkdown = previewState.previewType === "markdown";
+  const hasText = previewState.previewType === "text";
+  const hasPdf = previewState.previewType === "pdf";
+  const showFileActions = hasPdf || previewState.previewType === "external";
+  const textFailed =
+    (hasMarkdown || hasText) &&
+    !previewState.loadingPreview &&
+    previewState.previewContent === null;
+  const downloadUrl = item.download_url;
+  const githubUrl = item.html_url ?? null;
+  const pdfUrl = hasPdf
+    ? isStaticDataMode()
+      ? downloadUrl !== null && isBundledStaticAssetUrl(downloadUrl)
+        ? downloadUrl
+        : (githubUrl ?? downloadUrl)
+      : buildRepoFileContentApiUrl(item.path, repoBranch, { inlinePdf: true })
+    : null;
 
   const {
     breadcrumbSegments,
@@ -152,27 +175,67 @@ const FilePreview: React.FC<FilePreviewProps> = (props) => {
             minHeight: "320px",
           }}
         >
-          {hasMarkdown ? (
+          {hasMarkdown && !textFailed ? (
             <LazyMarkdownPreview
               readmeContent={previewState.previewContent}
               loadingReadme={previewState.loadingPreview}
               isSmallScreen={isSmallScreen}
               previewingItem={previewState.previewingItem}
               lazyLoad={false}
-              currentBranch={currentBranch}
-              onClose={onClose}
               withTopMargin={false}
             />
           ) : null}
 
-          {hasText ? (
+          {hasText && !textFailed ? (
             <LazyTextPreview
               content={previewState.previewContent}
               loading={previewState.loadingPreview}
               isSmallScreen={isSmallScreen}
               previewingItem={previewState.previewingItem}
-              onClose={onClose}
             />
+          ) : null}
+
+          {textFailed ? <Alert severity="error">{t("ui.preview.loadFailed")}</Alert> : null}
+
+          {showFileActions || textFailed ? (
+            <Stack spacing={2} sx={{ py: 2 }}>
+              {showFileActions ? (
+                <Typography component="h1" variant="h5">
+                  {item.name}
+                </Typography>
+              ) : null}
+              <Stack direction="row" gap={1} flexWrap="wrap">
+                {textFailed ? (
+                  <Button variant="contained" onClick={retryPreview}>
+                    {t("ui.preview.retry")}
+                  </Button>
+                ) : null}
+                {pdfUrl !== null ? (
+                  <Button
+                    variant="contained"
+                    href={pdfUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {t("ui.pdf.open")}
+                  </Button>
+                ) : null}
+                {downloadUrl !== null && item.staticStorage !== "lfs" ? (
+                  <Button
+                    variant="outlined"
+                    disabled={downloadState !== null}
+                    onClick={() => void downloadFile(item)}
+                  >
+                    {t("ui.download.file", { name: item.name })}
+                  </Button>
+                ) : null}
+                {githubUrl !== null && githubUrl !== pdfUrl ? (
+                  <Button href={githubUrl} target="_blank" rel="noopener noreferrer">
+                    {t("ui.toolbar.viewOnGitHub")}
+                  </Button>
+                ) : null}
+              </Stack>
+            </Stack>
           ) : null}
         </MotionBox>
       </Box>

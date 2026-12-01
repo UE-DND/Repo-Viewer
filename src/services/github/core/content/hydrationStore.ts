@@ -10,6 +10,7 @@ import { logger } from "@/utils/logging/logger";
 
 import { filterAndNormalizeGitHubContents } from "../../schemas/dataTransformers";
 import { storeDirectoryContents, storeFileContent } from "./cacheState";
+import { loadInitialContentPayload } from "./initialContentLoader";
 import { normalizeDirectoryPath, normalizeFilePath } from "./pathUtils";
 import { escapeRegExp } from "@/utils/string/escapeRegExp";
 
@@ -31,6 +32,27 @@ interface HydratedFileEntry {
 }
 
 export const INITIAL_CONTENT_EXCLUDE_FILES = [".gitkeep", "Thumbs.db", ".DS_Store"] as const;
+const PRELOAD_TIMEOUT_MS = 800;
+let pendingPreload: { branch: string; task: Promise<void> } | null = null;
+
+export function prepareInitialContent(branch: string): void {
+  if (pendingPreload !== null) {
+    return;
+  }
+  const controller = new AbortController();
+  const timeout = setTimeout(() => {
+    controller.abort();
+  }, PRELOAD_TIMEOUT_MS);
+  pendingPreload = {
+    branch,
+    task: loadInitialContentPayload(controller.signal)
+      .then(hydrateInitialContent)
+      .finally(() => {
+        clearTimeout(timeout);
+        pendingPreload = null;
+      }),
+  };
+}
 
 const initialDirectoryStore = new Map<DirectoryStoreKey, GitHubContent[]>();
 const initialFileStore = new Map<FileStoreKey, HydratedFileEntry>();
@@ -255,6 +277,9 @@ export async function consumeHydratedDirectory(
   branch: string,
   cacheKey: string,
 ): Promise<GitHubContent[] | null> {
+  if (path === "" && pendingPreload?.branch === branch) {
+    await pendingPreload.task;
+  }
   if (!isHydrationActiveForBranch(branch)) {
     return null;
   }

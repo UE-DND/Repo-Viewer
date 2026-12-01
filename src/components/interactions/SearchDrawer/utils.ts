@@ -4,21 +4,6 @@
 
 import { escapeRegExp } from "@/utils/string/escapeRegExp";
 
-export const formatExtensionInput = (extensions: string[]): string => extensions.join(", ");
-
-export const parseExtensionInput = (value: string): string[] => {
-  if (value.trim().length === 0) {
-    return [];
-  }
-
-  const segments = value
-    .split(/[\s,]+/)
-    .map((item) => item.trim().replace(/^\./, "").toLowerCase())
-    .filter((item) => item.length > 0);
-
-  return Array.from(new Set(segments));
-};
-
 /**
  * 高亮文本中的关键字
  */

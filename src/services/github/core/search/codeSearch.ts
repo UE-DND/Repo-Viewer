@@ -9,7 +9,7 @@
  */
 
 import axios from "axios";
-import { getGithubConfig } from "@/config";
+import { getGithubConfig, isStaticDataMode } from "@/config";
 import { logger } from "@/utils/logging/logger";
 import { createAbortError, isAbortError } from "@/utils/network/abort";
 
@@ -68,6 +68,7 @@ interface ServerCodeSearchResponse {
   status: string;
   data?: {
     totalCount?: number;
+    incompleteResults?: boolean;
     items?: ServerCodeSearchItem[];
   };
 }
@@ -96,7 +97,11 @@ const normalizeSnippet = (fragment: string): string =>
  */
 export async function searchCodeWithApi(
   options: CodeSearchOptions,
-): Promise<CodeSearchResultItem[]> {
+): Promise<{ items: CodeSearchResultItem[]; incomplete: boolean }> {
+  if (isStaticDataMode()) {
+    return { items: [], incomplete: false };
+  }
+
   const { repoOwner, repoName } = getGithubConfig();
   if (repoOwner.trim() === "" || repoName.trim() === "") {
     throw new Error("仓库配置缺失");
@@ -104,7 +109,7 @@ export async function searchCodeWithApi(
 
   const keyword = options.keyword.trim();
   if (keyword.length === 0) {
-    return [];
+    return { items: [], incomplete: false };
   }
 
   const params = new URLSearchParams();
@@ -127,9 +132,10 @@ export async function searchCodeWithApi(
   params.set("limit", limit.toString());
 
   try {
-    const response = await axios.get<ServerCodeSearchResponse>(`/api/github?${params.toString()}`, {
-      signal: options.signal,
-    });
+    const response = await axios.get<ServerCodeSearchResponse>(
+      `/api/github?${params.toString()}`,
+      options.signal !== undefined ? { signal: options.signal } : undefined,
+    );
     const payload = response.data;
 
     if (payload.status !== "success" || !Array.isArray(payload.data?.items)) {
@@ -140,9 +146,9 @@ export async function searchCodeWithApi(
     const normalizedPath = (path: string): string => path.replace(/^\/+/u, "");
     const safeBranchSegments = safeBranch.split("/").map(encodeURIComponent).join("/");
 
-    return payload.data.items
+    const items = payload.data.items
       .map((item) => {
-        const path = typeof item.path === "string" ? item.path.trim() : "";
+        const path = typeof item.path === "string" ? item.path : "";
         if (path.length === 0) {
           return null;
         }
@@ -181,6 +187,12 @@ export async function searchCodeWithApi(
         return result;
       })
       .filter((item): item is CodeSearchResultItem => item !== null);
+    return {
+      items,
+      incomplete:
+        payload.data.incompleteResults === true ||
+        (payload.data.totalCount ?? 0) > payload.data.items.length,
+    };
   } catch (unknownError) {
     const cause = unknownError instanceof Error ? unknownError : new Error(String(unknownError));
     if (isAbortError(cause)) {

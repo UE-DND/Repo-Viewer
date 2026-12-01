@@ -1,279 +1,140 @@
-import React, { useMemo } from "react";
+import { useState } from "react";
 import {
   Alert,
   Button,
   Dialog,
   DialogContent,
   DialogTitle,
-  Divider,
+  FormControlLabel,
   IconButton,
   Stack,
+  Switch,
+  TextField,
   Typography,
-  useTheme,
-  useMediaQuery,
 } from "@mui/material";
 import { Close as CloseIcon } from "@mui/icons-material";
-import { useContentContext, usePreviewContext } from "@/contexts/unified";
-import { g3BorderRadius, G3_PRESETS } from "@/theme/g3Curves";
-import { resolveItemHtmlUrl } from "./utils";
+import { useContentContext } from "@/contexts/unified";
 import { useI18n } from "@/contexts/I18nContext";
-import { useSearchFilters } from "./hooks/useSearchFilters";
-import { useSearchDrawerInit } from "./hooks/useSearchDrawerInit";
-import { useSearchActions } from "./hooks/useSearchActions";
-import { useSearchFieldLabel } from "./hooks/useSearchFieldLabel";
-import { SearchInput } from "./SearchInput";
-import { FilterSection, FilterToggleButton } from "./FilterSection";
+import { useRepoSearch } from "@/hooks/github/useRepoSearch";
+import { getFileName, getParentDirectory, isPlainLinkClick } from "@/utils/routing/urlManager";
 import { SearchResults } from "./SearchResults";
 
-interface SearchDrawerProps {
-  open: boolean;
-  onClose: () => void;
-}
-
-export const SearchDrawer: React.FC<SearchDrawerProps> = ({ open, onClose }) => {
-  const theme = useTheme();
-  const isSmallScreen = useMediaQuery(theme.breakpoints.down("sm"));
+export default function SearchDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { repoBranch, currentPath, navigateRoute, routeHref } = useContentContext();
   const { t } = useI18n();
-
-  const {
-    currentBranch,
-    defaultBranch,
-    currentPath,
-    navigateTo,
-    setCurrentBranch,
-    findFileItemByPath,
-    search,
-  } = useContentContext();
-  const { selectFile } = usePreviewContext();
-
-  // 解构搜索相关状态
-  const { branchFilter, availableBranches, pathPrefix } = search;
-
-  // 使用自定义 hooks
-  const {
-    extensionInput,
-    setExtensionInput,
-    filtersExpanded,
-    setFiltersExpanded,
-    applyExtensionFilter,
-    handleBranchToggle,
-    clearBranchFilter,
-    toggleFilters,
-    handleResetFilters,
-  } = useSearchFilters({ search });
-
-  // 初始化逻辑
-  const handleDialogEntered = useSearchDrawerInit({
-    currentPath,
-    search,
-    setPathPrefix: search.setPathPrefix,
-    setExtensionInput,
-    setFiltersExpanded,
-  });
-
-  // 搜索操作
-  const { handleSearch, handleResultClick } = useSearchActions({
-    search,
-    currentBranch,
-    defaultBranch,
-    setCurrentBranch,
-    navigateTo,
-    findFileItemByPath,
-    selectFile,
-    onClose,
-  });
-
-  // 搜索框标签
-  const searchFieldLabel = useSearchFieldLabel({
-    branchFilter,
-    availableBranches,
-    currentBranch,
-    defaultBranch,
-    pathPrefix,
-    isSmallScreen,
-  });
-
-  // 处理搜索输入变化
-  const handleSearchInputChange = (value: string) => {
-    search.setKeyword(value);
-  };
-
-  // 打开 GitHub
-  const handleOpenGithub = (item: { htmlUrl?: string; html_url?: string }) => {
-    const candidateUrl = resolveItemHtmlUrl(item);
-    if (typeof candidateUrl === "string" && candidateUrl.length > 0) {
-      window.open(candidateUrl, "_blank", "noopener,noreferrer");
-    }
-  };
-
-  const searchSummaries = useMemo(() => {
-    if (search.searchResult === null) {
-      return t("search.empty");
-    }
-    const { items, took, mode } = search.searchResult;
-    return t("search.results.summary", {
-      count: items.length,
-      took: took.toFixed(1),
-      mode:
-        mode === "aggregated" ? t("search.results.aggregatedMode") : t("search.results.apiMode"),
-    });
-  }, [search.searchResult, t]);
-
-  const disableSearchButton = search.keyword.trim() === "";
+  const [keyword, setKeyword] = useState("");
+  const [extensionInput, setExtensionInput] = useState("");
+  const [onlyHere, setOnlyHere] = useState(false);
+  const { searchesContent, result, loading, failed, search } = useRepoSearch(repoBranch);
 
   return (
-    <>
-      <Dialog
-        open={open}
-        onClose={onClose}
-        fullWidth
-        maxWidth={isSmallScreen ? "sm" : "md"}
-        slotProps={{
-          paper: {
-            sx: {
-              borderRadius: isSmallScreen
-                ? g3BorderRadius({ radius: 20, smoothness: 0.8 })
-                : g3BorderRadius(G3_PRESETS.dialog),
-              m: isSmallScreen ? 2 : 3,
-            },
-          },
-          transition: {
-            onEntered: () => {
-              handleDialogEntered();
-            },
-          },
-        }}
+    <Dialog
+      open={open}
+      onClose={onClose}
+      fullWidth
+      maxWidth="sm"
+      aria-labelledby="repo-search-title"
+    >
+      <DialogTitle
+        id="repo-search-title"
+        sx={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}
       >
-        <DialogTitle
-          sx={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            px: isSmallScreen ? 2 : 3,
-            py: isSmallScreen ? 1.5 : 2,
-          }}
-        >
-          <Typography component="span" variant={isSmallScreen ? "subtitle1" : "h6"}>
-            {t("search.title")}
-          </Typography>
-          <IconButton
-            onClick={onClose}
-            aria-label={t("search.actions.close")}
-            size={isSmallScreen ? "small" : "medium"}
+        {t("search.title")}
+        <IconButton onClick={onClose} aria-label={t("search.actions.close")} size="small">
+          <CloseIcon />
+        </IconButton>
+      </DialogTitle>
+      <DialogContent dividers>
+        <Stack spacing={2}>
+          <Stack
+            component="form"
+            spacing={1.5}
+            onSubmit={(event) => {
+              event.preventDefault();
+              void search(keyword, onlyHere ? currentPath : "", extensionInput);
+            }}
           >
-            <CloseIcon />
-          </IconButton>
-        </DialogTitle>
-        <DialogContent
-          dividers
-          sx={{
-            px: isSmallScreen ? 2 : 3,
-            py: isSmallScreen ? 2 : 3,
-            // 隐藏滚动条但保留滚动功能
-            scrollbarWidth: "none", // Firefox
-            msOverflowStyle: "none", // IE/Edge
-            "&::-webkit-scrollbar": {
-              display: "none", // Chrome/Safari
-            },
-          }}
-        >
-          <Stack spacing={isSmallScreen ? 1.5 : 2}>
-            {/* 搜索框和筛选按钮（水平布局） */}
-            <Stack direction="row" spacing={1.5} alignItems="center">
-              <SearchInput
-                value={search.keyword}
-                label={searchFieldLabel}
-                onChange={handleSearchInputChange}
-                onSearch={() => {
-                  void handleSearch();
+            <Stack direction="row" spacing={1} alignItems="stretch">
+              <TextField
+                autoFocus
+                size="small"
+                fullWidth
+                label={t(searchesContent ? "search.input.contentAndPath" : "search.input.path")}
+                value={keyword}
+                onChange={(event) => {
+                  setKeyword(event.target.value);
                 }}
-                onClear={() => {
-                  search.setKeyword("");
-                }}
-                disabled={disableSearchButton}
-                loading={search.searchLoading}
               />
-              <FilterToggleButton expanded={filtersExpanded} onToggle={toggleFilters} />
+              <Button type="submit" disabled={keyword.trim() === "" || loading} variant="contained">
+                {t("search.actions.search")}
+              </Button>
             </Stack>
-
-            {/* 筛选面板（向下展开） */}
-            <FilterSection
-              expanded={filtersExpanded}
-              availableBranches={availableBranches}
-              branchFilter={branchFilter}
-              currentBranch={currentBranch}
-              defaultBranch={defaultBranch}
-              onBranchToggle={handleBranchToggle}
-              onClearBranches={clearBranchFilter}
-              extensionInput={extensionInput}
-              onExtensionInputChange={setExtensionInput}
-              onExtensionApply={applyExtensionFilter}
-              onExtensionClear={() => {
-                setExtensionInput("");
-                search.setExtensionFilter([]);
-              }}
-              pathPrefix={search.pathPrefix}
-              onPathPrefixChange={search.setPathPrefix}
-              onPathPrefixClear={() => {
-                search.setPathPrefix("");
-              }}
-            />
-
-            {search.searchError !== null && (
-              <Alert severity="error">
-                {t("search.error", { message: search.searchError.message })}
-              </Alert>
-            )}
-
-            <Divider />
-
-            <Stack
-              direction={isSmallScreen ? "column" : "row"}
-              justifyContent="space-between"
-              alignItems={isSmallScreen ? "stretch" : "center"}
-              spacing={isSmallScreen ? 1 : 0}
-            >
-              <Typography variant="subtitle2" color="text.secondary">
-                {searchSummaries}
+            {onlyHere && currentPath !== "" && (
+              <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>
+                {t("search.label.inFolder", { path: currentPath })}
               </Typography>
-              <Stack
-                direction="row"
-                spacing={1}
-                justifyContent={isSmallScreen ? "flex-end" : "flex-start"}
-              >
-                <Button
-                  size="small"
-                  onClick={handleResetFilters}
-                  sx={{ borderRadius: g3BorderRadius(G3_PRESETS.button) }}
-                >
-                  {t("search.actions.resetFilters")}
-                </Button>
-                <Button
-                  size="small"
-                  onClick={() => {
-                    search.clearResults();
-                  }}
-                  sx={{ borderRadius: g3BorderRadius(G3_PRESETS.button) }}
-                >
-                  {t("search.actions.clearResults")}
-                </Button>
-              </Stack>
-            </Stack>
-
-            <SearchResults
-              items={search.searchResult?.items ?? []}
-              keyword={search.keyword}
-              searchResult={search.searchResult}
-              onResultClick={(item) => {
-                void handleResultClick(item);
+            )}
+            {currentPath !== "" && (
+              <FormControlLabel
+                control={
+                  <Switch
+                    checked={onlyHere}
+                    onChange={(_event, checked) => {
+                      setOnlyHere(checked);
+                    }}
+                  />
+                }
+                label={t("search.filter.currentFolder")}
+              />
+            )}
+            <TextField
+              size="small"
+              label={t("search.filter.extensionLabel")}
+              placeholder={t("search.filter.extensionPlaceholder")}
+              value={extensionInput}
+              onChange={(event) => {
+                setExtensionInput(event.target.value);
               }}
-              onOpenGithub={handleOpenGithub}
             />
           </Stack>
-        </DialogContent>
-      </Dialog>
-    </>
-  );
-};
 
-export default SearchDrawer;
+          {loading && <Typography role="status">{t("search.results.loading")}</Typography>}
+          {failed && <Alert severity="error">{t("search.results.unavailable")}</Alert>}
+          {result !== undefined && (
+            <>
+              {result.incomplete && (
+                <Alert severity="warning">{t("search.results.incomplete")}</Alert>
+              )}
+              <Typography variant="body2" role="status">
+                {t("search.results.count", { count: result.items.length })}
+              </Typography>
+              {(result.items.length > 0 || !result.incomplete) && (
+                <SearchResults
+                  items={result.items}
+                  keyword={result.keyword}
+                  onResultClick={(item, event) => {
+                    if (!isPlainLinkClick(event)) {
+                      return;
+                    }
+                    event.preventDefault();
+                    navigateRoute({
+                      path: getParentDirectory(item.path),
+                      preview: getFileName(item.path),
+                    });
+                    onClose();
+                  }}
+                  getResultHref={(item) =>
+                    routeHref({
+                      path: getParentDirectory(item.path),
+                      preview: getFileName(item.path),
+                    })
+                  }
+                />
+              )}
+            </>
+          )}
+        </Stack>
+      </DialogContent>
+    </Dialog>
+  );
+}

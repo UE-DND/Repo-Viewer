@@ -8,17 +8,20 @@ import type {
   ErrorHandlerConfig,
 } from "@/types/errors";
 import { ErrorLevel, ErrorCategory } from "@/types/errors";
-import { getDeveloperConfig } from "@/config";
+import { configManager, getLoggingConfig } from "@/config";
 import { logger } from "@/utils/logging/logger";
 
 class ErrorManagerClass {
   private sessionId = `${Date.now().toString()}-${Math.random().toString(36).substring(2, 11)}`;
   private config: ErrorHandlerConfig = {
-    enableConsoleLogging: (() => {
-      const developerConfig = getDeveloperConfig();
-      return developerConfig.mode || developerConfig.consoleLogging;
-    })(),
+    enableConsoleLogging: getLoggingConfig().level !== "silent",
   };
+
+  constructor() {
+    configManager.onConfigChange((next) => {
+      this.config.enableConsoleLogging = next.logging.level !== "silent";
+    });
+  }
 
   private getBaseContext(): ErrorContext {
     return {

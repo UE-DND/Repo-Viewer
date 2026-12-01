@@ -154,6 +154,8 @@ const TextPreviewRow = ({
   );
 };
 
+const EMPTY_HIGHLIGHTED_LINES: string[] = [];
+
 /**
  * 文本预览内容组件
  *
@@ -189,12 +191,32 @@ const TextPreviewContent: React.FC<TextPreviewContentProps> = ({
     return detectLanguage(previewingName);
   }, [previewingName]);
 
-  const [highlightedLines, setHighlightedLines] = useState<string[]>([]);
+  const [highlightResult, setHighlightResult] = useState<{
+    key: string;
+    lines: string[];
+  } | null>(null);
   const shouldBypassSyntaxHighlight = useMemo(() => {
     return charCount > MAX_SYNTACTIC_HIGHLIGHT_CHARS || lineCount > MAX_SYNTACTIC_HIGHLIGHT_LINES;
   }, [charCount, lineCount]);
 
+  const highlightKey =
+    normalizedLines.length > 0 &&
+    language !== null &&
+    language !== "" &&
+    !shouldBypassSyntaxHighlight
+      ? `${language}:${content}`
+      : null;
+
+  const highlightedLines =
+    highlightKey !== null && highlightResult?.key === highlightKey
+      ? highlightResult.lines
+      : EMPTY_HIGHLIGHTED_LINES;
+
   useEffect(() => {
+    if (highlightKey === null || language === null || language === "") {
+      return;
+    }
+
     let cancelled = false;
     let worker: Worker | null = null;
     let timer: number | null = null;
@@ -202,23 +224,11 @@ const TextPreviewContent: React.FC<TextPreviewContentProps> = ({
     const requestId = highlightRequestIdRef.current + 1;
     highlightRequestIdRef.current = requestId;
 
-    if (
-      normalizedLines.length === 0 ||
-      language === null ||
-      language === "" ||
-      shouldBypassSyntaxHighlight
-    ) {
-      setHighlightedLines([]);
-      return () => {
-        cancelled = true;
-      };
-    }
-
     const applyResult = (nextLines: string[], nextRequestId: number): void => {
       if (cancelled || nextRequestId !== highlightRequestIdRef.current) {
         return;
       }
-      setHighlightedLines(nextLines);
+      setHighlightResult({ key: highlightKey, lines: nextLines });
     };
 
     const runFallbackHighlight = async (): Promise<void> => {
@@ -309,7 +319,7 @@ const TextPreviewContent: React.FC<TextPreviewContentProps> = ({
         window.clearTimeout(timer);
       }
     };
-  }, [content, language, normalizedLines.length, shouldBypassSyntaxHighlight]);
+  }, [content, highlightKey, language]);
 
   // 预先转义文本，避免滚动过程中反复计算
   const escapedLines = useMemo(() => {
