@@ -46,11 +46,13 @@ const rootDir = resolveRepoRoot(import.meta.url);
 const outputDir = path.join(rootDir, "public", "initial-content");
 const manifestOutputPath = path.join(outputDir, "manifest.json");
 
-loadEnvFiles(rootDir);
+if (process.argv[2] !== "--vite-env") {
+  loadEnvFiles(rootDir);
+}
 
 const owner = resolveEnvValue(["VITE_GITHUB_REPO_OWNER", "GITHUB_REPO_OWNER"]);
 const repo = resolveEnvValue(["VITE_GITHUB_REPO_NAME", "GITHUB_REPO_NAME"]);
-const branch = resolveEnvValue(["VITE_GITHUB_REPO_BRANCH", "GITHUB_REPO_BRANCH"], "main");
+const branch = resolveEnvValue(["VITE_GITHUB_REPO_BRANCH", "GITHUB_REPO_BRANCH"], "master");
 const tokens = collectTokens();
 
 const buildHeaders = (token: string, accept: string): Record<string, string> => {

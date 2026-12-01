@@ -5,12 +5,16 @@ import * as dotenv from "dotenv";
 const DEFAULT_ENV_FILES = [".env", ".env.local", ".env.production", ".env.production.local"];
 
 export const loadEnvFiles = (rootDir: string, files: string[] = DEFAULT_ENV_FILES): void => {
-  files.forEach((fileName) => {
+  const fileEnv: Record<string, string> = {};
+  for (const fileName of files) {
     const fullPath = path.join(rootDir, fileName);
     if (fs.existsSync(fullPath)) {
-      dotenv.config({ path: fullPath, override: true });
+      Object.assign(fileEnv, dotenv.parse(fs.readFileSync(fullPath)));
     }
-  });
+  }
+  for (const [key, value] of Object.entries(fileEnv)) {
+    process.env[key] ??= value;
+  }
 };
 
 export const resolveEnvValue = (
@@ -52,6 +56,14 @@ export const parseList = (value: string | undefined): string[] => {
   return Array.from(new Set(items));
 };
 
+const isValidToken = (value: string | undefined): value is string => {
+  if (typeof value !== "string") {
+    return false;
+  }
+  const trimmed = value.trim();
+  return trimmed.length > 0 && trimmed !== "your_token_here" && !trimmed.includes("placeholder");
+};
+
 export const collectTokens = (
   prefixes: string[] = ["GITHUB_PAT", "VITE_GITHUB_PAT", "GITHUB_TOKEN"],
   env: NodeJS.ProcessEnv = process.env,
@@ -63,7 +75,7 @@ export const collectTokens = (
 
   for (const key of keys) {
     const value = env[key];
-    if (typeof value === "string" && value.trim().length > 0) {
+    if (isValidToken(value)) {
       tokens.push(value.trim());
     }
   }

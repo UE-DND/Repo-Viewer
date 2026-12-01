@@ -157,6 +157,71 @@ describe("api/github handler security hardening", () => {
     expect(Buffer.isBuffer(state.sentBody)).toBe(true);
   });
 
+  it("returns upstream search branch separately from the configured browsing branch", async () => {
+    process.env["GITHUB_REPO_BRANCH"] = "release";
+    const handler = await loadHandler();
+    const legacy = createMockRes();
+    await handler({ query: { action: "getConfig" } }, legacy.res);
+    expect(legacy.state.jsonBody).toMatchObject({ data: { repoBranch: "release" } });
+    expect(mockedAxiosGet).not.toHaveBeenCalled();
+
+    mockedAxiosGet.mockResolvedValueOnce({ data: { default_branch: "main" } });
+    const metadata = createMockRes();
+    await handler({ query: { action: "getConfig", includeSearchBranch: "1" } }, metadata.res);
+    expect(metadata.state.jsonBody).toMatchObject({
+      data: { repoBranch: "release", searchBranch: "main" },
+    });
+    expect(mockedAxiosGet).toHaveBeenCalledWith(
+      "https://api.github.com/repos/test-owner/test-repo",
+      expect.objectContaining({ headers: expect.any(Object) }),
+    );
+  });
+
+  it("serves verified PDFs inline from the requested repository branch", async () => {
+    const handler = await loadHandler();
+    const { res, state } = createMockRes();
+    const pdf = Buffer.from("%PDF-1.7\n");
+    mockedAxiosGet.mockResolvedValueOnce({
+      data: pdf,
+      headers: { "content-type": "application/octet-stream", "content-disposition": "attachment" },
+    });
+    await handler(
+      {
+        query: {
+          action: "getFileContent",
+          branch: "release/v2",
+          path: "docs/a b.PDF",
+          inline: "pdf",
+        },
+      },
+      res,
+    );
+    expect(mockedAxiosGet).toHaveBeenCalledWith(
+      "https://raw.githubusercontent.com/test-owner/test-repo/release/v2/docs/a%20b.PDF",
+      expect.objectContaining({ maxRedirects: 0 }),
+    );
+    expect(state.statusCode).toBe(200);
+    expect(state.headers).toMatchObject({
+      "Content-Type": "application/pdf",
+      "Content-Disposition": "inline",
+      "Content-Length": pdf.length,
+      "X-Content-Type-Options": "nosniff",
+    });
+    expect(state.sentBody).toEqual(pdf);
+  });
+
+  it("rejects non-PDF content in inline responses", async () => {
+    const handler = await loadHandler();
+    const { res, state } = createMockRes();
+    mockedAxiosGet.mockResolvedValueOnce({ data: Buffer.from("Not a PDF"), headers: {} });
+    await handler(
+      { query: { action: "getFileContent", path: "docs/mislabeled.pdf", inline: "pdf" } },
+      res,
+    );
+    expect(state.statusCode).toBe(415);
+    expect(state.sentBody).toBeNull();
+  });
+
   it("encodes special characters in the getContents directory path", async () => {
     const handler = await loadHandler();
     const { res, state } = createMockRes();
