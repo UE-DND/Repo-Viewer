@@ -1,6 +1,8 @@
 import axios from "axios";
+import { isStaticDataMode } from "@/config";
 import { logger } from "@/utils/logging/logger";
 import { getForceServerProxy } from "../config/ProxyForceManager";
+import { staticDataProvider } from "../providers";
 import { getAuthHeaders, handleApiError } from "./Auth";
 import {
   GITHUB_API_BASE,
@@ -147,6 +149,10 @@ async function fetchBranchesDirect(): Promise<string[]> {
  */
 export async function getBranches(): Promise<string[]> {
   try {
+    if (isStaticDataMode()) {
+      return await staticDataProvider.getBranches();
+    }
+
     const branches = getForceServerProxy()
       ? await fetchBranchesViaServer()
       : await fetchBranchesDirect();

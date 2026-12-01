@@ -1,11 +1,13 @@
 import axios from "axios";
 
+import { isStaticDataMode } from "@/config";
 import type { GitHubContent, InitialContentHydrationPayload } from "@/types";
 import { logger } from "@/utils/logging/logger";
 import { createAbortError, isAbortError } from "@/utils/network/abort";
 
 import { RequestBatcher } from "../../RequestBatcher";
 import { getForceServerProxy } from "../../config/ProxyForceManager";
+import { getStaticSnapshotId, staticDataProvider } from "../../providers";
 import { safeValidateGitHubContentsResponse } from "../../schemas/apiSchemas";
 import {
   filterAndNormalizeGitHubContents,
@@ -30,7 +32,8 @@ import {
   hydrateInitialContent as hydratePayload,
   INITIAL_CONTENT_EXCLUDE_FILES,
 } from "./hydrationStore";
-import { buildServerApiUrlForGitHubResource } from "./serverApiUrls";
+import { fetchTextWithStaticHybridFallback } from "./remoteFetch";
+import { buildRepoFileContentApiUrl, buildServerApiUrlForGitHubResource } from "./serverApiUrls";
 import {
   assertGitHubContentsPayload,
   createOfflineContentError,
@@ -50,6 +53,8 @@ const batcher = new RequestBatcher();
 type ContentSource = "cache" | "hydration" | "network";
 
 interface GetContentsOptions {
+  branch?: string;
+  archive?: boolean;
   forceRefresh?: boolean;
   onSource?: (source: ContentSource) => void;
 }
@@ -74,33 +79,42 @@ export async function getContents(
   signal?: AbortSignal,
   options?: GetContentsOptions,
 ): Promise<GitHubContent[]> {
-  await ensureCacheInitialized();
-
-  const branch = getCurrentBranch();
+  const branch = options?.branch ?? getCurrentBranch();
   const cacheKey = buildContentsCacheKey(path, branch);
 
-  const forceRefresh = options?.forceRefresh === true;
+  const archive = options?.archive === true;
+  const forceRefresh = options?.forceRefresh === true || archive;
+  const staticMode = isStaticDataMode();
 
-  if (!forceRefresh) {
-    const cachedContents = await getCachedDirectoryContents(cacheKey);
-    if (cachedContents !== null && cachedContents !== undefined) {
-      logger.debug(`已从${isCacheAvailable() ? "主" : "降级"}缓存中获取内容: ${path}`);
-      options?.onSource?.("cache");
-      return cachedContents;
+  if (!staticMode) {
+    await ensureCacheInitialized();
+    if (!forceRefresh) {
+      const cachedContents = await getCachedDirectoryContents(cacheKey);
+      if (cachedContents !== null && cachedContents !== undefined) {
+        logger.debug(`已从${isCacheAvailable() ? "主" : "降级"}缓存中获取内容: ${path}`);
+        options?.onSource?.("cache");
+        return cachedContents;
+      }
+
+      const hydratedContents = await consumeHydratedDirectory(path, branch, cacheKey);
+      if (hydratedContents !== null) {
+        options?.onSource?.("hydration");
+        return hydratedContents;
+      }
     }
-
-    const hydratedContents = await consumeHydratedDirectory(path, branch, cacheKey);
-    if (hydratedContents !== null) {
-      options?.onSource?.("hydration");
-      return hydratedContents;
+    if (isOfflineEnvironment()) {
+      throw createOfflineContentError("获取目录内容失败");
     }
-  }
-
-  if (isOfflineEnvironment()) {
-    throw createOfflineContentError("获取目录内容失败");
   }
 
   try {
+    if (staticMode) {
+      // The branch index also resolves bundled assets referenced by directory entries.
+      const contents = await staticDataProvider.getContents(path, branch, signal);
+      options?.onSource?.("network");
+      return contents;
+    }
+
     let rawData: unknown;
 
     if (getForceServerProxy()) {
@@ -151,6 +165,10 @@ export async function getContents(
     }
 
     assertGitHubContentsPayload(rawData);
+    // GitHub's Contents API can return at most 1,000 entries for a directory.
+    if (archive && Array.isArray(rawData) && rawData.length >= 1000) {
+      throw new Error("GitHub directory listing reached its entry limit");
+    }
 
     const validation = safeValidateGitHubContentsResponse(rawData);
     if (!validation.success) {
@@ -165,7 +183,9 @@ export async function getContents(
       excludeFiles: [...INITIAL_CONTENT_EXCLUDE_FILES],
     });
 
-    await storeDirectoryContents(cacheKey, contents);
+    if (!archive) {
+      await storeDirectoryContents(cacheKey, contents);
+    }
     options?.onSource?.("network");
 
     return contents;
@@ -173,6 +193,10 @@ export async function getContents(
     const cause = unknownError instanceof Error ? unknownError : new Error(String(unknownError));
     if (isAbortError(cause)) {
       throw createAbortError("Request aborted");
+    }
+
+    if (staticMode && isOfflineEnvironment()) {
+      throw createOfflineContentError("获取目录内容失败");
     }
 
     logger.error(`获取内容失败: ${path}`, cause);
@@ -190,28 +214,40 @@ export async function getContents(
  * @remarks
  * 同样优先尝试缓存与首屏注水数据，其次根据环境选择代理策略，统一处理失败日志与错误信息。
  */
-export async function getFileContent(fileUrl: string, signal?: AbortSignal): Promise<string> {
+export async function getFileContent(
+  fileUrl: string,
+  signal?: AbortSignal,
+  target?: { branch: string; path: string },
+): Promise<string> {
   await ensureCacheInitialized();
 
-  const branch = getCurrentBranch();
-  const cacheKey = `file:${fileUrl}`;
-
-  const cachedContent = await getCachedFileContent(cacheKey);
-  if (cachedContent !== undefined && cachedContent !== null) {
-    logger.debug(`从${isCacheAvailable() ? "主" : "降级"}缓存获取文件内容: ${fileUrl}`);
-    return cachedContent;
-  }
-
-  const hydratedContent = await consumeHydratedFile(fileUrl, branch, cacheKey);
-  if (hydratedContent !== null) {
-    return hydratedContent;
-  }
-
-  if (isOfflineEnvironment()) {
-    throw createOfflineContentError("获取文件内容失败");
-  }
+  const branch = target?.branch ?? getCurrentBranch();
+  const staticMode = isStaticDataMode();
 
   try {
+    const cacheKey = staticMode
+      ? `file:static:${await getStaticSnapshotId(signal)}:${fileUrl}`
+      : `file:${fileUrl}`;
+    const cachedContent = await getCachedFileContent(cacheKey);
+    if (cachedContent !== undefined && cachedContent !== null) {
+      logger.debug(`从${isCacheAvailable() ? "主" : "降级"}缓存获取文件内容: ${fileUrl}`);
+      return cachedContent;
+    }
+
+    if (staticMode) {
+      const content = await fetchTextWithStaticHybridFallback(fileUrl, signal);
+      await storeFileContent(cacheKey, content);
+      return content;
+    }
+
+    const hydratedContent = await consumeHydratedFile(fileUrl, branch, cacheKey);
+    if (hydratedContent !== null) {
+      return hydratedContent;
+    }
+
+    if (isOfflineEnvironment()) {
+      throw createOfflineContentError("获取文件内容失败");
+    }
     const fetchTextByUrl = async (targetUrl: string): Promise<string> => {
       const response = await fetch(targetUrl, signal !== undefined ? { signal } : undefined);
       if (!response.ok) {
@@ -238,7 +274,10 @@ export async function getFileContent(fileUrl: string, signal?: AbortSignal): Pro
         throw directError;
       }
 
-      const serverApiUrl = buildServerApiUrlForGitHubResource(fileUrl, branch);
+      const serverApiUrl =
+        target === undefined
+          ? buildServerApiUrlForGitHubResource(fileUrl, branch)
+          : buildRepoFileContentApiUrl(target.path, branch);
       logger.warn(`直连代理获取文件失败，回退服务端API: ${directProxyUrl}`);
       content = await fetchTextByUrl(serverApiUrl);
     }
@@ -250,6 +289,10 @@ export async function getFileContent(fileUrl: string, signal?: AbortSignal): Pro
     const cause = unknownError instanceof Error ? unknownError : new Error(String(unknownError));
     if (isAbortError(cause)) {
       throw createAbortError("Request aborted");
+    }
+
+    if (isOfflineEnvironment()) {
+      throw createOfflineContentError("获取文件内容失败");
     }
 
     logger.error(`获取文件内容失败: ${fileUrl}`, cause);

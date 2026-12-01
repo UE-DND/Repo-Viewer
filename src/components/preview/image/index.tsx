@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useTheme, useMediaQuery } from "@mui/material";
 import FullScreenPreview from "@/components/file/FullScreenPreview";
+import { useStaticSvgImageUrl } from "@/hooks/useStaticSvgImageUrl";
 import ImagePreviewContent from "./ImagePreviewContent";
 import { useImagePreview } from "./hooks/useImagePreview";
 import type { ImagePreviewProps, ImageToolbarProps } from "./types";
 
 const ImagePreview: React.FC<ImagePreviewProps> = ({
-  imageUrl,
+  imageUrl: sourceUrl,
   fileName,
   onClose,
   isFullScreen = false,
@@ -22,6 +23,8 @@ const ImagePreview: React.FC<ImagePreviewProps> = ({
   const isSmallScreen = useMediaQuery(theme.breakpoints.down("sm"));
   const displayFileName =
     typeof fileName === "string" && fileName.trim().length > 0 ? fileName : "未知文件";
+  const image = useStaticSvgImageUrl(sourceUrl);
+  const imageUrl = image.src ?? "";
   const prevImageUrlRef = useRef(imageUrl);
   const [lastKnownAspectRatio, setLastKnownAspectRatio] = useState<number | null>(null);
 
@@ -48,7 +51,9 @@ const ImagePreview: React.FC<ImagePreviewProps> = ({
   useEffect(() => {
     if (prevImageUrlRef.current !== imageUrl) {
       const testImg = new Image();
-      testImg.src = imageUrl;
+      if (imageUrl !== "") {
+        testImg.src = imageUrl;
+      }
       if (testImg.complete && testImg.naturalHeight !== 0) {
         resetStateForCachedImage();
       } else {
@@ -60,7 +65,7 @@ const ImagePreview: React.FC<ImagePreviewProps> = ({
 
   // zoomIn/Out/reset are overridden by TransformWrapper children in ImagePreviewContent
   const toolbarProps: ImageToolbarProps = {
-    error,
+    error: error || image.failed,
     scale,
     isSmallScreen,
     fullScreenMode,
@@ -77,14 +82,23 @@ const ImagePreview: React.FC<ImagePreviewProps> = ({
     imageUrl,
     fileName: displayFileName,
     rotation,
-    loading,
-    error,
+    loading: loading && !image.failed,
+    error: error || image.failed,
     shouldLoad,
     isSmallScreen,
     imgRef,
     className,
     style,
-    toolbarProps: { ...toolbarProps, setError },
+    toolbarProps: {
+      ...toolbarProps,
+      setError: (hasError: React.SetStateAction<boolean>) => {
+        if (hasError === false && image.isStaticSvg) {
+          image.retry();
+          resetLoadingState();
+        }
+        setError(hasError);
+      },
+    },
     onLoad: handleImageLoad,
     onError: handleImageError,
     onTransformed: handleTransformed,

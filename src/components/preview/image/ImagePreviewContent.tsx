@@ -341,7 +341,7 @@ const ImagePreviewContent: React.FC<ImagePreviewContentProps> = ({
                     >
                       <img
                         ref={handleImageRef}
-                        src={shouldLoad ? imageUrl : ""}
+                        src={shouldLoad && imageUrl !== "" ? imageUrl : undefined}
                         alt={altText}
                         className="loaded"
                         style={{
@@ -362,7 +362,7 @@ const ImagePreviewContent: React.FC<ImagePreviewContentProps> = ({
                   {!hasError && loading && (
                     <img
                       ref={handleImageRef}
-                      src={shouldLoad ? imageUrl : ""}
+                      src={shouldLoad && imageUrl !== "" ? imageUrl : undefined}
                       alt={altText}
                       style={{
                         display: "none",

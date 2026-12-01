@@ -1,16 +1,53 @@
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
+import type { GitHubContent } from "@/types";
 import { createAbortError } from "@/utils/network/abort";
 
-const { axiosGetMock, getCurrentProxyServiceMock, applyProxyToUrlMock, handleApiErrorMock } =
-  vi.hoisted(() => ({
-    axiosGetMock: vi.fn(),
-    getCurrentProxyServiceMock: vi.fn(() => "https://proxy.example.com"),
-    applyProxyToUrlMock: vi.fn(
-      (url: string, proxyUrl: string) => `${proxyUrl}/${url.replace(/^https?:\/\//u, "")}`,
-    ),
-    handleApiErrorMock: vi.fn((error: Response) => new Error(`HTTP ${error.status.toString()}`)),
-  }));
+const {
+  axiosGetMock,
+  getCurrentProxyServiceMock,
+  getAvailableProxyServicesMock,
+  markProxyServiceFailedMock,
+  markProxyServiceSucceededMock,
+  applyProxyToUrlMock,
+  handleApiErrorMock,
+  isStaticDataModeMock,
+  staticGetContentsMock,
+  getStaticSnapshotIdMock,
+} = vi.hoisted(() => ({
+  axiosGetMock: vi.fn(),
+  getCurrentProxyServiceMock: vi.fn(() => "https://proxy.example.com"),
+  getAvailableProxyServicesMock: vi.fn(() => ["https://proxy.example.com"]),
+  markProxyServiceFailedMock: vi.fn(),
+  markProxyServiceSucceededMock: vi.fn(),
+  applyProxyToUrlMock: vi.fn(
+    (url: string, proxyUrl: string) => `${proxyUrl}/${url.replace(/^https?:\/\//u, "")}`,
+  ),
+  handleApiErrorMock: vi.fn((error: Response) => new Error(`HTTP ${error.status.toString()}`)),
+  isStaticDataModeMock: vi.fn(() => false),
+  staticGetContentsMock: vi.fn<() => Promise<GitHubContent[]>>(async () => []),
+  getStaticSnapshotIdMock: vi.fn(async () => "snapshot-1"),
+}));
+
+vi.mock("@/config", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/config")>();
+  return {
+    ...actual,
+    isStaticDataMode: isStaticDataModeMock,
+  };
+});
+
+vi.mock("../../providers", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../providers")>();
+  return {
+    ...actual,
+    getStaticSnapshotId: getStaticSnapshotIdMock,
+    staticDataProvider: {
+      ...actual.staticDataProvider,
+      getContents: staticGetContentsMock,
+    },
+  };
+});
 
 vi.mock("axios", () => ({
   default: {
@@ -52,6 +89,9 @@ vi.mock("../../schemas/dataTransformers", () => ({
 
 vi.mock("../../proxy/ProxyService", () => ({
   getCurrentProxyService: getCurrentProxyServiceMock,
+  getAvailableProxyServices: getAvailableProxyServicesMock,
+  markProxyServiceFailed: markProxyServiceFailedMock,
+  markProxyServiceSucceeded: markProxyServiceSucceededMock,
 }));
 
 vi.mock("../../proxy/ProxyUrlTransformer", () => ({
@@ -62,11 +102,13 @@ vi.mock("../../proxy/ProxyUrlTransformer", () => ({
 
 vi.mock("./cacheState", () => ({
   ensureCacheInitialized: vi.fn(async () => {}),
-  getCachedDirectoryContents: vi.fn(async () => null),
-  getCachedFileContent: vi.fn(async () => null),
+  getCachedDirectoryContents: vi.fn<(key: string) => Promise<GitHubContent[] | null>>(
+    async () => null,
+  ),
+  getCachedFileContent: vi.fn<(key: string) => Promise<string | null>>(async () => null),
   isCacheAvailable: vi.fn(() => false),
   storeDirectoryContents: vi.fn(async () => {}),
-  storeFileContent: vi.fn(async () => {}),
+  storeFileContent: vi.fn<(key: string, content: string) => Promise<void>>(async () => {}),
 }));
 
 vi.mock("./cacheKeys", () => ({
@@ -85,6 +127,12 @@ if (typeof window === "undefined") {
 }
 
 import { getForceServerProxy } from "../../config/ProxyForceManager";
+import {
+  getCachedDirectoryContents,
+  getCachedFileContent,
+  storeDirectoryContents,
+  storeFileContent,
+} from "./cacheState";
 const { clearBatcherCache, getContents, getFileContent } = await import("./service");
 
 describe("content service abort handling", () => {
@@ -94,10 +142,38 @@ describe("content service abort handling", () => {
     vi.stubGlobal("window", globalThis);
     clearBatcherCache();
     vi.mocked(getForceServerProxy).mockReturnValue(false);
+    isStaticDataModeMock.mockReturnValue(false);
     getCurrentProxyServiceMock.mockReturnValue("https://proxy.example.com");
+    getAvailableProxyServicesMock.mockReturnValue(["https://proxy.example.com"]);
+    getStaticSnapshotIdMock.mockResolvedValue("snapshot-1");
+    vi.mocked(getCachedDirectoryContents).mockResolvedValue(null);
+    vi.mocked(getCachedFileContent).mockResolvedValue(null);
+    vi.mocked(storeFileContent).mockResolvedValue(undefined);
     applyProxyToUrlMock.mockImplementation(
       (url: string, proxyUrl: string) => `${proxyUrl}/${url.replace(/^https?:\/\//u, "")}`,
     );
+  });
+
+  it("uses the requested branch for a directory instead of the selected branch", async () => {
+    vi.mocked(getForceServerProxy).mockReturnValue(true);
+    axiosGetMock.mockResolvedValueOnce({ data: [] });
+
+    await expect(getContents("docs", undefined, { branch: "release/v2" })).resolves.toEqual([]);
+
+    expect(getCachedDirectoryContents).toHaveBeenCalledWith("release/v2:docs");
+    expect(axiosGetMock).toHaveBeenCalledWith(
+      "/api/github?action=getContents&path=docs&branch=release%2Fv2",
+      undefined,
+    );
+  });
+
+  it("rejects a listing at the API entry limit for folder downloads", async () => {
+    vi.mocked(getForceServerProxy).mockReturnValue(true);
+    axiosGetMock.mockResolvedValueOnce({ data: Array.from({ length: 1000 }, () => ({})) });
+
+    await expect(getContents("docs", undefined, { archive: true })).rejects.toThrow("entry limit");
+    expect(getCachedDirectoryContents).not.toHaveBeenCalled();
+    expect(storeDirectoryContents).not.toHaveBeenCalled();
   });
 
   it("propagates abort to direct fetch requests", async () => {
@@ -265,6 +341,106 @@ describe("content service abort handling", () => {
     );
     expect(String(fetchMock.mock.calls[1]?.[0] ?? "")).toContain(
       "/api/github?action=getGitHubAsset&url=",
+    );
+  });
+
+  it("uses staticDataProvider and leaves the API directory cache untouched", async () => {
+    isStaticDataModeMock.mockReturnValue(true);
+    const apiContents: GitHubContent[] = [
+      {
+        name: "old-api.txt",
+        path: "old-api.txt",
+        type: "file",
+        sha: "old-api-sha",
+        download_url: "https://raw.githubusercontent.com/test-owner/test-repo/main/old-api.txt",
+      },
+    ];
+    vi.mocked(getCachedDirectoryContents).mockResolvedValue(apiContents);
+    staticGetContentsMock.mockResolvedValueOnce([
+      {
+        name: "README.md",
+        path: "README.md",
+        type: "file",
+        sha: "abc",
+        download_url: "/static-repo/files/main/README.md",
+        staticStorage: "bundled",
+      },
+    ]);
+
+    const contents = await getContents("docs");
+
+    expect(staticGetContentsMock).toHaveBeenCalledWith("docs", "main", undefined);
+    expect(axiosGetMock).not.toHaveBeenCalled();
+    expect(contents.map((item) => item.name)).toEqual(["README.md"]);
+    expect(getCachedDirectoryContents).not.toHaveBeenCalled();
+    expect(storeDirectoryContents).not.toHaveBeenCalled();
+
+    isStaticDataModeMock.mockReturnValue(false);
+    await expect(getContents("docs")).resolves.toEqual(apiContents);
+  });
+
+  it("isolates text caches by static snapshot when a remote URL stays unchanged", async () => {
+    const fileUrl = "https://raw.githubusercontent.com/test-owner/test-repo/main/notes.txt";
+    const cachedFiles = new Map([[`file:${fileUrl}`, "api text"]]);
+    vi.mocked(getCachedFileContent).mockImplementation(async (key) => cachedFiles.get(key) ?? null);
+    vi.mocked(storeFileContent).mockImplementation(async (key, content) => {
+      cachedFiles.set(key, content);
+    });
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response("snapshot one"))
+      .mockResolvedValueOnce(new Response("snapshot two"));
+    vi.stubGlobal("fetch", fetchMock);
+    isStaticDataModeMock.mockReturnValue(true);
+
+    await expect(getFileContent(fileUrl)).resolves.toBe("snapshot one");
+    await expect(getFileContent(fileUrl)).resolves.toBe("snapshot one");
+    getStaticSnapshotIdMock.mockResolvedValue("snapshot-2");
+    await expect(getFileContent(fileUrl)).resolves.toBe("snapshot two");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    isStaticDataModeMock.mockReturnValue(false);
+    await expect(getFileContent(fileUrl)).resolves.toBe("api text");
+  });
+
+  it("fetches bundled static files directly and falls back remote large files to raw.githubusercontent.com without /api/github", async () => {
+    isStaticDataModeMock.mockReturnValue(true);
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        statusText: "OK",
+        text: async () => "bundled markdown",
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 502,
+        statusText: "Bad Gateway",
+        text: async () => "",
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        statusText: "OK",
+        text: async () => "direct raw large file",
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const bundledContent = await getFileContent("/static-repo/files/main/README.md");
+    expect(bundledContent).toBe("bundled markdown");
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("/static-repo/files/main/README.md");
+
+    const remoteUrl = "https://raw.githubusercontent.com/test-owner/test-repo/sha123/big.txt";
+    const remoteContent = await getFileContent(remoteUrl);
+    expect(remoteContent).toBe("direct raw large file");
+    expect(markProxyServiceFailedMock).toHaveBeenCalledWith("https://proxy.example.com");
+    expect(fetchMock.mock.calls[1]?.[0]).toBe(
+      "https://proxy.example.com/raw.githubusercontent.com/test-owner/test-repo/sha123/big.txt",
+    );
+    expect(fetchMock.mock.calls[2]?.[0]).toBe(remoteUrl);
+    expect(fetchMock.mock.calls.some((call) => String(call[0]).includes("/api/github"))).toBe(
+      false,
     );
   });
 });

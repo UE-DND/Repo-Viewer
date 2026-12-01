@@ -23,6 +23,12 @@ vi.mock("../core/search/trees", () => ({
   clearBranchTreeCache: vi.fn(),
 }));
 
+const clearStaticDataProviderCacheMock = vi.fn();
+
+vi.mock("../providers", () => ({
+  clearStaticDataProviderCache: () => clearStaticDataProviderCacheMock(),
+}));
+
 const STALE_ITEMS: GitHubContent[] = [
   { name: "stale.txt", path: "stale.txt", type: "file", sha: "s", download_url: null },
 ];
@@ -32,6 +38,7 @@ describe("clearCaches", () => {
     vi.resetModules();
     initializeMock.mockReset();
     clearAllCachesMock.mockReset();
+    clearStaticDataProviderCacheMock.mockReset();
   });
 
   it("clears the memory fallback cache used in degraded mode", async () => {
@@ -50,5 +57,6 @@ describe("clearCaches", () => {
     await clearCaches();
 
     expect(await cacheState.getCachedDirectoryContents("dir:main:")).toBeNull();
+    expect(clearStaticDataProviderCacheMock).toHaveBeenCalledTimes(1);
   });
 });

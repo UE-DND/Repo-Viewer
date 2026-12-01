@@ -2,7 +2,7 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="icon" type="image/svg+xml" href="%BASE_URL%icon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#055088" />
     <!-- Google Fonts - Roboto -->
@@ -12,32 +12,26 @@
       href="https://fonts.googleapis.com/css2?family=Roboto:ital,wght@0,100;0,300;0,400;0,500;0,700;0,900;1,100;1,300;1,400;1,500;1,700;1,900&display=swap"
       rel="stylesheet"
     />
-    <meta name="author" content="Repo-Viewer" />
-    <title>Repo-Viewer</title>
-    <script type="module">
-      const env = import.meta.env;
-      const defaultTitle = "Repo-Viewer";
-      const defaultDesc = "基于MD3设计语言的GitHub仓库浏览应用";
-      const defaultKeywords = "GitHub, 仓库, 浏览器, 代码, 查看器";
-
-      const title = env.VITE_SITE_TITLE || env.SITE_TITLE || defaultTitle;
-      const description = env.VITE_SITE_DESCRIPTION || env.SITE_DESCRIPTION || defaultDesc;
-      const keywords = env.VITE_SITE_KEYWORDS || env.SITE_KEYWORDS || defaultKeywords;
-
-      document.title = title;
-
-      const ensureMeta = (name, content) => {
-        let el = document.querySelector(`meta[name=\"${name}\"]`);
-        if (!el) {
-          el = document.createElement("meta");
-          el.setAttribute("name", name);
-          document.head.appendChild(el);
+    <meta name="author" content="__SITE_TITLE__" />
+    <meta name="description" content="__SITE_DESCRIPTION__" />
+    <meta name="keywords" content="__SITE_KEYWORDS__" />
+    <title>__SITE_TITLE__</title>
+    <script>
+      (function () {
+        var base = "%BASE_URL%";
+        var normalizedBase = base === "/" ? "/" : "/" + base.replace(/^\/+|\/+$/g, "") + "/";
+        var baseNoSlash = normalizedBase === "/" ? "" : normalizedBase.slice(0, -1);
+        var params = new URLSearchParams(window.location.search);
+        var target = params.get("__rv_redirect");
+        if (
+          target &&
+          target.charAt(0) === "/" &&
+          target.indexOf("//") !== 0 &&
+          target.indexOf("\\") === -1
+        ) {
+          window.history.replaceState(null, "", baseNoSlash + target + window.location.hash);
         }
-        el.setAttribute("content", content);
-      };
-
-      ensureMeta("description", description);
-      ensureMeta("keywords", keywords);
+      })();
     </script>
   </head>
   <body>

@@ -35,6 +35,9 @@ interface ImportMetaEnv {
   readonly HIDE_DOWNLOAD_FOLDERS?: string;
   readonly DOWNLOAD_PROXY_URL?: string;
   readonly USE_TOKEN_MODE?: string;
+  readonly DATA_MODE?: string;
+  readonly STATIC_BASE_PATH?: string;
+  readonly MAX_TEXT_PREVIEW_SIZE?: string;
   readonly DEVELOPER_MODE?: string;
   readonly CONSOLE_LOGGING?: string;
 
@@ -50,6 +53,9 @@ interface ImportMetaEnv {
   readonly VITE_HIDE_DOWNLOAD_FOLDERS?: string;
   readonly VITE_DOWNLOAD_PROXY_URL?: string;
   readonly VITE_USE_TOKEN_MODE?: string;
+  readonly VITE_DATA_MODE?: string;
+  readonly VITE_STATIC_BASE_PATH?: string;
+  readonly VITE_MAX_TEXT_PREVIEW_SIZE?: string;
   readonly VITE_DEVELOPER_MODE?: string;
   readonly VITE_CONSOLE_LOGGING?: string;
   readonly VITE_BASE_PATH?: string;

@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { useStaticSvgImageUrl } from "@/hooks/useStaticSvgImageUrl";
 import type { GitHubContent } from "@/types";
 import {
   transformImageSrc,
@@ -55,10 +56,14 @@ export const MarkdownImage: React.FC<MarkdownImageProps> = ({
         : originalSrc;
   const elementIdSource = stateKey.length > 0 ? stateKey : "fallback-placeholder";
   const imgId = `img-${elementIdSource.replace(/[^a-zA-Z0-9]/g, "-")}`;
-  const resolvedImgSrc = stateKey.length > 0 ? stateKey : undefined;
+  const image = useStaticSvgImageUrl(stateKey.length > 0 ? stateKey : undefined);
 
   const handleRetry = (): void => {
     setIsImageFailed(false);
+    if (image.isStaticSvg) {
+      image.retry();
+      return;
+    }
 
     const trimmedStateKey = stateKey.trim();
     if (trimmedStateKey.length > 0) {
@@ -76,7 +81,7 @@ export const MarkdownImage: React.FC<MarkdownImageProps> = ({
     }
   };
 
-  if (isImageFailed) {
+  if (isImageFailed || image.failed) {
     return (
       <ImageErrorDisplay
         imgSrc={stateKey.length > 0 ? stateKey : originalSrc}
@@ -87,7 +92,7 @@ export const MarkdownImage: React.FC<MarkdownImageProps> = ({
 
   return (
     <img
-      src={resolvedImgSrc}
+      src={image.src}
       id={imgId}
       style={{
         maxWidth: "100%",
@@ -105,9 +110,17 @@ export const MarkdownImage: React.FC<MarkdownImageProps> = ({
       onLoad={(event) => {
         event.currentTarget.classList.add("loaded");
         event.currentTarget.style.opacity = "1";
-        handleImageLoad(event.currentTarget.src, imageState, setIsImageLoaded);
+        handleImageLoad(
+          image.isStaticSvg ? stateKey : event.currentTarget.src,
+          imageState,
+          setIsImageLoaded,
+        );
       }}
       onError={(event) => {
+        if (image.isStaticSvg) {
+          setIsImageFailed(true);
+          return;
+        }
         const newSrc = handleImageError(stateKey, originalSrc, imageState, setIsImageFailed);
         if (newSrc !== null && newSrc.trim().length > 0 && newSrc !== stateKey) {
           event.currentTarget.src = newSrc;

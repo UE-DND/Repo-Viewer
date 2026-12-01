@@ -8,11 +8,14 @@
  */
 
 import axios from "axios";
+import { isStaticDataMode } from "@/config";
+import type { StaticFileStorage } from "@/types";
 import { SmartCache } from "@/utils/cache/SmartCache";
 import { createAbortError, isAbortError } from "@/utils/network/abort";
 
 import { GITHUB_API_BASE, GITHUB_REPO_NAME, GITHUB_REPO_OWNER } from "../Config";
 import { getForceServerProxy } from "../../config/ProxyForceManager";
+import { staticDataProvider } from "../../providers";
 import { getAuthHeaders, handleApiError } from "../Auth";
 
 /**
@@ -31,6 +34,12 @@ export interface GitTreeItem {
   url?: string;
   /** Git 对象的 SHA 哈希 */
   sha?: string;
+  /** 静态快照解析后的下载 URL（同源或远端 raw） */
+  downloadUrl?: string | null;
+  /** GitHub 网页查看 URL */
+  htmlUrl?: string;
+  /** 静态模式下文件存储位置分类 */
+  staticStorage?: StaticFileStorage;
 }
 
 interface GitRefResponse {
@@ -39,14 +48,15 @@ interface GitRefResponse {
   };
 }
 
-interface CachedBranchTree {
-  tree: GitTreeItem[] | null;
+export interface BranchTreeListing {
+  tree: GitTreeItem[];
+  truncated: boolean;
 }
 
 const TREE_CACHE_TTL = 5 * 60 * 1000;
 const TREE_CACHE_MAX_SIZE = 24;
 
-const branchTreeCache = new SmartCache<string, CachedBranchTree>({
+const branchTreeCache = new SmartCache<string, BranchTreeListing>({
   maxSize: TREE_CACHE_MAX_SIZE,
   ttl: TREE_CACHE_TTL,
   ttlMode: "sliding",
@@ -54,7 +64,7 @@ const branchTreeCache = new SmartCache<string, CachedBranchTree>({
   cleanupRatio: 0.25,
 });
 
-const inFlightTreeRequests = new Map<string, Promise<GitTreeItem[] | null>>();
+const inFlightTreeRequests = new Map<string, Promise<BranchTreeListing | null>>();
 
 function encodePathSegments(value: string): string {
   return value
@@ -112,7 +122,10 @@ async function fetchBranchHeadShaDirectly(
   return normalizeSha(data.object?.sha);
 }
 
-async function resolveBranchHeadSha(branch: string, signal?: AbortSignal): Promise<string | null> {
+export async function resolveBranchHeadSha(
+  branch: string,
+  signal?: AbortSignal,
+): Promise<string | null> {
   if (getForceServerProxy()) {
     return fetchBranchHeadShaViaServerApi(branch, signal);
   }
@@ -129,7 +142,7 @@ async function resolveBranchHeadSha(branch: string, signal?: AbortSignal): Promi
 async function fetchTreeViaServerApi(
   branch: string,
   signal?: AbortSignal,
-): Promise<GitTreeItem[] | null> {
+): Promise<BranchTreeListing | null> {
   const query = new URLSearchParams({
     action: "getTree",
     branch,
@@ -139,8 +152,7 @@ async function fetchTreeViaServerApi(
     `/api/github?${query.toString()}`,
     signal !== undefined ? { signal } : undefined,
   );
-  const data = response.data as { tree?: GitTreeItem[] };
-  return Array.isArray(data.tree) ? data.tree : null;
+  return parseTreeListing(response.data as { tree?: GitTreeItem[]; truncated?: boolean });
 }
 
 /**
@@ -153,7 +165,7 @@ async function fetchTreeViaServerApi(
 async function fetchTreeDirectly(
   branch: string,
   signal?: AbortSignal,
-): Promise<GitTreeItem[] | null> {
+): Promise<BranchTreeListing | null> {
   const apiUrl = `${GITHUB_API_BASE}/repos/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/git/trees/${encodeURIComponent(branch)}?recursive=1`;
 
   const response = await fetch(apiUrl, {
@@ -166,8 +178,13 @@ async function fetchTreeDirectly(
     throw handleApiError(response, apiUrl);
   }
 
-  const data = (await response.json()) as { tree?: GitTreeItem[] };
-  return Array.isArray(data.tree) ? data.tree : null;
+  return parseTreeListing((await response.json()) as { tree?: GitTreeItem[]; truncated?: boolean });
+}
+
+function parseTreeListing(payload: { tree?: GitTreeItem[]; truncated?: boolean } | null) {
+  return Array.isArray(payload?.tree)
+    ? { tree: payload.tree, truncated: payload.truncated === true }
+    : null;
 }
 
 function getTreeCacheKey(branch: string, branchHeadSha: string | null): string {
@@ -192,13 +209,18 @@ export function clearBranchTreeCache(): void {
  * @param branch - 分支名称
  * @returns Promise，解析为树节点数组，失败时返回 null
  */
-export async function getBranchTree(
+export async function getBranchTreeListing(
   branch: string,
   signal?: AbortSignal,
-): Promise<GitTreeItem[] | null> {
+): Promise<BranchTreeListing | null> {
   const normalizedBranch = branch.trim();
   if (normalizedBranch === "") {
     return null;
+  }
+
+  if (isStaticDataMode()) {
+    const tree = await staticDataProvider.getBranchTree(normalizedBranch, signal);
+    return tree === null ? null : { tree, truncated: false };
   }
 
   let branchHeadSha: string | null = null;
@@ -215,7 +237,7 @@ export async function getBranchTree(
   const cached = branchTreeCache.get(cacheKey);
   if (cached !== null) {
     throwIfAborted(signal);
-    return cached.tree;
+    return cached;
   }
 
   if (signal === undefined) {
@@ -234,7 +256,7 @@ export async function getBranchTree(
       throwIfAborted(signal);
       // 仅缓存有效结果；malformed 响应（无 tree 数组）不缓存，避免暂时性故障被持久化为空搜索
       if (tree !== null) {
-        branchTreeCache.set(cacheKey, { tree });
+        branchTreeCache.set(cacheKey, tree);
       }
       return tree;
     })
@@ -255,4 +277,11 @@ export async function getBranchTree(
   }
 
   return request;
+}
+
+export async function getBranchTree(
+  branch: string,
+  signal?: AbortSignal,
+): Promise<GitTreeItem[] | null> {
+  return (await getBranchTreeListing(branch, signal))?.tree ?? null;
 }

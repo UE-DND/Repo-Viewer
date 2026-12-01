@@ -1,11 +1,7 @@
 import { logger } from "@/utils/logging/logger";
-import { getProxyConfig, getRuntimeConfig } from "@/config";
-import { USE_TOKEN_MODE } from "./ProxyConfig";
+import { getProxyConfig, getRuntimeConfig, isTokenMode } from "@/config";
 import { proxyHealthManager } from "./ProxyHealthManager";
 import { ProxyUrlTransformer } from "./ProxyUrlTransformer";
-
-const proxyConfig = getProxyConfig();
-const runtimeConfig = getRuntimeConfig();
 
 const failedProxyServices = new Set<string>();
 
@@ -17,7 +13,10 @@ export function getProxiedUrlSync(url: string): string {
     return "";
   }
 
-  if (runtimeConfig.isDev && !USE_TOKEN_MODE && proxyConfig.urls.length === 0) {
+  const proxyConfig = getProxyConfig();
+  const runtimeConfig = getRuntimeConfig();
+
+  if (runtimeConfig.isDev && !isTokenMode() && proxyConfig.urls.length === 0) {
     return url;
   }
 
@@ -58,6 +57,10 @@ export function markProxyServiceSucceeded(proxyUrl: string): void {
  */
 export function getCurrentProxyService(): string {
   return proxyHealthManager.getBestProxy();
+}
+
+export function getAvailableProxyServices(): string[] {
+  return proxyHealthManager.getAvailableProxies();
 }
 
 /**
