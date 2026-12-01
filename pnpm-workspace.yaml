@@ -14,5 +14,4 @@ overrides:
 allowBuilds:
   dotenv: false
   esbuild: true
-  sharp: true
   skills: false

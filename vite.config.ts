@@ -1,31 +1,14 @@
 import { defineConfig, lazyPlugins, loadEnv } from "vite-plus";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import babel from "@rolldown/plugin-babel";
-import { VitePWA } from "vite-plugin-pwa";
 import * as path from "path";
 import * as http from "http";
 import { fileURLToPath } from "url";
-import { readFileSync, existsSync } from "fs";
-import { createHash } from "crypto";
+import { readFileSync } from "fs";
 import { spawn } from "child_process";
 import { ENV_MAPPING } from "./src/config/constants/index.ts";
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
-const iconSvgPath = path.join(rootDir, "public", "icon.svg");
-
-/** Content hash for busting PWA icon / manifest caches when icon.svg changes. */
-const getPwaIconVersion = (): string => {
-  if (!existsSync(iconSvgPath)) {
-    return "missing";
-  }
-
-  return createHash("sha256").update(readFileSync(iconSvgPath)).digest("hex").slice(0, 8);
-};
-
-const createPwaIconSrc =
-  (version: string) =>
-  (fileName: string): string =>
-    `pwa/${fileName}?v=${version}`;
 
 const colors = {
   reset: "\x1b[0m",
@@ -247,103 +230,10 @@ const runNodeCommand = (args: string[], label: string): Promise<void> =>
 
 const generateBuildArtifacts = async (logger: Logger): Promise<void> => {
   logger.info("Generating build-time artifacts");
-  await runNodeCommand([path.resolve(rootDir, "scripts/generateIcons.mjs")], "generateIcons");
   await runNodeCommand(
     [path.resolve(rootDir, "scripts/generateInitialContent.ts")],
     "generateInitialContent",
   );
-};
-
-const createPwaPlugin = (
-  siteTitle: string,
-  siteDescription: string,
-  baseUrl: string,
-  pwaIconVersion: string,
-) => {
-  const pwaIconSrc = createPwaIconSrc(pwaIconVersion);
-
-  return VitePWA({
-    registerType: "prompt",
-    injectRegister: false,
-    includeAssets: [
-      "icon.svg",
-      "pwa/apple-touch-icon.png",
-      "pwa/pwa-192x192.png",
-      "pwa/pwa-512x512.png",
-    ],
-    manifest: {
-      name: siteTitle,
-      short_name: siteTitle.length > 12 ? siteTitle.slice(0, 12) : siteTitle,
-      description: siteDescription,
-      theme_color: "#055088",
-      background_color: "#F7FAFC",
-      display: "standalone",
-      start_url: baseUrl,
-      scope: baseUrl,
-      icons: [
-        {
-          src: pwaIconSrc("pwa-192x192.png"),
-          sizes: "192x192",
-          type: "image/png",
-        },
-        {
-          src: pwaIconSrc("pwa-512x512.png"),
-          sizes: "512x512",
-          type: "image/png",
-          purpose: "any",
-        },
-        {
-          src: pwaIconSrc("pwa-512x512.png"),
-          sizes: "512x512",
-          type: "image/png",
-          purpose: "maskable",
-        },
-      ],
-    },
-    workbox: {
-      globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2,json,webmanifest}"],
-      globIgnores: ["**/initial-content/manifest.json"],
-      navigateFallback: "index.html",
-      navigateFallbackDenylist: [/^\/api\//],
-      runtimeCaching: [
-        {
-          urlPattern: /^\/api\//,
-          handler: "NetworkOnly",
-        },
-        {
-          urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
-          handler: "StaleWhileRevalidate",
-          options: {
-            cacheName: "google-fonts-stylesheets",
-            expiration: {
-              maxEntries: 10,
-              maxAgeSeconds: 60 * 60 * 24 * 365,
-            },
-            cacheableResponse: {
-              statuses: [0, 200],
-            },
-          },
-        },
-        {
-          urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
-          handler: "CacheFirst",
-          options: {
-            cacheName: "google-fonts-webfonts",
-            expiration: {
-              maxEntries: 30,
-              maxAgeSeconds: 60 * 60 * 24 * 365,
-            },
-            cacheableResponse: {
-              statuses: [0, 200],
-            },
-          },
-        },
-      ],
-    },
-    devOptions: {
-      enabled: false,
-    },
-  });
 };
 
 const createProxyConfig = (requestLogger: ReturnType<typeof createRequestLoggerMiddleware>) => ({
@@ -533,16 +423,6 @@ const createVercelApiHandlerPlugin = (logger: Logger) => ({
   },
 });
 
-const createPwaIconVersionHtmlPlugin = (pwaIconVersion: string) => ({
-  name: "inject-pwa-icon-version",
-  transformIndexHtml: {
-    order: "pre" as const,
-    handler(html: string) {
-      return html.replaceAll("__PWA_ICON_VERSION__", pwaIconVersion);
-    },
-  },
-});
-
 const createBuildArtifactsPlugin = (logger: Logger) => {
   let artifactTask: Promise<void> | null = null;
 
@@ -580,10 +460,6 @@ export default defineConfig(({ mode }) => {
 
   const developerMode = (env.VITE_DEVELOPER_MODE || env.DEVELOPER_MODE) === "true";
   const appBaseUrl = normalizeBaseUrl(env.VITE_BASE_PATH ?? process.env.VITE_BASE_PATH);
-  const pwaSiteTitle = normalizeEnvValue(env.VITE_SITE_TITLE ?? env.SITE_TITLE) ?? "Repo-Viewer";
-  const pwaSiteDescription =
-    normalizeEnvValue(env.VITE_SITE_DESCRIPTION ?? env.SITE_DESCRIPTION) ??
-    "基于MD3设计语言的GitHub仓库浏览应用";
   const logger = createLogger(developerMode);
   const requestLogger = createRequestLoggerMiddleware(logger);
 
@@ -657,19 +533,12 @@ export default defineConfig(({ mode }) => {
     staged: {
       "*": "vp check --fix",
     },
-    plugins: lazyPlugins(() => {
-      const pwaIconVersion = getPwaIconVersion();
-      return [
-        react(),
-        babel({ presets: [reactCompilerPreset()] }),
-        createPwaIconVersionHtmlPlugin(pwaIconVersion),
-        ...(isTestMode ? [] : [createBuildArtifactsPlugin(logger)]),
-        createVercelApiHandlerPlugin(logger),
-        ...(isTestMode
-          ? []
-          : [createPwaPlugin(pwaSiteTitle, pwaSiteDescription, appBaseUrl, pwaIconVersion)]),
-      ];
-    }),
+    plugins: lazyPlugins(() => [
+      react(),
+      babel({ presets: [reactCompilerPreset()] }),
+      ...(isTestMode ? [] : [createBuildArtifactsPlugin(logger)]),
+      createVercelApiHandlerPlugin(logger),
+    ]),
     build: {
       chunkSizeWarningLimit: 2000,
       rolldownOptions: {
