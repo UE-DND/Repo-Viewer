@@ -2,7 +2,7 @@
 
 # Repo-Viewer
 
-基于 Material Design 3设计风格的 GitHub仓库浏览应用
+基于 Material 设计风格的 GitHub 仓库浏览应用
 
 **[Ask DeepWiki](https://deepwiki.com/UE-DND/Repo-Viewer)**
 
@@ -12,15 +12,14 @@
 
 ## 主要功能
 
-- 📁 **仓库浏览**：直观的文件结构导航，同时提供首页文件与文件夹排除选项
-- 🔎 **文件搜索**：基于 GitHub Code Search API 的快速搜索（内容 + 路径），可按分支、路径前缀和扩展名过滤
-- 📄 **文件预览**：多种文件格式预览，目前支持 `Markdown`、 `PDF` 和 `图片`
-- ⬇️ **文件下载**：可下载单个文件或整个文件夹
+- 📁 **仓库浏览**：目录和分支导航，可配置首页展示的文件夹和文件类型
+- 🔎 **文件搜索**：在当前分支按文件名和路径搜索，可限定当前目录及扩展名。实时模式在 GitHub 默认分支额外检索正文
+- 📄 **文件预览**：可分享的 Markdown、文本、图片和 PDF 链接。PDF 由浏览器或 GitHub 查看器打开
+- ⬇️ **文件下载**：支持单文件下载。目录操作菜单可将该版本中站点可见的文件打包成 ZIP，出错时提示失败。固定资料包可在发布时提前生成 ZIP
 
 ## 部署指南
 
-> [!IMPORTANT]
-> Repo-Viewer 深度适配 Vercel，强烈推荐使用 Vercel 部署
+公开资料站建议使用静态快照部署。需要实时读取 GitHub 内容的站点可使用 Vercel API 模式。
 
 ### 环境变量配置
 
@@ -47,22 +46,20 @@
    - 点击 `Deploy` 按钮
    - Vercel 将自动构建和部署你的应用
 
-## 数据收集
+### 使用纯静态 / 混合模式部署（GitHub Pages / Cloudflare Pages）
 
-Repo-Viewer 在 Vercel 部署时默认启用以下观测能力：
+无需 GitHub PAT 与 Vercel Serverless，即可像 MkDocs 一样构建为可托管在任意静态平台的仓库浏览器：
 
-- **Web Analytics**：页面访问与流量分析
-- **Speed Insights**：Core Web Vitals 性能指标
-- **前端错误事件**：生产环境下 `logger.error` 会以 `app_error` 自定义事件上报至 Vercel Analytics
+```bash
+# 本地 Git 仓库直接构建纯静态产物（默认 2MB 以上大文件自动由访客本机 IP 直连 raw.githubusercontent.com）
+DATA_MODE=static vp build
 
-本地开发与非 Vercel 环境中，上述 SDK 会自动 no-op，不影响调试体验。控制台日志仍由 `DEVELOPER_MODE` / `CONSOLE_LOGGING` 控制。
+# 可选：打包多个分支、子路径部署并自定义阈值
+DATA_MODE=static STATIC_BRANCHES=master,dev STATIC_MAX_FILE_SIZE=2MB VITE_BASE_PATH=/Repo-Viewer/ vp build
+```
 
-## 为 Repo Viewer 贡献代码
-
-此项目已进入稳定阶段，本人将不再花过多精力维护。若发现已知的问题，欢迎任何形式的贡献！无论是修复错误、改进功能，还是提升代码质量，我们都非常欢迎您的参与。
-
-> [!IMPORTANT]
-> 提交贡献前，推荐阅读 [CONTRIBUTING.md](CONTRIBUTING.md) 以了解建议的代码规范和提交流程。
+- 构建产物位于 `dist/`，自动附带 `404.html`（SPA 深链恢复）与 `.nojekyll`，可直接部署至 GitHub Pages（仓库内已提供 [deploy-pages.yml](.github/workflows/deploy-pages.yml) 工作流模板）、Cloudflare Pages 或 Nginx。
+- 若仅需从本地普通目录或远端公开仓库 Tarball 构建，可通过 `STATIC_SOURCE=local|remote` 与 `STATIC_SOURCE_DIR` 控制（详见 [.env.example](.env.example)）。
 
 ## 许可证
 
