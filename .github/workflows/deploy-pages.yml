@@ -3,20 +3,19 @@ name: Deploy Static Repo-Viewer to GitHub Pages
 on:
   workflow_dispatch:
     inputs:
-      branches:
-        description: "Comma-separated branches to bundle (defaults to repository default branch)"
+      repo:
+        description: "Optional external GitHub repository (owner/repo; defaults to current repository)"
+        type: string
+        required: false
+        default: ""
+      branch:
+        description: "Branch to publish (defaults to the target repository's default branch)"
+        type: string
         required: false
         default: ""
       max_file_size:
-        description: "Max file size to bundle locally (larger files use visitor-IP raw fallback)"
-        required: false
-        default: "2MB"
-      target_owner:
-        description: "Optional external GitHub repository owner (defaults to current repository)"
-        required: false
-        default: ""
-      target_repo:
-        description: "Optional external GitHub repository name (defaults to current repository)"
+        description: "Optional max file size to bundle locally (e.g. 2MB; empty uses repo-viewer.config.json)"
+        type: string
         required: false
         default: ""
   # 如需每次推送到默认分支时自动部署，可取消下面注释：
@@ -39,7 +38,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # The selected branches and repository default may differ from the workflow ref.
+          # The branch to publish may differ from the workflow ref.
           fetch-depth: 0
 
       - name: Setup Vite+
@@ -55,13 +54,12 @@ jobs:
       - name: Build static site
         env:
           DATA_MODE: static
-          VITE_BASE_PATH: /${{ github.event.repository.name }}/
-          GITHUB_REPO_OWNER: ${{ inputs.target_owner || github.repository_owner }}
-          GITHUB_REPO_NAME: ${{ inputs.target_repo || github.event.repository.name }}
-          GITHUB_REPO_BRANCH: ${{ !inputs.target_owner && !inputs.target_repo && github.event.repository.default_branch || '' }}
-          STATIC_SOURCE: ${{ (inputs.target_owner || inputs.target_repo) && 'remote' || 'local' }}
-          STATIC_BRANCHES: ${{ inputs.branches }}
-          STATIC_MAX_FILE_SIZE: ${{ inputs.max_file_size || '2MB' }}
+          BASE_PATH: /${{ github.event.repository.name }}/
+          GITHUB_REPO: ${{ inputs.repo || github.repository }}${{ inputs.branch && format('@{0}', inputs.branch) || (!inputs.repo && format('@{0}', github.event.repository.default_branch)) || '' }}
+          STATIC_SOURCE: ${{ inputs.repo && 'remote' || 'local' }}
+          STATIC_MAX_FILE_SIZE: ${{ inputs.max_file_size }}
+          DOWNLOAD_PROXY_URL: ${{ vars.DOWNLOAD_PROXY_URL }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: vp build
 
       - name: Upload Pages artifact

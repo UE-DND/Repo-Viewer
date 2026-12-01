@@ -9,7 +9,6 @@ import axios from "axios";
 import { getGithubConfig, isStaticDataMode } from "@/config";
 
 import * as ContentServiceModule from "./github/core/content/service";
-import * as AuthModule from "./github/core/Auth";
 import * as ConfigModule from "./github/core/Config";
 import { staticDataProvider } from "./github/providers";
 import type { RepoMetadata } from "./github/providers";
@@ -145,11 +144,6 @@ export const GitHub = {
   Cache: {
     clearCache: (...args: Parameters<ClearCachesModule["clearCaches"]>) =>
       loadClearCaches().then(({ clearCaches }) => clearCaches(...args)),
-  },
-
-  Auth: {
-    getTokenCount: AuthModule.getTokenCount,
-    hasToken: AuthModule.hasToken,
   },
 
   Proxy: {

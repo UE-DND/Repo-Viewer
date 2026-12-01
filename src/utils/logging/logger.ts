@@ -1,9 +1,8 @@
 import { shouldLog } from "./filters";
 import type { CoreLogLevel, Logger } from "./types";
-import { configManager, getDeveloperConfig, type Config } from "@/config";
+import { configManager, getLoggingConfig, type LogLevel } from "@/config";
 
-type DeveloperConfig = Config["developer"];
-let developerConfig: DeveloperConfig = getDeveloperConfig();
+let configuredLevel: LogLevel = getLoggingConfig().level;
 
 const nativeConsole: Console | undefined =
   typeof globalThis.console === "object" ? globalThis.console : undefined;
@@ -15,16 +14,8 @@ const MAP: Record<CoreLogLevel, keyof Console> = {
   error: "error",
 };
 
-function isConsoleEnabled(config: DeveloperConfig): boolean {
-  return config.mode || config.consoleLogging;
-}
-
 function emit(level: CoreLogLevel, args: unknown[]): void {
-  if (!isConsoleEnabled(developerConfig)) {
-    return;
-  }
-
-  if (!shouldLog(level, developerConfig)) {
+  if (!shouldLog(level, configuredLevel)) {
     return;
   }
 
@@ -47,7 +38,7 @@ function emit(level: CoreLogLevel, args: unknown[]): void {
 }
 
 configManager.onConfigChange((next) => {
-  developerConfig = next.developer;
+  configuredLevel = next.logging.level;
 });
 
 export const logger: Logger = {

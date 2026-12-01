@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useState } from "react";
-import { getDataConfig, isTokenMode } from "@/config";
+import { getDataConfig } from "@/config";
 import { useI18n } from "@/contexts/I18nContext";
 import { GitHub } from "@/services/github";
 import { isBundledStaticAssetUrl } from "@/services/github/providers";
@@ -93,8 +93,7 @@ export function useFilePreview(
   if (type === "image" && downloadUrl) {
     const imagePreviewUrl = isBundledStaticAssetUrl(downloadUrl)
       ? downloadUrl
-      : (GitHub.Proxy.transformImageUrl(downloadUrl, item.path, isTokenMode(), branch) ??
-        downloadUrl);
+      : (GitHub.Proxy.transformImageUrl(downloadUrl, item.path, branch) ?? downloadUrl);
     return { ...emptyPreview, previewingImageItem: item, imagePreviewUrl };
   }
   if (type === "markdown" || type === "text") {

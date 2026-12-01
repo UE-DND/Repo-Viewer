@@ -1,0 +1,25 @@
+{
+  "$schema": "./repo-viewer.schema.json",
+  "site": {
+    "title": "Repo-Viewer",
+    "description": "基于MD3设计语言的GitHub仓库浏览应用",
+    "keywords": ["GitHub", "仓库", "浏览器", "代码", "查看器"],
+    "ogImage": "/icon.svg",
+    "footerLeftText": ""
+  },
+  "homepage": {
+    "allowedFolders": [],
+    "allowedFileTypes": []
+  },
+  "download": {
+    "hideFolders": []
+  },
+  "preview": {
+    "maxTextSize": "10MB"
+  },
+  "static": {
+    "maxFileSize": "2MB",
+    "remoteExtensions": [],
+    "exclude": []
+  }
+}

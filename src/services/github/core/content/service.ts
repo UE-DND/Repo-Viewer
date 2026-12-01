@@ -5,16 +5,14 @@ import type { GitHubContent, InitialContentHydrationPayload } from "@/types";
 import { logger } from "@/utils/logging/logger";
 import { createAbortError, isAbortError } from "@/utils/network/abort";
 
-import { RequestBatcher } from "../../RequestBatcher";
-import { getForceServerProxy } from "../../config/ProxyForceManager";
 import { getStaticSnapshotId, staticDataProvider } from "../../providers";
 import { safeValidateGitHubContentsResponse } from "../../schemas/apiSchemas";
 import {
   filterAndNormalizeGitHubContents,
   transformGitHubContentsResponse,
 } from "../../schemas/dataTransformers";
-import { getAuthHeaders, handleApiError } from "../Auth";
-import { getApiUrl, getCurrentBranch } from "../Config";
+import { handleApiError } from "../apiError";
+import { getCurrentBranch } from "../Config";
 import { getCurrentProxyService } from "../../proxy/ProxyService";
 import { ProxyUrlTransformer } from "../../proxy/ProxyUrlTransformer";
 import {
@@ -40,16 +38,6 @@ import {
   isOfflineEnvironment,
 } from "@/utils/network/apiResponseGuards";
 
-/**
- * 内容服务入口
- *
- * @remarks
- * 对外暴露获取目录/文件内容、批处理器控制以及首屏注水注册逻辑。
- * 内部通过分层模块（缓存、注水、工具函数）协作，实现可维护的 GitHub 内容加载流水线。
- */
-
-const batcher = new RequestBatcher();
-
 type ContentSource = "cache" | "hydration" | "network";
 
 interface GetContentsOptions {
@@ -61,18 +49,7 @@ interface GetContentsOptions {
 
 /**
  * 获取目录内容。
- *
- * @param path - 仓库内目录路径，空字符串表示根目录
- * @param signal - 可选中断信号，用于取消正在执行的请求
- * @param options
- * @returns 解析后的 GitHub 内容数组
- *
- * @remarks
- * 流程：
- * 1. 确保缓存模块已初始化；
- * 2. 优先命中缓存或首屏注水数据；
- * 3. 根据配置选择服务端代理或直连 GitHub；
- * 4. 对响应进行 Schema 验证、标准化与缓存落盘。
+ * API 模式统一走 `/api/github` 服务端代理，静态模式走构建期快照。
  */
 export async function getContents(
   path: string,
@@ -109,60 +86,20 @@ export async function getContents(
 
   try {
     if (staticMode) {
-      // The branch index also resolves bundled assets referenced by directory entries.
       const contents = await staticDataProvider.getContents(path, branch, signal);
       options?.onSource?.("network");
       return contents;
     }
 
-    let rawData: unknown;
-
-    if (getForceServerProxy()) {
-      const query = new URLSearchParams();
-      query.set("action", "getContents");
-      query.set("path", path);
-      query.set("branch", branch);
-      const { data } = await axios.get<unknown>(
-        `/api/github?${query.toString()}`,
-        signal !== undefined ? { signal } : undefined,
-      );
-      rawData = data;
-      logger.debug(`通过服务端API获取内容: ${path}`);
-    } else {
-      const apiUrl = getApiUrl(path, branch);
-
-      rawData = await batcher.enqueue<unknown>(
-        apiUrl,
-        async () => {
-          logger.debug(`API请求: ${apiUrl}`);
-          const requestInit: RequestInit = {
-            method: "GET",
-            headers: getAuthHeaders(),
-          };
-
-          if (signal !== undefined) {
-            requestInit.signal = signal;
-          }
-
-          const result = await fetch(apiUrl, requestInit);
-
-          if (!result.ok) {
-            throw handleApiError(result, apiUrl);
-          }
-
-          const json: unknown = await result.json();
-          return json;
-        },
-        {
-          priority: "high",
-          method: "GET",
-          headers: getAuthHeaders() as Record<string, string>,
-          fingerprintCache: forceRefresh ? "bypass" : "use",
-        },
-      );
-
-      logger.debug(`直接请求GitHub API获取内容: ${path}`);
-    }
+    const query = new URLSearchParams();
+    query.set("action", "getContents");
+    query.set("path", path);
+    query.set("branch", branch);
+    const { data: rawData } = await axios.get<unknown>(
+      `/api/github?${query.toString()}`,
+      signal !== undefined ? { signal } : undefined,
+    );
+    logger.debug(`通过服务端API获取内容: ${path}`);
 
     assertGitHubContentsPayload(rawData);
     // GitHub's Contents API can return at most 1,000 entries for a directory.
@@ -206,13 +143,6 @@ export async function getContents(
 
 /**
  * 获取文件内容。
- *
- * @param fileUrl - GitHub 原始文件或代理文件的 URL
- * @param signal - 可选中断信号，用于取消正在执行的请求
- * @returns 文件文本内容
- *
- * @remarks
- * 同样优先尝试缓存与首屏注水数据，其次根据环境选择代理策略，统一处理失败日志与错误信息。
  */
 export async function getFileContent(
   fileUrl: string,
@@ -248,6 +178,7 @@ export async function getFileContent(
     if (isOfflineEnvironment()) {
       throw createOfflineContentError("获取文件内容失败");
     }
+
     const fetchTextByUrl = async (targetUrl: string): Promise<string> => {
       const response = await fetch(targetUrl, signal !== undefined ? { signal } : undefined);
       if (!response.ok) {
@@ -268,10 +199,6 @@ export async function getFileContent(
     } catch (directError) {
       if (isAbortError(directError)) {
         throw createAbortError("Request aborted");
-      }
-
-      if (!getForceServerProxy()) {
-        throw directError;
       }
 
       const serverApiUrl =
@@ -300,19 +227,6 @@ export async function getFileContent(
   }
 }
 
-/**
- * 清空批处理器缓存，便于调试或强制刷新请求。
- */
-export function clearBatcherCache(): void {
-  batcher.clearCache();
-}
-
-/**
- * 注册首屏注水数据。
- *
- * @param payload - 首屏注水载荷，可为空
- * @returns void
- */
 export const hydrateInitialContent: (
   payload: InitialContentHydrationPayload | null | undefined,
 ) => void = hydratePayload;

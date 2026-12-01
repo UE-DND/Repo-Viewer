@@ -2,13 +2,9 @@ import { createHash, randomUUID } from "crypto";
 import fs from "fs";
 import path from "path";
 
-import {
-  DEFAULT_STATIC_MAX_FILE_SIZE,
-  parseByteSize,
-  toSafeBranchKey,
-} from "../src/shared/staticSnapshot.ts";
+import { resolveStaticBuildConfig } from "../src/shared/repoConfig.ts";
+import { toSafeBranchKey } from "../src/shared/staticSnapshot.ts";
 import type {
-  StaticBranchManifestEntry,
   StaticBranchTreePayload,
   StaticRepoManifest,
   StaticTreeEntry,
@@ -20,8 +16,6 @@ import {
   readRemoteDefaultBranch,
   readRemoteTarballBranch,
   type BranchSnapshotBuildResult,
-  type RemoteRefStrategy,
-  type StaticSourceOption,
 } from "./static/sources.ts";
 import {
   createStaticSnapshotStage,
@@ -29,44 +23,12 @@ import {
   publishStaticSnapshot,
   resolveStaticOutputPath,
 } from "./static/output.ts";
-import {
-  collectTokens,
-  loadEnvFiles,
-  parseBoolean,
-  parseList,
-  resolveEnvValue,
-} from "./utils/env.ts";
+import { collectTokens, loadEnvFiles, loadRepoViewerConfigFile } from "./utils/env.ts";
 import { resolveRepoRoot } from "./utils/paths.ts";
 
 const rootDir = resolveRepoRoot(import.meta.url);
 if (process.argv[2] !== "--vite-env") {
   loadEnvFiles(rootDir);
-}
-
-function parseSourceOption(raw: string): StaticSourceOption {
-  const normalized = raw.trim().toLowerCase();
-  if (normalized === "local" || normalized === "remote") {
-    return normalized;
-  }
-  return "auto";
-}
-
-function parseRemoteRefStrategy(raw: string): RemoteRefStrategy {
-  return raw.trim().toLowerCase() === "branch" ? "branch" : "commit";
-}
-
-function parseCommaList(raw: string): string[] {
-  if (raw.trim().length === 0) {
-    return [];
-  }
-  return Array.from(
-    new Set(
-      raw
-        .split(",")
-        .map((item) => item.trim())
-        .filter((item) => item.length > 0),
-    ),
-  );
 }
 
 function synthesizeDirectoryEntries(
@@ -132,60 +94,43 @@ function formatBytes(bytes: number): string {
 }
 
 async function run(): Promise<void> {
-  const staticBasePath = resolveStaticOutputPath(
-    resolveEnvValue(["VITE_STATIC_BASE_PATH", "STATIC_BASE_PATH"], "/static-repo"),
-  );
+  const fileConfig = loadRepoViewerConfigFile(rootDir);
+  const buildConfig = resolveStaticBuildConfig({ env: process.env, fileConfig });
+
+  const staticBasePath = resolveStaticOutputPath(buildConfig.staticBasePath);
   const publicDir = path.join(rootDir, "public");
   const previousOutputs = findStaticSnapshotOutputs(publicDir);
 
-  const sourceOption = parseSourceOption(resolveEnvValue(["STATIC_SOURCE"], "auto"));
-  const sourceDirRaw = resolveEnvValue(["STATIC_SOURCE_DIR"], "");
+  const sourceSpec = buildConfig.source;
+  const sourceDirRaw = sourceSpec.mode === "local" ? (sourceSpec.dir ?? "") : "";
   const sourceDir = sourceDirRaw !== "" ? path.resolve(rootDir, sourceDirRaw) : rootDir;
-  const useWorktree = parseBoolean(resolveEnvValue(["STATIC_GIT_WORKTREE"], "false"), false);
-  const maxFileSize = parseByteSize(
-    resolveEnvValue(["STATIC_MAX_FILE_SIZE"], ""),
-    DEFAULT_STATIC_MAX_FILE_SIZE,
-    { min: 0 },
-  );
-  const remoteRefStrategy = parseRemoteRefStrategy(
-    resolveEnvValue(["STATIC_REMOTE_REF_STRATEGY"], "commit"),
-  );
-  const remoteExtensions = new Set(
-    parseList(resolveEnvValue(["STATIC_REMOTE_EXTENSIONS"], "")).map((ext) =>
-      ext.replace(/^\./u, "").toLowerCase(),
-    ),
-  );
-  const excludePatterns = parseCommaList(resolveEnvValue(["STATIC_EXCLUDE_PATTERNS"], ""));
+  const useWorktree = sourceSpec.mode === "local" && sourceSpec.worktree;
+  const maxFileSize = buildConfig.maxFileSize;
+  const remoteRefStrategy = buildConfig.remoteRefStrategy;
+  const remoteExtensions = new Set(buildConfig.remoteExtensions);
+  const excludePatterns = [...buildConfig.excludePatterns];
   const tokens = collectTokens();
 
   const localGitInfo = await inferGitRepoInfo(sourceDir);
-  const configuredOwner = resolveEnvValue(["VITE_GITHUB_REPO_OWNER", "GITHUB_REPO_OWNER"], "");
-  const configuredRepo = resolveEnvValue(["VITE_GITHUB_REPO_NAME", "GITHUB_REPO_NAME"], "");
-  const configuredDefaultBranch = resolveEnvValue(
-    ["VITE_GITHUB_REPO_BRANCH", "GITHUB_REPO_BRANCH"],
-    "",
-  );
+  const configuredRepo = buildConfig.repo;
 
-  const owner = configuredOwner !== "" ? configuredOwner : (localGitInfo?.owner ?? "");
-  const repo = configuredRepo !== "" ? configuredRepo : (localGitInfo?.name ?? "");
+  const owner = configuredRepo?.owner ?? localGitInfo?.owner ?? "";
+  const repo = configuredRepo?.name ?? localGitInfo?.name ?? "";
   if (owner === "" || repo === "") {
     throw new Error(
-      "[static-snapshot] Missing GITHUB_REPO_OWNER or GITHUB_REPO_NAME (and unable to infer from git origin).",
+      "[static-snapshot] Missing GITHUB_REPO (and unable to infer from git origin). Set GITHUB_REPO=owner/repo or repo in repo-viewer.config.json.",
     );
   }
 
-  const configuredBranches = parseCommaList(resolveEnvValue(["STATIC_BRANCHES"], ""));
   const hasGitDir = localGitInfo !== null;
   let targetSource: "local-git" | "local-dir" | "remote-tarball";
 
-  if (sourceOption === "remote") {
+  if (sourceSpec.mode === "remote") {
     targetSource = "remote-tarball";
-  } else if (sourceDirRaw !== "") {
-    if (!fs.existsSync(sourceDir)) {
-      throw new Error(`[static-snapshot] STATIC_SOURCE_DIR does not exist: ${sourceDir}`);
+  } else if (sourceSpec.mode === "local") {
+    if (sourceDirRaw !== "" && !fs.existsSync(sourceDir)) {
+      throw new Error(`[static-snapshot] STATIC_SOURCE directory does not exist: ${sourceDir}`);
     }
-    targetSource = hasGitDir && !useWorktree ? "local-git" : "local-dir";
-  } else if (sourceOption === "local") {
     targetSource = hasGitDir && !useWorktree ? "local-git" : "local-dir";
   } else {
     const matchesOrigin =
@@ -196,25 +141,21 @@ async function run(): Promise<void> {
       localGitInfo.name.toLowerCase() === repo.toLowerCase();
 
     targetSource =
-      hasGitDir && (matchesOrigin || (configuredOwner === "" && configuredRepo === ""))
-        ? useWorktree
-          ? "local-dir"
-          : "local-git"
-        : "remote-tarball";
+      hasGitDir && (matchesOrigin || configuredRepo === null) ? "local-git" : "remote-tarball";
   }
 
-  const defaultBranch =
-    configuredDefaultBranch !== ""
-      ? configuredDefaultBranch
+  const configuredBranch = configuredRepo?.branch ?? "";
+  const branch =
+    configuredBranch !== ""
+      ? configuredBranch
       : targetSource === "remote-tarball"
-        ? (configuredBranches[0] ?? (await readRemoteDefaultBranch(owner, repo, tokens)))
+        ? await readRemoteDefaultBranch(owner, repo, tokens)
         : (targetSource === "local-dir" ? localGitInfo?.checkoutBranch : localGitInfo?.branch) ||
           "main";
-  const branches = configuredBranches.length > 0 ? configuredBranches : [defaultBranch];
   if (
     targetSource === "local-dir" &&
-    (branches.length !== 1 ||
-      (localGitInfo !== null && branches[0] !== localGitInfo.checkoutBranch))
+    localGitInfo !== null &&
+    branch !== localGitInfo.checkoutBranch
   ) {
     throw new Error(
       "[static-snapshot] The local directory source can package only its checked-out branch.",
@@ -235,74 +176,52 @@ async function run(): Promise<void> {
 
     const generatedAt = new Date().toISOString();
     const snapshotVersion = randomUUID();
-    const branchEntries = new Map<string, StaticBranchManifestEntry>();
-    const usedBranchKeys = new Set<string>();
+    const branchKey = toSafeBranchKey(branch);
+    const filesOutputDir = path.join(stage, "files", snapshotVersion, branchKey);
+    const branchTreeFile = path.join(stage, "branches", snapshotVersion, branchKey, "tree.json");
+    const treeUrlPath = `${staticBasePath}/branches/${snapshotVersion}/${branchKey}/tree.json`;
 
-    for (const branch of branches) {
-      const branchKey = toSafeBranchKey(branch);
-      if (usedBranchKeys.has(branchKey)) {
-        throw new Error(`[static-snapshot] Output path conflict for branch "${branch}".`);
-      }
-      usedBranchKeys.add(branchKey);
-      const filesOutputDir = path.join(stage, "files", snapshotVersion, branchKey);
-      const branchTreeFile = path.join(stage, "branches", snapshotVersion, branchKey, "tree.json");
-      const treeUrlPath = `${staticBasePath}/branches/${snapshotVersion}/${branchKey}/tree.json`;
+    const readerOptions = {
+      branch,
+      owner,
+      repo,
+      filesUrlPath: `${staticBasePath}/files/${snapshotVersion}/${branchKey}`,
+      maxFileSize,
+      remoteExtensions,
+      excludePatterns,
+      remoteRefStrategy,
+      filesOutputDir,
+    };
 
-      const readerOptions = {
-        branch,
-        owner,
-        repo,
-        filesUrlPath: `${staticBasePath}/files/${snapshotVersion}/${branchKey}`,
-        maxFileSize,
-        remoteExtensions,
-        excludePatterns,
-        remoteRefStrategy,
-        filesOutputDir,
-      };
-
-      let buildResult: BranchSnapshotBuildResult;
-      if (targetSource === "local-git") {
-        buildResult = await readLocalGitBranch(sourceDir, readerOptions);
-      } else if (targetSource === "local-dir") {
-        buildResult = await readLocalDirectoryBranch(sourceDir, readerOptions);
-      } else {
-        buildResult = await readRemoteTarballBranch(readerOptions, tokens);
-      }
-
-      const entries = synthesizeDirectoryEntries(buildResult.entries, owner, repo, branch);
-      const treePayload: StaticBranchTreePayload = {
-        version: 1,
-        generatedAt,
-        branch,
-        branchKey,
-        ...(buildResult.commitSha !== undefined ? { commitSha: buildResult.commitSha } : {}),
-        entries,
-      };
-
-      await fs.promises.mkdir(path.dirname(branchTreeFile), { recursive: true });
-      await fs.promises.writeFile(branchTreeFile, serializeJson(treePayload), "utf8");
-
-      branchEntries.set(branch, {
-        branchKey,
-        ...(buildResult.commitSha !== undefined ? { commitSha: buildResult.commitSha } : {}),
-        treePath: treeUrlPath,
-        fileCount: buildResult.fileCount,
-        bundledCount: buildResult.bundledCount,
-        remoteCount: buildResult.remoteCount,
-        lfsCount: buildResult.lfsCount,
-        bundledBytes: buildResult.bundledBytes,
-      });
-
-      console.log(
-        `[static-snapshot] ${branch} (${buildResult.sourceKind}): ${buildResult.fileCount.toString()} files ` +
-          `(${buildResult.bundledCount.toString()} bundled [${formatBytes(buildResult.bundledBytes)}], ` +
-          `${buildResult.remoteCount.toString()} remote, ${buildResult.lfsCount.toString()} lfs)`,
-      );
+    let buildResult: BranchSnapshotBuildResult;
+    if (targetSource === "local-git") {
+      buildResult = await readLocalGitBranch(sourceDir, readerOptions);
+    } else if (targetSource === "local-dir") {
+      buildResult = await readLocalDirectoryBranch(sourceDir, readerOptions);
+    } else {
+      buildResult = await readRemoteTarballBranch(readerOptions, tokens);
     }
 
-    const effectiveDefaultBranch = branches.includes(defaultBranch)
-      ? defaultBranch
-      : (branches[0] ?? defaultBranch);
+    const entries = synthesizeDirectoryEntries(buildResult.entries, owner, repo, branch);
+    const commitMetadata =
+      buildResult.commitSha !== undefined ? { commitSha: buildResult.commitSha } : {};
+    const treePayload: StaticBranchTreePayload = {
+      version: 1,
+      generatedAt,
+      branch,
+      branchKey,
+      ...commitMetadata,
+      entries,
+    };
+
+    await fs.promises.mkdir(path.dirname(branchTreeFile), { recursive: true });
+    await fs.promises.writeFile(branchTreeFile, serializeJson(treePayload), "utf8");
+
+    console.log(
+      `[static-snapshot] ${branch} (${buildResult.sourceKind}): ${buildResult.fileCount.toString()} files ` +
+        `(${buildResult.bundledCount.toString()} bundled [${formatBytes(buildResult.bundledBytes)}], ` +
+        `${buildResult.remoteCount.toString()} remote, ${buildResult.lfsCount.toString()} lfs)`,
+    );
 
     const manifest: StaticRepoManifest = {
       version: 1,
@@ -312,9 +231,20 @@ async function run(): Promise<void> {
       repo: {
         owner,
         name: repo,
-        defaultBranch: effectiveDefaultBranch,
+        defaultBranch: branch,
       },
-      branches: Object.fromEntries(branchEntries),
+      branches: {
+        [branch]: {
+          branchKey,
+          ...commitMetadata,
+          treePath: treeUrlPath,
+          fileCount: buildResult.fileCount,
+          bundledCount: buildResult.bundledCount,
+          remoteCount: buildResult.remoteCount,
+          lfsCount: buildResult.lfsCount,
+          bundledBytes: buildResult.bundledBytes,
+        },
+      },
     };
 
     await fs.promises.writeFile(path.join(stage, "manifest.json"), serializeJson(manifest), "utf8");

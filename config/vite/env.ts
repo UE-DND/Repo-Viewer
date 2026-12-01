@@ -1,58 +1,48 @@
 import { readFileSync } from "fs";
 import * as path from "path";
-import { ENV_MAPPING } from "../../src/config/constants/index";
+import {
+  REPO_VIEWER_CONFIG_FILENAME,
+  validateRepoViewerFileConfig,
+  type RepoViewerFileConfig,
+} from "../../src/shared/repoConfig";
 
-const MAX_PAT_NUMBER = 10;
-
-export const normalizeEnvValue = (value: unknown): string | undefined => {
-  if (typeof value !== "string") {
-    return undefined;
+/**
+ * Loads and validates optional `repo-viewer.config.json` from the repository root.
+ * Returns `null` when the file does not exist; throws on invalid JSON or schema errors.
+ */
+export const loadRepoViewerConfigFile = (rootDir: string): RepoViewerFileConfig | null => {
+  const configPath = path.resolve(rootDir, REPO_VIEWER_CONFIG_FILENAME);
+  let rawText: string;
+  try {
+    rawText = readFileSync(configPath, "utf-8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return null;
+    }
+    throw error;
   }
 
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : undefined;
-};
-
-export const normalizeBaseUrl = (value: string | undefined): string => {
-  const trimmed = value?.trim() ?? "";
-
-  if (trimmed === "" || trimmed === "/") {
-    return "/";
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(`[config] Failed to parse ${REPO_VIEWER_CONFIG_FILENAME}: ${message}`);
   }
 
-  const withLeadingSlash = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
-  return withLeadingSlash.endsWith("/") ? withLeadingSlash : `${withLeadingSlash}/`;
+  return validateRepoViewerFileConfig(parsed);
 };
 
 /**
- * Sync plain environment keys to their `VITE_` counterparts for Vite client exposure.
- * Skips syncing `GITHUB_PAT*` -> `VITE_GITHUB_PAT*` in production-like builds so server
- * tokens are never embedded into client bundles.
+ * Populates Node `process.env` from loaded `.env` entries for local dev/preview
+ * middleware (`/api/github`) without overriding explicit shell variables and
+ * without exposing any keys to client `import.meta.env`.
  */
-export const applyEnvMappingForVite = (
-  env: Record<string, string | undefined>,
-  isProdLike: boolean,
-): void => {
-  const syncKey = (plainKey: string, viteKey: string) => {
-    const plainValue = normalizeEnvValue(env[plainKey] ?? process.env[plainKey]);
-    const viteValue = normalizeEnvValue(env[viteKey] ?? process.env[viteKey]);
-    if (viteValue === undefined && plainValue !== undefined) {
-      env[viteKey] = plainValue;
-      process.env[viteKey] = plainValue;
+export const applyDevServerProcessEnv = (env: Record<string, string | undefined>): void => {
+  for (const [key, value] of Object.entries(env)) {
+    if (process.env[key] === undefined && value !== undefined) {
+      process.env[key] = value;
     }
-  };
-
-  Object.entries(ENV_MAPPING).forEach(([plainKey, viteKey]) => {
-    syncKey(plainKey, viteKey);
-  });
-
-  if (isProdLike) {
-    return;
-  }
-
-  syncKey("GITHUB_PAT", "VITE_GITHUB_PAT");
-  for (let index = 1; index <= MAX_PAT_NUMBER; index += 1) {
-    syncKey(`GITHUB_PAT${index}`, `VITE_GITHUB_PAT${index}`);
   }
 };
 

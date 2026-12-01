@@ -6,6 +6,7 @@ import type { VercelRequest, VercelResponse } from "@vercel/node";
 import type { Connect, Plugin } from "vite";
 import { loadEnv } from "vite-plus";
 import { findStaticSnapshotOutputs } from "../../scripts/static/output";
+import { REPO_VIEWER_CONFIG_FILENAME } from "../../src/shared/repoConfig";
 import { generate404Html } from "../../src/shared/spaRedirect";
 import { viteLogColors, type ViteLogger } from "./logger";
 
@@ -248,6 +249,27 @@ const createGithubApiMiddleware =
       }
     }
   };
+
+/** Restart Vite dev server when `repo-viewer.config.json` changes. */
+export const createConfigWatchPlugin = (rootDir: string, logger: ViteLogger): Plugin => {
+  const configPath = path.resolve(rootDir, REPO_VIEWER_CONFIG_FILENAME);
+
+  return {
+    name: "repo-viewer-config-watch",
+    configureServer(server) {
+      server.watcher.add(configPath);
+      const handleConfigChange = (changedPath: string): void => {
+        if (path.resolve(changedPath) === configPath) {
+          logger.info(`${REPO_VIEWER_CONFIG_FILENAME} changed, restarting Vite server...`);
+          void server.restart();
+        }
+      };
+      server.watcher.on("change", handleConfigChange);
+      server.watcher.on("add", handleConfigChange);
+      server.watcher.on("unlink", handleConfigChange);
+    },
+  };
+};
 
 /** Mount the `/api/github` Vercel handler in Vite dev and preview servers. */
 export const createVercelApiHandlerPlugin = (logger: ViteLogger): Plugin => {

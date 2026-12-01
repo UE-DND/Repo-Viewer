@@ -1,12 +1,9 @@
-import { useEffect } from "react";
 import { AppBar, Toolbar, Typography, Box, useTheme, Collapse } from "@mui/material";
 import { LazyMotion, domAnimation } from "framer-motion";
 import { AppContextProvider, useContentContext } from "@/contexts/unified";
 import MainContent from "@/components/layout/MainContent";
 import ToolbarButtons from "@/components/layout/ToolbarButtons";
 import { getSiteConfig } from "@/config";
-import { GitHub } from "@/services/github";
-import { logger } from "@/utils/logging/logger";
 import { isPlainLinkClick } from "@/utils/routing/urlManager";
 import { useScrollVisibility } from "@/hooks/useScrollVisibility";
 import Footer from "@/components/layout/Footer";
@@ -17,31 +14,12 @@ import { OfflineStatusBanner } from "@/components/ui/OfflineStatusBanner";
  * 应用主组件
  *
  * 应用的根组件，包含顶部导航栏、主内容区和页脚。
- * 处理标题点击、滚动监听和token状态检查。
  */
 const App = () => {
   const theme = useTheme();
 
   // 使用自定义 Hook 监听滚动位置
   const showBreadcrumbInToolbar = useScrollVisibility(100);
-
-  // 启动时检查token状态
-  useEffect(() => {
-    // 在控制台显示token状态
-    const tokenCount = GitHub.Auth.getTokenCount();
-    const hasTokenFlag = GitHub.Auth.hasToken();
-    logger.info(
-      `GitHub Token状态: ${hasTokenFlag ? "已配置" : "未配置"}, Token数量: ${tokenCount.toString()}`,
-    );
-
-    // 此日志仅供本地开发环境使用，部署至平台后无法检测环境变量
-    if (!hasTokenFlag) {
-      logger.warn(
-        "未检测到GitHub Token，API搜索功能可能受限。请考虑配置Token以获取更好的搜索体验。",
-      );
-      logger.info("Configure GitHub tokens via env (GITHUB_PAT / VITE_GITHUB_PAT).");
-    }
-  }, []);
 
   return (
     <>

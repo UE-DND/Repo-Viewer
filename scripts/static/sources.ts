@@ -18,7 +18,6 @@ import { parseTarStream } from "./tarReader.ts";
 
 const execFileAsync = promisify(execFile);
 
-export type StaticSourceOption = "auto" | "local" | "remote";
 export type RemoteRefStrategy = "commit" | "branch";
 
 export interface StaticSourceReaderOptions {
