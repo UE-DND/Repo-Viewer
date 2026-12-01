@@ -1,16 +1,11 @@
-import { getGithubConfig } from "@/config";
 import { GitHub } from "@/services/github";
 import type { GitHubContent } from "@/types";
 import { logger } from "@/utils/logging/logger";
 
-const GITHUB_USER_CONTENT_PATH_REGEX = /githubusercontent\.com\/[^/]+\/[^/]+\/[^/]+\/(.+)/;
+const RAW_GITHUB_HOST = "raw.githubusercontent.com";
+const EMBEDDED_RAW_PATH = /^\/(?:https?:\/\/)?raw\.githubusercontent\.com(\/.+)$/u;
 
 const PROXY_FAILURE_HOSTS = ["gh-proxy.com", "ghproxy.com", "staticdn.net", "ghfast.top"];
-
-const extractGithubusercontentPath = (url: string): string | null => {
-  const match = GITHUB_USER_CONTENT_PATH_REGEX.exec(url);
-  return match?.[1] ?? null;
-};
 
 const getOriginFromUrl = (url: string): string | null => {
   try {
@@ -54,46 +49,30 @@ export const createImageLoadingState = (): ImageLoadingState => ({
 /**
  * 尝试直接加载图片
  *
- * 从代理URL中提取原始路径，使用JSDelivr CDN加载。
+ * 从代理 URL 恢复原始 GitHub URL，保留分支或提交引用。
  *
  * @param imgSrc - 图片源URL
- * @returns 直接加载的CDN URL，失败时返回null
+ * @returns 原始 GitHub URL
  */
 export const tryDirectImageLoad = (imgSrc: string): string | null => {
-  if (imgSrc.trim().length === 0) {
-    return null;
-  }
-
-  if (!imgSrc.includes("githubusercontent.com")) {
-    return null;
-  }
-
   try {
-    let directPath: string | null = null;
-    if (
-      imgSrc.includes("/api/github?action=getGitHubAsset&url=") ||
-      imgSrc.includes("/api/github?action=getFileContent&url=")
-    ) {
-      const encodedUrl = imgSrc.split("url=")[1];
-      if (encodedUrl !== undefined && encodedUrl.length > 0) {
-        const decodedUrl = decodeURIComponent(encodedUrl);
-        directPath = extractGithubusercontentPath(decodedUrl);
-      }
-    } else {
-      directPath = extractGithubusercontentPath(imgSrc);
-    }
-
-    if (directPath === null || directPath.length === 0) {
+    const request = new URL(imgSrc, window.location.href);
+    if (request.hostname === RAW_GITHUB_HOST) {
       return null;
     }
 
-    const proxy = "https://cdn.jsdelivr.net/gh";
-    const { repoOwner, repoName } = getGithubConfig();
-    const newSrc = `${proxy}/${repoOwner}/${repoName}@main/${directPath}`;
-    logger.info("尝试使用JSDelivr加载图片:", newSrc);
-    return newSrc;
-  } catch (error) {
-    logger.error("解析直接URL失败:", error);
+    const embeddedPath = EMBEDDED_RAW_PATH.exec(request.pathname)?.[1];
+    const original =
+      embeddedPath === undefined
+        ? request.searchParams.get("url")
+        : `https://${RAW_GITHUB_HOST}${embeddedPath}${request.search}${request.hash}`;
+    if (original === null) {
+      return null;
+    }
+
+    const direct = new URL(original);
+    return direct.protocol === "https:" && direct.host === RAW_GITHUB_HOST ? direct.href : null;
+  } catch {
     return null;
   }
 };
