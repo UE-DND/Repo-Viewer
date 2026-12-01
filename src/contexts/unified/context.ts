@@ -1,6 +1,6 @@
 import { createContext, useContext, type Context } from "react";
-import type { GitHubContent, PreviewState, PreviewOpenTrigger, DownloadState } from "@/types";
-import type { RepoSearchState } from "@/hooks/github/useRepoSearch";
+import type { GitHubContent, PreviewState, DownloadState } from "@/types";
+import type { RepoRoute } from "@/utils/routing/urlManager";
 
 /**
  * 导航方向类型（用于刷新锁定与调用方语义，不再作为可读状态暴露）
@@ -11,6 +11,9 @@ export type NavigationDirection = "forward" | "backward" | "none";
  * 内容上下文值接口
  */
 export interface ContentContextValue {
+  route: RepoRoute;
+  routeHref: (target: RepoRoute) => string;
+  navigateRoute: (target: RepoRoute) => void;
   currentPath: string;
   contents: GitHubContent[];
   readmeContent: string | null;
@@ -18,6 +21,7 @@ export interface ContentContextValue {
   loadingReadme: boolean;
   readmeLoaded: boolean;
   error: string | null;
+  repositoryReady: boolean;
   repoOwner: string;
   repoName: string;
   currentBranch: string;
@@ -25,13 +29,9 @@ export interface ContentContextValue {
   branches: string[];
   branchLoading: boolean;
   setCurrentBranch: (branch: string) => void;
-  refreshBranches: () => Promise<void>;
-  setCurrentPath: (path: string, direction?: NavigationDirection) => void;
   navigateTo: (path: string, direction?: NavigationDirection) => void;
   refresh: () => void;
   handleRetry: () => void;
-  findFileItemByPath: (pathOrFileName: string) => GitHubContent | undefined;
-  search: RepoSearchState;
 }
 
 /**
@@ -39,8 +39,10 @@ export interface ContentContextValue {
  */
 export interface PreviewContextValue {
   previewState: PreviewState;
-  selectFile: (item: GitHubContent, trigger?: PreviewOpenTrigger) => Promise<void> | void;
+  selectFile: (item: GitHubContent) => void;
   closePreview: () => void;
+  retryPreview: () => void;
+  selectedFile: GitHubContent | undefined;
 }
 
 /**

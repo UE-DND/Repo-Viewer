@@ -3,7 +3,6 @@ import type { CoreLogLevel, Logger } from "./types";
 import { configManager, getDeveloperConfig, type Config } from "@/config";
 
 type DeveloperConfig = Config["developer"];
-
 let developerConfig: DeveloperConfig = getDeveloperConfig();
 
 const nativeConsole: Console | undefined =
@@ -19,13 +18,6 @@ const MAP: Record<CoreLogLevel, keyof Console> = {
 function isConsoleEnabled(config: DeveloperConfig): boolean {
   return config.mode || config.consoleLogging;
 }
-
-/**
- * 保留占位导出，待后续重构移除全部事件上报调用后清理
- */
-export function trackEvent(_name: string, _props: Record<string, AllowedPropertyValues>): void {}
-
-type AllowedPropertyValues = string | number | boolean | null | undefined;
 
 function emit(level: CoreLogLevel, args: unknown[]): void {
   if (!isConsoleEnabled(developerConfig)) {

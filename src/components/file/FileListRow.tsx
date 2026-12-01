@@ -31,17 +31,12 @@ const RowComponent = ({
 }: RowComponentProps<VirtualListItemData>): ReactElement => {
   const {
     contents,
-    downloadingPath,
-    downloadingFolderPath,
-    folderDownloadProgress,
     handleItemClick,
     handleDownloadClick,
     handleFolderDownloadClick,
-    handleCancelDownload,
     currentPath,
     isScrolling,
     scrollSpeed,
-    highlightedIndex,
     rowPaddingBottom,
   } = rowData;
   const shouldReduceMotion = useReducedMotion();
@@ -51,8 +46,6 @@ const RowComponent = ({
   if (item === undefined) {
     return <div style={style} {...ariaAttributes} aria-hidden="true" />;
   }
-
-  const isHighlighted = highlightedIndex === index;
 
   const adjustedStyle: CSSProperties = {
     ...style,
@@ -84,16 +77,11 @@ const RowComponent = ({
         <FileListItem
           key={item.path}
           item={item}
-          downloadingPath={downloadingPath}
-          downloadingFolderPath={downloadingFolderPath}
-          folderDownloadProgress={folderDownloadProgress}
           handleItemClick={handleItemClick}
           handleDownloadClick={handleDownloadClick}
           handleFolderDownloadClick={handleFolderDownloadClick}
-          handleCancelDownload={handleCancelDownload}
           currentPath={currentPath}
           contents={contents}
-          isHighlighted={isHighlighted}
         />
       </m.div>
     </div>

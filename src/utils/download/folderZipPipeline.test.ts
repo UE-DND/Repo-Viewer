@@ -3,7 +3,12 @@ import { unzipSync } from "fflate";
 
 import { createAbortError } from "@/utils/network/abort";
 
-import { downloadFolderAsZip, prepareZipOutputSink } from "./folderZipPipeline";
+import {
+  downloadFolderAsZip,
+  FolderZipFileError,
+  FolderZipLfsPointerError,
+  prepareZipOutputSink,
+} from "./folderZipPipeline";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -121,50 +126,39 @@ describe("downloadFolderAsZip", () => {
     expect(decoder.decode(unzipped["docs/native.txt"])).toBe("native sink");
   });
 
-  it("continues when a single file download fails", async () => {
+  it("does not save an archive if one file returns 404", async () => {
     const saveAsImpl = vi.fn();
-    const onFileError = vi.fn();
-    const fetchImpl = vi.fn(async (url: RequestInfo | URL) => {
-      const target = typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url;
+    const fetchImpl = vi.fn(async (url: string) =>
+      url.endsWith("kept.txt")
+        ? createStreamResponse(["kept"])
+        : new Response(null, { status: 404 }),
+    );
 
-      if (target.includes("missing")) {
-        return {
-          ok: false,
-          status: 404,
-          statusText: "Not Found",
-          body: null,
-        } as unknown as Response;
-      }
+    await expect(
+      downloadFolderAsZip({
+        files: [
+          { path: "kept.txt", url: "https://example.com/kept.txt" },
+          { path: "missing.txt", url: "https://example.com/missing.txt" },
+        ],
+        signal: new AbortController().signal,
+        archiveName: "folder.zip",
+        fetchImpl,
+        saveAsImpl,
+        showSaveFilePickerImpl: null,
+      }),
+    ).rejects.toMatchObject({ path: "missing.txt" });
 
-      return createStreamResponse(["kept"]);
-    });
-
-    await downloadFolderAsZip({
-      files: [
-        { path: "docs/missing.txt", url: "https://example.com/missing.txt" },
-        { path: "docs/kept.txt", url: "https://example.com/kept.txt" },
-      ],
-      signal: new AbortController().signal,
-      archiveName: "partial.zip",
-      fetchImpl,
-      saveAsImpl,
-      showSaveFilePickerImpl: null,
-      onFileError,
-    });
-
-    expect(onFileError).toHaveBeenCalledTimes(1);
-    const [savedBlob] = saveAsImpl.mock.calls[0] as [Blob, string];
-    const unzipped = unzipSync(new Uint8Array(await savedBlob.arrayBuffer()));
-
-    expect(Object.keys(unzipped)).toEqual(["docs/kept.txt"]);
-    expect(decoder.decode(unzipped["docs/kept.txt"])).toBe("kept");
+    expect(saveAsImpl).not.toHaveBeenCalled();
   });
 
-  it("continues after a mid-stream failure and still produces a valid archive with subsequent files", async () => {
-    const saveAsImpl = vi.fn();
-    const onFileError = vi.fn();
+  it("aborts the archive on a mid-stream failure and skips subsequent files", async () => {
+    const outputSink = {
+      write: vi.fn(async () => {}),
+      close: vi.fn(async () => {}),
+      abort: vi.fn(async () => {}),
+    };
     const streamError = new Error("connection dropped");
-    const failingReader = {
+    const reader = {
       read: vi
         .fn()
         .mockResolvedValueOnce({ done: false, value: encoder.encode("partial-") })
@@ -172,44 +166,138 @@ describe("downloadFolderAsZip", () => {
       cancel: vi.fn(async () => {}),
       releaseLock: vi.fn(),
     };
-    const fetchImpl = vi.fn(async (url: RequestInfo | URL) => {
-      const target = typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url;
+    const fetchImpl = vi.fn(async (url: string) =>
+      url.endsWith("kept.txt")
+        ? createStreamResponse(["kept"])
+        : ({ ok: true, body: { getReader: () => reader } } as unknown as Response),
+    );
 
-      if (target.includes("broken")) {
-        return {
-          ok: true,
-          status: 200,
-          statusText: "OK",
-          body: { getReader: () => failingReader },
-        } as unknown as Response;
-      }
+    await expect(
+      downloadFolderAsZip({
+        files: [
+          { path: "docs/kept.txt", url: "https://example.com/kept.txt" },
+          { path: "docs/broken.txt", url: "https://example.com/broken.txt" },
+          { path: "docs/later.txt", url: "https://example.com/later.txt" },
+        ],
+        signal: new AbortController().signal,
+        archiveName: "folder.zip",
+        outputSink,
+        fetchImpl,
+      }),
+    ).rejects.toMatchObject({ path: "docs/broken.txt", cause: streamError });
 
-      return createStreamResponse(["kept"]);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(reader.cancel).toHaveBeenCalledWith(streamError);
+    expect(outputSink.write).toHaveBeenCalled();
+    expect(outputSink.abort).toHaveBeenCalledWith(expect.any(FolderZipFileError));
+    expect(outputSink.close).not.toHaveBeenCalled();
+  });
+
+  it("does not close an unfinished native file when abort fails", async () => {
+    const close = vi.fn(async () => {});
+    const abort = vi.fn(async () => {
+      throw new Error("abort unavailable");
     });
+    const showSaveFilePickerImpl: () => Promise<FileSystemFileHandle> = async () =>
+      ({ createWritable: async () => ({ close, abort }) }) as unknown as FileSystemFileHandle;
 
-    await downloadFolderAsZip({
-      files: [
-        { path: "docs/broken.txt", url: "https://example.com/broken.txt" },
-        { path: "docs/kept.txt", url: "https://example.com/kept.txt" },
-      ],
-      signal: new AbortController().signal,
-      archiveName: "midstream.zip",
-      fetchImpl,
+    await expect(
+      downloadFolderAsZip({
+        files: [{ path: "missing.txt", url: "https://example.com/missing.txt" }],
+        signal: new AbortController().signal,
+        archiveName: "folder.zip",
+        fetchImpl: async () => new Response(null, { status: 404 }),
+        showSaveFilePickerImpl,
+      }),
+    ).rejects.toMatchObject({ path: "missing.txt" });
+
+    expect(abort).toHaveBeenCalledOnce();
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it("rejects a file that does not match its expected size", async () => {
+    const saveAsImpl = vi.fn();
+
+    await expect(
+      downloadFolderAsZip({
+        files: [{ path: "short.txt", url: "https://example.com/short.txt", size: 5 }],
+        signal: new AbortController().signal,
+        archiveName: "folder.zip",
+        fetchImpl: async () => createStreamResponse(["test"]),
+        saveAsImpl,
+        showSaveFilePickerImpl: null,
+      }),
+    ).rejects.toMatchObject({ path: "short.txt", cause: expect.any(Error) });
+    expect(saveAsImpl).not.toHaveBeenCalled();
+  });
+
+  it("rejects an LFS pointer before saving the archive", async () => {
+    const saveAsImpl = vi.fn();
+    const pointer =
+      "version https://git-lfs.github.com/spec/v1\noid sha256:" + "a".repeat(64) + "\nsize 20000\n";
+
+    await expect(
+      downloadFolderAsZip({
+        files: [
+          { path: "pointer.txt", url: "https://example.com/pointer.txt", size: pointer.length },
+        ],
+        signal: new AbortController().signal,
+        archiveName: "folder.zip",
+        fetchImpl: async () => createStreamResponse([pointer.slice(0, 48), pointer.slice(48)]),
+        saveAsImpl,
+        showSaveFilePickerImpl: null,
+      }),
+    ).rejects.toMatchObject({ cause: expect.any(FolderZipLfsPointerError) });
+    expect(saveAsImpl).not.toHaveBeenCalled();
+  });
+
+  it("checks the exact Git blob hash for mutable static files", async () => {
+    const saveAsImpl = vi.fn();
+    const signal = new AbortController().signal;
+    const files = [
+      {
+        path: "file.txt",
+        url: "https://example.com/file.txt",
+        size: 4,
+        gitBlobSha: "30d74d258442c7c65512eafab474568dd706c430",
+      },
+    ];
+    const options = {
+      files,
+      signal,
+      archiveName: "folder.zip",
       saveAsImpl,
       showSaveFilePickerImpl: null,
-      onFileError,
+    };
+    await downloadFolderAsZip({
+      ...options,
+      fetchImpl: async () => createStreamResponse(["test"]),
     });
+    expect(saveAsImpl).toHaveBeenCalledOnce();
+    await expect(
+      downloadFolderAsZip({ ...options, fetchImpl: async () => createStreamResponse(["best"]) }),
+    ).rejects.toMatchObject({ path: "file.txt" });
+    expect(saveAsImpl).toHaveBeenCalledOnce();
+  });
 
-    expect(onFileError).toHaveBeenCalledTimes(1);
-    expect(onFileError).toHaveBeenCalledWith(
-      expect.objectContaining({ path: "docs/broken.txt" }),
-      streamError,
-    );
-    expect(saveAsImpl).toHaveBeenCalledTimes(1);
+  it("aborts if the snapshot changes after all files are streamed", async () => {
+    const saveAsImpl = vi.fn();
+    const changed = new Error("snapshot changed");
 
-    const [savedBlob] = saveAsImpl.mock.calls[0] as [Blob, string];
-    const unzipped = unzipSync(new Uint8Array(await savedBlob.arrayBuffer()));
-    expect(decoder.decode(unzipped["docs/kept.txt"])).toBe("kept");
+    await expect(
+      downloadFolderAsZip({
+        files: [{ path: "file.txt", url: "https://example.com/file.txt" }],
+        signal: new AbortController().signal,
+        archiveName: "folder.zip",
+        fetchImpl: async () => createStreamResponse(["test"]),
+        saveAsImpl,
+        showSaveFilePickerImpl: null,
+        beforeSave: () => {
+          throw changed;
+        },
+      }),
+    ).rejects.toBe(changed);
+    expect(saveAsImpl).not.toHaveBeenCalled();
   });
 
   it("aborts the active reader and sink when cancellation happens mid-stream", async () => {
@@ -295,21 +383,24 @@ describe("downloadFolderAsZip", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  it("normalizes entry paths by stripping leading slashes and converting backslashes", async () => {
-    const saveAsImpl = vi.fn();
-    const fetchImpl = vi.fn(async () => createStreamResponse(["content"]));
+  it.each(["/docs/file.txt", "docs\\nested\\file.txt", "../file.txt"])(
+    "rejects unsafe archive paths (%s)",
+    async (path) => {
+      const saveAsImpl = vi.fn();
+      const fetchImpl = vi.fn(async () => createStreamResponse(["file"]));
 
-    await downloadFolderAsZip({
-      files: [{ path: "/docs\\nested\\readme.txt", url: "https://example.com/readme.txt" }],
-      signal: new AbortController().signal,
-      archiveName: "normalized.zip",
-      fetchImpl,
-      saveAsImpl,
-      showSaveFilePickerImpl: null,
-    });
-
-    const [savedBlob] = saveAsImpl.mock.calls[0] as [Blob, string];
-    const unzipped = unzipSync(new Uint8Array(await savedBlob.arrayBuffer()));
-    expect(Object.keys(unzipped)).toEqual(["docs/nested/readme.txt"]);
-  });
+      await expect(
+        downloadFolderAsZip({
+          files: [{ path, url: "https://example.com/file.txt" }],
+          signal: new AbortController().signal,
+          archiveName: "folder.zip",
+          fetchImpl,
+          saveAsImpl,
+          showSaveFilePickerImpl: null,
+        }),
+      ).rejects.toMatchObject({ path });
+      expect(fetchImpl).not.toHaveBeenCalled();
+      expect(saveAsImpl).not.toHaveBeenCalled();
+    },
+  );
 });

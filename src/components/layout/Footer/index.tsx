@@ -1,6 +1,5 @@
 import React, { useMemo } from "react";
 import { Box, Typography, Link, Container, useTheme } from "@mui/material";
-import { BranchSwitcher } from "@/components/ui";
 import { getFeaturesConfig } from "@/config";
 import { useI18n } from "@/contexts/I18nContext";
 import { usePreviewContext } from "@/contexts/unified";
@@ -46,7 +45,7 @@ const parseFooterLeftText = (
 /**
  * 页脚组件
  *
- * 显示应用底部信息，包括分支切换器、版权信息和自定义左侧信息。
+ * 显示应用底部信息。
  */
 const Footer: React.FC = () => {
   const version = __APP_VERSION__;
@@ -82,25 +81,11 @@ const Footer: React.FC = () => {
           sx={{
             display: { xs: "flex", sm: "grid" },
             flexDirection: { xs: "column", sm: "row" },
-            gridTemplateColumns: { sm: "1fr auto 1fr" },
+            gridTemplateColumns: { sm: "1fr 1fr" },
             gap: { xs: 1, sm: 0 },
             alignItems: "center",
           }}
         >
-          {/* 分支切换器 - 移动端在最上方 */}
-          <Box
-            sx={{
-              display: { xs: "flex", sm: "flex" },
-              alignItems: "center",
-              justifyContent: "center",
-              order: { xs: 0, sm: 2 },
-              transform: { xs: "scale(0.9)", sm: "scale(1)" },
-              transformOrigin: "center",
-            }}
-          >
-            <BranchSwitcher showLabel={true} />
-          </Box>
-
           {/* 移动端：自定义左侧信息和RepoViewer信息在一行 / 桌面端：自定义左侧信息 */}
           <Box
             sx={{

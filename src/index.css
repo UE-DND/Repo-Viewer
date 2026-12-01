@@ -1,32 +1,22 @@
-* {
-  transition:
-    background-color 300ms cubic-bezier(0.05, 0.01, 0.5, 1),
-    color 300ms cubic-bezier(0.05, 0.01, 0.5, 1),
-    opacity 300ms cubic-bezier(0.05, 0.01, 0.5, 1),
-    transform 300ms cubic-bezier(0.05, 0.01, 0.5, 1);
+html {
+  overflow-y: scroll;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0, 0, 0, 0.2) transparent;
 }
+
+html[data-theme="dark"] {
+  scrollbar-color: rgba(255, 255, 255, 0.2) rgba(255, 255, 255, 0.03);
+}
+
 body {
   position: relative;
   overflow-x: hidden;
+  margin: 0;
+  font-family: "Roboto", "Helvetica", "Arial", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
-body::after {
-  content: "";
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background-color: var(--mui-palette-background-default);
-  opacity: 0;
-  pointer-events: none;
-  z-index: -1;
-  transition: opacity 600ms cubic-bezier(0.05, 0.01, 0.5, 1);
-  will-change: opacity;
-}
-body.theme-transition::after {
-  opacity: 0.8;
-  z-index: 9999;
-}
+
 .MuiContainer-root,
 .MuiAppBar-root,
 .MuiDrawer-paper,
@@ -37,59 +27,10 @@ body.theme-transition::after {
     opacity 600ms cubic-bezier(0.05, 0.01, 0.5, 1),
     transform 600ms cubic-bezier(0.05, 0.01, 0.5, 1);
 }
-body.theme-transition .MuiContainer-root {
-  transform: scale(0.98);
-  will-change: transform;
-}
-body.theme-transition .MuiAppBar-root {
-  transform: translateY(-2px);
-  will-change: transform;
-}
-body.theme-transition .file-list-container {
-  transform: scale(0.98) !important;
-  opacity: 0.4 !important;
-  transition:
-    transform 700ms cubic-bezier(0.1, 0, 0.2, 1),
-    opacity 700ms cubic-bezier(0.1, 0, 0.2, 1) !important;
-  will-change: transform, opacity;
-  -webkit-backface-visibility: hidden;
-  backface-visibility: hidden;
-  -webkit-perspective: 1000px;
-  perspective: 1000px;
-}
-body.theme-transition .readme-container {
-  transform: scale(0.96) !important;
-  opacity: 0.2 !important;
-  transition:
-    transform 600ms cubic-bezier(0.05, 0.01, 0.5, 1),
-    opacity 600ms cubic-bezier(0.05, 0.01, 0.5, 1) !important;
-  will-change: transform, opacity;
-  -webkit-backface-visibility: hidden;
-  backface-visibility: hidden;
-  -webkit-perspective: 1000px;
-  perspective: 1000px;
-}
-body.theme-transition .MuiBreadcrumbs-root {
-  transform: translateY(-3px) !important;
-  opacity: 0.7 !important;
-  transition:
-    transform 600ms cubic-bezier(0.05, 0.01, 0.5, 1),
-    opacity 600ms cubic-bezier(0.05, 0.01, 0.5, 1) !important;
-  will-change: transform, opacity;
-  -webkit-backface-visibility: hidden;
-  backface-visibility: hidden;
-  -webkit-perspective: 1000px;
-  perspective: 1000px;
-}
-body.theme-transition .MuiLinearProgress-root {
-  opacity: 1 !important;
-  transition: opacity 600ms cubic-bezier(0.05, 0.01, 0.5, 1) !important;
-  will-change: opacity;
-}
+
 .MuiTouchRipple-ripple {
   transition-duration: 550ms !important;
   will-change: transform, opacity;
-  -webkit-backface-visibility: hidden;
   backface-visibility: hidden;
   transform: translateZ(0);
   pointer-events: none;
@@ -98,32 +39,22 @@ body.theme-transition .MuiLinearProgress-root {
 .MuiTouchRipple-root {
   transform: translateZ(0);
   will-change: inherit;
-  -webkit-backface-visibility: hidden;
   backface-visibility: hidden;
 }
-input,
-select,
-textarea,
-*:active,
-*:focus {
-  transition-duration: 0ms !important;
-}
-body {
-  margin: 0;
-  font-family: "Roboto", "Helvetica", "Arial", sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
+
+/* Markdown & 暗色模式覆盖 */
 .markdown-body img {
   margin: 0.1rem 0 !important;
   display: inline-block !important;
   opacity: 0;
   transition: opacity 0.5s ease-in-out;
 }
+
 .markdown-body img.loaded,
 .markdown-body img.failed {
   opacity: 1;
 }
+
 @keyframes markdownFadeIn {
   from {
     opacity: 0;
@@ -132,48 +63,15 @@ body {
     opacity: 1;
   }
 }
+
 .markdown-fade-in {
   animation: markdownFadeIn 0.25s ease forwards;
 }
 
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-  border-radius: 10px;
-}
-::-webkit-scrollbar-thumb {
-  background-color: rgba(0, 0, 0, 0.2);
-  border-radius: 10px;
-  border: 2px solid transparent;
-  background-clip: padding-box;
-}
-[data-theme="dark"] ::-webkit-scrollbar-track {
-  background: rgba(255, 255, 255, 0.03);
-  border-radius: 10px;
-}
-[data-theme="dark"] ::-webkit-scrollbar-thumb {
-  background-color: rgba(255, 255, 255, 0.2);
-  border: 2px solid transparent;
-  background-clip: padding-box;
-}
-::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(0, 0, 0, 0.3);
-}
-[data-theme="dark"] ::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(255, 255, 255, 0.3);
-}
-::-webkit-scrollbar-corner {
-  background: transparent;
-}
-[data-theme="dark"] ::-webkit-scrollbar-corner {
-  background: transparent;
-}
 [data-theme="dark"] .markdown-body hr {
   border-color: rgba(208, 188, 255, 0.2) !important;
 }
+
 [data-theme="dark"] .markdown-body h1,
 [data-theme="dark"] .markdown-body h2,
 [data-theme="dark"] .markdown-body h3,
@@ -183,68 +81,101 @@ body {
   color: #e6e1e5 !important;
   border-bottom-color: rgba(208, 188, 255, 0.1) !important;
 }
-.file-list-container,
-.readme-container,
-.MuiBreadcrumbs-root,
-.MuiContainer-root {
-  transform: translateZ(0);
-  transform-style: preserve-3d;
-  image-rendering: auto;
-  text-rendering: optimizeSpeed;
+
+/* 全局滚动条样式 */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
 }
+
+::-webkit-scrollbar-track {
+  background: transparent;
+  border-radius: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: rgba(0, 0, 0, 0.2);
+  border-radius: 10px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+[data-theme="dark"] ::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 10px;
+}
+
+[data-theme="dark"] ::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.2);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(0, 0, 0, 0.3);
+}
+
+[data-theme="dark"] ::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(255, 255, 255, 0.3);
+}
+
+::-webkit-scrollbar-corner,
+[data-theme="dark"] ::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* 图片预览容器 */
 .image-preview-container {
   will-change: transform, opacity;
-  -webkit-backface-visibility: hidden;
   backface-visibility: hidden;
-  -webkit-perspective: 1000px;
-  perspective: 1000px;
 }
+
 .image-preview-container img {
   will-change: transform, opacity;
   transition: opacity 0.4s ease;
 }
-body.theme-transition .image-preview-container {
-  transform: scale(0.96) !important;
-  opacity: 0.2 !important;
-  transition:
-    transform 600ms cubic-bezier(0.05, 0.01, 0.5, 1),
-    opacity 600ms cubic-bezier(0.05, 0.01, 0.5, 1) !important;
-}
+
 .image-preview-container::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
+
 .image-preview-container::-webkit-scrollbar-track {
   background: transparent;
   border-radius: 10px;
 }
+
 .image-preview-container::-webkit-scrollbar-thumb {
   background-color: rgba(0, 0, 0, 0.2);
   border-radius: 10px;
   border: 2px solid transparent;
   background-clip: padding-box;
 }
+
 [data-theme="dark"] .image-preview-container::-webkit-scrollbar-track {
   background: rgba(255, 255, 255, 0.03);
   border-radius: 10px;
 }
+
 [data-theme="dark"] .image-preview-container::-webkit-scrollbar-thumb {
   background-color: rgba(255, 255, 255, 0.2);
   border: 2px solid transparent;
   background-clip: padding-box;
 }
+
 .image-preview-container::-webkit-scrollbar-thumb:hover {
   background-color: rgba(0, 0, 0, 0.3);
 }
+
 [data-theme="dark"] .image-preview-container::-webkit-scrollbar-thumb:hover {
   background-color: rgba(255, 255, 255, 0.3);
 }
-.image-preview-container::-webkit-scrollbar-corner {
-  background: transparent;
-}
+
+.image-preview-container::-webkit-scrollbar-corner,
 [data-theme="dark"] .image-preview-container::-webkit-scrollbar-corner {
   background: transparent;
 }
+
 @keyframes imageAppear {
   from {
     opacity: 0;
@@ -255,24 +186,12 @@ body.theme-transition .image-preview-container {
     transform: scale(1);
   }
 }
+
 .image-preview-container img.loaded {
   animation: imageAppear 0.4s ease-out forwards;
 }
-html {
-  overflow-y: scroll;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(0, 0, 0, 0.2) transparent;
-}
 
-[data-theme="dark"] html {
-  scrollbar-color: rgba(255, 255, 255, 0.2) rgba(255, 255, 255, 0.03);
-}
-
-body {
-  position: relative;
-  overflow-x: hidden;
-}
-
+/* 列表项与虚拟列表 */
 .MuiListItemButton-root {
   position: relative;
   transition:
@@ -291,7 +210,8 @@ body {
   transition: all 0.3s ease;
 }
 
-.virtual-file-list.is-scrolling::-webkit-scrollbar-thumb {
+.virtual-file-list.is-scrolling::-webkit-scrollbar-thumb,
+[data-theme="dark"] .virtual-file-list.is-scrolling::-webkit-scrollbar-thumb {
   opacity: 1;
   visibility: visible;
 }
@@ -301,7 +221,8 @@ body {
   height: 8px;
 }
 
-.virtual-file-list::-webkit-scrollbar-track {
+.virtual-file-list::-webkit-scrollbar-track,
+[data-theme="dark"] .virtual-file-list::-webkit-scrollbar-track {
   background: transparent;
   border-radius: 0;
   box-shadow: none;
@@ -321,12 +242,6 @@ body {
   scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
 }
 
-[data-theme="dark"] .virtual-file-list::-webkit-scrollbar-track {
-  background: transparent;
-  border-radius: 0;
-  box-shadow: none;
-}
-
 [data-theme="dark"] .virtual-file-list::-webkit-scrollbar-thumb {
   background-color: rgba(255, 255, 255, 0.2);
   border: 2px solid transparent;
@@ -334,11 +249,6 @@ body {
   opacity: 0;
   visibility: visible;
   transition: opacity 0.8s ease;
-}
-
-[data-theme="dark"] .virtual-file-list.is-scrolling::-webkit-scrollbar-thumb {
-  opacity: 1;
-  visibility: visible;
 }
 
 @keyframes fadeOutScrollbar {
@@ -350,10 +260,7 @@ body {
   }
 }
 
-.virtual-file-list:not(.is-scrolling)::-webkit-scrollbar-thumb {
-  animation: fadeOutScrollbar 0.8s ease 0.2s forwards;
-}
-
+.virtual-file-list:not(.is-scrolling)::-webkit-scrollbar-thumb,
 [data-theme="dark"] .virtual-file-list:not(.is-scrolling)::-webkit-scrollbar-thumb {
   animation: fadeOutScrollbar 0.8s ease 0.2s forwards;
 }
@@ -383,6 +290,41 @@ body {
     scrollbar-color: transparent transparent;
     transition: scrollbar-color 0.8s ease 0.2s;
   }
+}
+
+/* 文件列表容器 */
+.file-list-container {
+  position: relative;
+  will-change: transform, opacity;
+  transition:
+    transform 300ms cubic-bezier(0.1, 0, 0.2, 1),
+    opacity 300ms cubic-bezier(0.1, 0, 0.2, 1);
+  contain: content;
+  content-visibility: auto;
+}
+
+@keyframes fileListFadeIn {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.file-list-fade-in {
+  animation: fileListFadeIn 0.15s ease-out;
+}
+
+.file-list-item-container {
+  transition:
+    transform 250ms cubic-bezier(0.1, 0, 0.2, 1),
+    opacity 250ms cubic-bezier(0.1, 0, 0.2, 1);
+  will-change: transform, opacity;
+  overflow: visible;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
 }
 
 .file-list-item-container .MuiListItem-root {
@@ -434,11 +376,6 @@ body {
   right: -8px;
 }
 
-.file-list-container {
-  contain: content;
-  content-visibility: auto;
-}
-
 @media (min-height: 800px) {
   .file-list-container .MuiListItemButton-root:nth-child(n + 20) .MuiTouchRipple-ripple {
     transition-duration: 220ms !important;
@@ -464,24 +401,16 @@ body {
   }
 }
 
-.markdown-body img {
-  opacity: 0;
-  transition: opacity 0.5s ease-in-out;
-}
-
-.markdown-body img.loaded {
-  opacity: 1;
-}
-
+/* README 容器与 LaTeX 公式 */
 .readme-container {
   contain: content;
   content-visibility: auto;
   contain-intrinsic-size: 1px 5000px;
 }
 
-.image-preview-container img {
-  will-change: transform, opacity;
-  transition: opacity 0.4s ease;
+/* ReadmeSection 已有独立骨架屏，屏蔽内部 MarkdownPreview 的居中加载圈 */
+.readme-container .MuiCircularProgress-root {
+  display: none !important;
 }
 
 .katex {
@@ -504,19 +433,7 @@ body {
   transition: background-color 0.3s ease-out;
 }
 
-body.theme-transition .katex-display,
-body.theme-transition .katex {
-  transition: none !important;
-  opacity: 0.05 !important;
-}
-
-.katex * {
-  transform: translateZ(0);
-  backface-visibility: hidden;
-}
-
 .katex-display > .katex {
-  transform: translateZ(0);
   contain: layout style paint;
 }
 
@@ -536,7 +453,6 @@ html:not([data-theme="dark"]) .katex-display {
   align-items: center;
 }
 
-/* 提高移动设备上的数学公式可读性 */
 @media (max-width: 600px) {
   .katex {
     font-size: 1em;
@@ -547,164 +463,4 @@ html:not([data-theme="dark"]) .katex-display {
     margin: 0.7em 0;
     font-size: 0.9em;
   }
-}
-
-/* 刷新内容时使用与主题切换相同的动画效果 */
-body.refreshing .file-list-container {
-  transform: scale(0.99) !important;
-  opacity: 0.5 !important;
-  transition:
-    transform 700ms cubic-bezier(0.1, 0, 0.2, 1),
-    opacity 700ms cubic-bezier(0.1, 0, 0.2, 1) !important;
-  will-change: transform, opacity;
-  -webkit-backface-visibility: hidden;
-  backface-visibility: hidden;
-}
-
-body.refreshing .readme-container,
-body.refreshing .MuiContainer-root,
-body.refreshing .MuiBreadcrumbs-root,
-body.refreshing .image-preview-container {
-  transition:
-    transform 700ms cubic-bezier(0.1, 0, 0.2, 1),
-    opacity 700ms cubic-bezier(0.1, 0, 0.2, 1) !important;
-  will-change: transform, opacity;
-  -webkit-backface-visibility: hidden;
-  backface-visibility: hidden;
-}
-
-/* 主题切换时对README容器的特殊处理 */
-body.theme-transition .readme-container {
-  transform: scale(0.99) !important;
-  opacity: 0.6 !important;
-  transition:
-    transform 600ms cubic-bezier(0.05, 0.01, 0.5, 1),
-    opacity 600ms cubic-bezier(0.05, 0.01, 0.5, 1) !important;
-}
-
-/* 主题切换期间保持内容可见性 */
-body.theme-transition .readme-container .MuiPaper-root {
-  transition: background-color 600ms cubic-bezier(0.05, 0.01, 0.5, 1) !important;
-}
-
-/* 文件列表导航动画 */
-@keyframes slideInFromLeft {
-  0% {
-    transform: translateX(-20px);
-    opacity: 0;
-  }
-  100% {
-    transform: translateX(0);
-    opacity: 1;
-  }
-}
-
-@keyframes slideInFromRight {
-  0% {
-    transform: translateX(20px);
-    opacity: 0;
-  }
-  100% {
-    transform: translateX(0);
-    opacity: 1;
-  }
-}
-
-@keyframes slideOutToLeft {
-  0% {
-    transform: translateX(0);
-    opacity: 1;
-  }
-  100% {
-    transform: translateX(-20px);
-    opacity: 0;
-  }
-}
-
-@keyframes slideOutToRight {
-  0% {
-    transform: translateX(0);
-    opacity: 1;
-  }
-  100% {
-    transform: translateX(20px);
-    opacity: 0;
-  }
-}
-
-.file-list-container {
-  position: relative;
-  will-change: transform, opacity;
-}
-
-.file-list-fade-in {
-  animation: fileListFadeIn 0.15s ease-out;
-}
-
-.file-list-item-container {
-  transition:
-    transform 250ms cubic-bezier(0.1, 0, 0.2, 1),
-    opacity 250ms cubic-bezier(0.1, 0, 0.2, 1);
-  will-change: transform, opacity;
-  overflow: visible;
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-}
-
-/* 文件列表容器基本样式 */
-.file-list-container {
-  position: relative;
-  will-change: transform, opacity;
-  transition:
-    transform 300ms cubic-bezier(0.1, 0, 0.2, 1),
-    opacity 300ms cubic-bezier(0.1, 0, 0.2, 1);
-  contain: content;
-  content-visibility: auto;
-}
-
-/* 字母索引样式优化 */
-.alphabet-index {
-  z-index: 10 !important;
-  pointer-events: auto;
-}
-
-.alphabet-index > * {
-  pointer-events: auto;
-}
-
-@media (max-width: 768px) {
-  .alphabet-index {
-    right: -28px !important;
-  }
-}
-
-@media (max-width: 600px) {
-  .alphabet-index {
-    display: none !important;
-  }
-}
-
-@keyframes fadeIn {
-  0% {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes fileListFadeIn {
-  0% {
-    opacity: 0;
-  }
-  100% {
-    opacity: 1;
-  }
-}
-
-.readme-container .MuiCircularProgress-root {
-  display: none !important;
 }

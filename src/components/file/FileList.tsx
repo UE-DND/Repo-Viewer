@@ -2,7 +2,6 @@ import React, { useMemo, useEffect, useState } from "react";
 import { Box } from "@mui/material";
 import { List, useListCallbackRef } from "react-window";
 import { AutoSizer } from "react-virtualized-auto-sizer";
-import AlphabetIndex from "./AlphabetIndex";
 import { RowComponent } from "./FileListRow";
 import { FILE_ITEM_CONFIG, LIST_HEIGHT_CONFIG } from "./utils/fileListConfig";
 import { calculateLayoutMetrics, getListPadding, getRowMetrics } from "./utils/fileListLayout";
@@ -11,6 +10,7 @@ import type { GitHubContent } from "@/types";
 import { responsiveG3Styles } from "@/theme/g3Curves";
 import { useOptimizedScroll } from "@/hooks/useOptimizedScroll";
 import { contentSectionSpacing } from "@/components/layout/hooks";
+import { useI18n } from "@/contexts/I18nContext";
 
 /**
  * 文件列表组件属性接口
@@ -18,16 +18,11 @@ import { contentSectionSpacing } from "@/components/layout/hooks";
 interface FileListProps {
   contents: GitHubContent[];
   isSmallScreen: boolean;
-  downloadingPath: string | null;
-  downloadingFolderPath: string | null;
-  folderDownloadProgress: number;
   handleItemClick: (item: GitHubContent) => void;
-  handleDownloadClick: (e: React.MouseEvent, item: GitHubContent) => void;
-  handleFolderDownloadClick: (e: React.MouseEvent, item: GitHubContent) => void;
-  handleCancelDownload: (e: React.MouseEvent) => void;
+  handleDownloadClick: (item: GitHubContent) => void;
+  handleFolderDownloadClick: (item: GitHubContent) => void;
   currentPath: string;
   hasReadmePreview?: boolean;
-  isPreviewActive?: boolean;
 }
 
 /**
@@ -39,17 +34,13 @@ interface FileListProps {
 const FileList: React.FC<FileListProps> = ({
   contents,
   isSmallScreen,
-  downloadingPath,
-  downloadingFolderPath,
-  folderDownloadProgress,
   handleItemClick,
   handleDownloadClick,
   handleFolderDownloadClick,
-  handleCancelDownload,
   currentPath,
   hasReadmePreview = false,
-  isPreviewActive = false,
 }) => {
+  const { t } = useI18n();
   const {
     isScrolling,
     scrollSpeed,
@@ -60,50 +51,11 @@ const FileList: React.FC<FileListProps> = ({
   });
 
   const [listApi, setListApi] = useListCallbackRef(null);
-  const [showAlphabetIndex, setShowAlphabetIndex] = React.useState(false);
-  const [highlightedIndex, setHighlightedIndex] = React.useState<number | null>(null);
-  const highlightTimeoutRef = React.useRef<NodeJS.Timeout | null>(null);
-  const visibleAlphabetIndex = showAlphabetIndex && !isPreviewActive;
-
-  const clearHighlightTimeout = React.useCallback((): void => {
-    if (highlightTimeoutRef.current !== null) {
-      clearTimeout(highlightTimeoutRef.current);
-      highlightTimeoutRef.current = null;
-    }
-  }, []);
-
   // 计算每个文件项的高度（包括间距）
   // 这个计算需要与 FileListItem 的实际高度保持一致
   const { rowHeight, rowPaddingBottom } = useMemo(() => {
     return getRowMetrics(isSmallScreen);
   }, [isSmallScreen]);
-
-  /**
-   * 滚动到指定索引的文件
-   */
-  const handleScrollToIndex = (index: number) => {
-    if (listApi !== null) {
-      listApi.scrollToRow({
-        index,
-        align: "start",
-        behavior: "smooth",
-      });
-
-      setHighlightedIndex(index);
-
-      clearHighlightTimeout();
-
-      highlightTimeoutRef.current = setTimeout(() => {
-        setHighlightedIndex(null);
-        highlightTimeoutRef.current = null;
-      }, 1500);
-    }
-  };
-
-  // 清理定时器
-  React.useEffect(() => {
-    return clearHighlightTimeout;
-  }, [clearHighlightTimeout]);
 
   // 计算悬停效果所需的额外空间
   const hoverExtraSpace = useMemo((): number => {
@@ -179,32 +131,22 @@ const FileList: React.FC<FileListProps> = ({
   const itemData = useMemo(
     (): VirtualListItemData => ({
       contents,
-      downloadingPath,
-      downloadingFolderPath,
-      folderDownloadProgress,
       handleItemClick,
       handleDownloadClick,
       handleFolderDownloadClick,
-      handleCancelDownload,
       currentPath,
       isScrolling,
       scrollSpeed,
-      highlightedIndex,
       rowPaddingBottom,
     }),
     [
       contents,
-      downloadingPath,
-      downloadingFolderPath,
-      folderDownloadProgress,
       handleItemClick,
       handleDownloadClick,
       handleFolderDownloadClick,
-      handleCancelDownload,
       currentPath,
       isScrolling,
       scrollSpeed,
-      highlightedIndex,
       rowPaddingBottom,
     ],
   );
@@ -273,7 +215,7 @@ const FileList: React.FC<FileListProps> = ({
         }}
         className={`file-list-container ${hasFewItems ? "few-items" : ""} no-scroll`}
         role="list"
-        aria-label={`文件列表，共 ${String(contents.length)} 项`}
+        aria-label={t("ui.fileList.label", { count: contents.length })}
       >
         <Box
           style={{
@@ -319,7 +261,7 @@ const FileList: React.FC<FileListProps> = ({
         }}
         className={`file-list-container ${hasFewItems ? "few-items" : ""}`}
         role="list"
-        aria-label={`文件列表，共 ${String(contents.length)} 项`}
+        aria-label={t("ui.fileList.label", { count: contents.length })}
       >
         <Box
           style={{ height: "100%", width: "100%" }}
@@ -347,36 +289,6 @@ const FileList: React.FC<FileListProps> = ({
             }}
           />
         </Box>
-      </Box>
-
-      {/* 右侧悬停触发区域 */}
-      <Box
-        sx={{
-          position: "absolute",
-          right: { xs: -32, sm: -36 },
-          top: 0,
-          bottom: 0,
-          width: { xs: 60, sm: 64 },
-          zIndex: 5,
-          cursor: "default",
-          // 预览时禁用指针事件
-          pointerEvents: isPreviewActive ? "none" : "auto",
-          // 预览时完全隐藏（不占用空间）
-          display: isPreviewActive ? "none" : "block",
-        }}
-        onMouseEnter={() => {
-          setShowAlphabetIndex(true);
-        }}
-        onMouseLeave={() => {
-          setShowAlphabetIndex(false);
-        }}
-      >
-        {/* 字母索引 */}
-        <AlphabetIndex
-          contents={contents}
-          onScrollToIndex={handleScrollToIndex}
-          visible={visibleAlphabetIndex}
-        />
       </Box>
     </Box>
   );
