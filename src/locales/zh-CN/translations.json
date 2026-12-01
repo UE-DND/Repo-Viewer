@@ -3,44 +3,27 @@
     "title": "文件搜索",
     "empty": "尚未搜索",
     "label": {
-      "default": "在仓库中搜索",
       "inBranch": "在 @@branch@@ 中搜索",
-      "inBranches": "在 @@branches@@ 中搜索",
-      "inBranchesWithPath": "在 @@branches@@: @@path@@ 中搜索",
-      "inMultipleBranches": "在 @@count@@ 个分支中搜索",
-      "inMultipleBranchesWithPath": "在 @@branches@@ 等 @@count@@ 个分支: @@path@@ 中搜索"
+      "inFolder": "在 @@branch@@: @@path@@ 中搜索"
     },
     "results": {
-      "summary": "@@count@@ 项结果 • @@took@@ ms • @@mode@@",
-      "apiMode": "API 模式",
       "noResults": "暂无结果",
       "noResultsHint": "尝试更换关键字或调整筛选条件",
-      "source": {
-        "api": "API",
-        "code": "内容"
-      },
-      "codeMode": "内容搜索模式",
-      "aggregatedMode": "聚合搜索",
-      "defaultBranchHint": "默认分支同时检索内容与路径；非默认分支仅匹配文件路径"
+      "loading": "正在搜索…",
+      "unavailable": "暂时无法搜索，请重试。",
+      "incomplete": "搜索未覆盖全部文件或内容，结果可能不完整。",
+      "count": "@@count@@ 项结果"
     },
     "input": {
-      "placeholder": "键入搜索内容",
-      "label": "在仓库中搜索"
+      "contentAndPath": "搜索文件名、路径和内容",
+      "path": "搜索文件名和路径"
     },
     "filter": {
-      "toggle": "筛选条件",
-      "collapse": "收起筛选",
-      "title": "筛选选项",
-      "noBranches": "暂无可选分支",
-      "clear": "清除",
       "extensionLabel": "限定文件扩展名",
       "extensionPlaceholder": "例如 pdf,docx,xlsx",
-      "pathLabel": "限定搜索路径",
-      "pathPlaceholder": "例如 src/components"
+      "currentFolder": "仅搜索当前目录"
     },
     "actions": {
-      "resetFilters": "重置筛选",
-      "clearResults": "清除结果",
       "close": "关闭搜索面板",
       "search": "搜索"
     },
@@ -55,6 +38,7 @@
       "connection": "网络连接失败，请稍后重试"
     },
     "api": {
+      "snapshotLoadFailed": "无法加载仓库快照，请重试。",
       "forbidden": "API 访问被拒绝，请检查访问权限",
       "notFound": "请求的资源未找到",
       "serverError": "服务器错误，请稍后重试",
@@ -64,11 +48,17 @@
       "download": "文件下载失败，请重试",
       "downloadFailed": "下载文件失败：@@message@@",
       "folderDownloadFailed": "下载文件夹失败：@@message@@",
+      "folderEntryUnavailable": "无法下载 @@path@@",
+      "folderLfsUnavailable": "@@path@@ 由 Git LFS 托管，请单独下载。",
       "downloadInProgress": "已有下载任务正在进行中，请等待当前下载完成",
       "downloadLinkUnavailable": "无法获取文件下载链接",
       "compress": "文件压缩失败，可能文件过大",
       "parse": "文件解析失败，格式可能不支持",
-      "default": "文件操作失败"
+      "default": "文件操作失败",
+      "folderRevisionUnavailable": "无法获取分支 @@branch@@ 的快照",
+      "folderSnapshotChanged": "仓库快照已更新，请重新下载。",
+      "folderDirectoryUnavailable": "无法读取目录 @@path@@ 的完整内容",
+      "folderZipLimit": "文件夹超出 ZIP 大小或文件数量上限。"
     },
     "component": "页面组件出错，请刷新页面",
     "validation": "输入数据有误，请检查后重试",
@@ -79,10 +69,10 @@
       "downloadLinkUnavailable": "无法获取文件下载链接",
       "markdownLoadFailed": "加载 Markdown 文件失败：@@message@@",
       "textLoadFailed": "加载文本文件失败：@@message@@",
-      "pdfLoadFailed": "打开 PDF 失败：@@message@@",
       "imageLoadFailed": "加载图片文件失败：@@message@@",
       "filePreviewFailed": "预览文件失败：@@message@@",
-      "imageError": "图像加载失败：@@message@@"
+      "imageError": "图像加载失败：@@message@@",
+      "fileTooLarge": "文件过大（@@size@@），超过预览上限（@@limit@@），建议直接下载查看"
     },
     "boundary": {
       "retryExceeded": "多次重试后仍然出错，请刷新页面或联系技术支持",
@@ -99,8 +89,14 @@
   "ui": {
     "download": {
       "file": "下载 @@name@@",
-      "folder": "下载文件夹 @@name@@",
-      "cancel": "取消下载"
+      "cancel": "取消下载",
+      "folderActions": "@@name@@ 的更多操作",
+      "folderZip": "下载文件夹 ZIP",
+      "preparing": "正在读取文件夹内容…",
+      "downloading": "正在下载…",
+      "archiving": "已打包 @@completed@@ / @@count@@ 个文件",
+      "saving": "正在保存 ZIP…",
+      "cancelling": "正在取消…"
     },
     "image": {
       "loading": "正在加载图片",
@@ -122,6 +118,7 @@
       "empty": "README 内容为空或加载失败。"
     },
     "branch": {
+      "snapshotFallback": "快照未包含 @@branch@@，已切换到 @@fallback@@。",
       "label": "当前分支",
       "loading": "加载中…",
       "switch": "切换分支",
@@ -172,14 +169,7 @@
       "info": "信息"
     },
     "pdf": {
-      "loading": "正在加载 PDF…",
-      "cancel": "取消",
-      "cancelled": "已取消加载",
-      "loadFailed": "加载 @@fileName@@ 失败",
-      "openOriginal": "直接打开原始文件",
-      "viewerTitle": "PDF 查看器",
-      "downloaded": "已下载 @@loaded@@",
-      "downloadedWithProgress": "已下载 @@loaded@@ / @@total@@ (@@percent@@%)"
+      "open": "打开 PDF"
     },
     "text": {
       "title": "文本预览",
@@ -200,6 +190,16 @@
       "fileDescription": "查看 @@path@@ 的详细内容",
       "fileTypeSuffix": "（@@fileType@@ 格式）",
       "repoSuffix": " - @@owner@@/@@repo@@ GitHub 仓库"
+    },
+    "preview": {
+      "loadFailed": "无法加载预览",
+      "retry": "重试预览"
+    },
+    "fileList": {
+      "label": "文件列表，共 @@count@@ 项"
+    },
+    "offline": {
+      "message": "当前处于离线状态。已加载且仍在缓存中的内容可继续查看。"
     }
   }
 }

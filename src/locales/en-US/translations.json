@@ -3,53 +3,30 @@
     "title": "File Search",
     "empty": "No search yet",
     "label": {
-      "default": "Search in repository",
       "inBranch": "Search in @@branch@@",
-      "inBranches": "Search in @@branches@@",
-      "inBranchesWithPath": "Search in @@branches@@: @@path@@",
-      "inMultipleBranches": {
-        "one": "Search in @@count@@ branch",
-        "other": "Search in @@count@@ branches"
-      },
-      "inMultipleBranchesWithPath": {
-        "one": "Search in @@count@@ branch including @@branches@@: @@path@@",
-        "other": "Search in @@count@@ branches including @@branches@@: @@path@@"
-      }
+      "inFolder": "Search in @@branch@@: @@path@@"
     },
     "results": {
-      "summary": {
-        "one": "@@count@@ result • @@took@@ ms • @@mode@@",
-        "other": "@@count@@ results • @@took@@ ms • @@mode@@"
-      },
-      "apiMode": "API Mode",
       "noResults": "No results",
       "noResultsHint": "Try different keywords or adjust filters",
-      "source": {
-        "api": "API",
-        "code": "Code"
-      },
-      "codeMode": "Code Mode",
-      "aggregatedMode": "Aggregated Search",
-      "defaultBranchHint": "Default branch: content and path search; other branches: path match only"
+      "loading": "Searching…",
+      "unavailable": "Search is temporarily unavailable. Try again.",
+      "incomplete": "Some files or contents could not be searched. Results may be incomplete.",
+      "count": {
+        "one": "@@count@@ result",
+        "other": "@@count@@ results"
+      }
     },
     "input": {
-      "placeholder": "Type to search",
-      "label": "Search in repository"
+      "contentAndPath": "Search file names, paths, and contents",
+      "path": "Search file names and paths"
     },
     "filter": {
-      "toggle": "Filters",
-      "collapse": "Collapse filters",
-      "title": "Filter Options",
-      "noBranches": "No available branches",
-      "clear": "Clear",
       "extensionLabel": "File Extension Filter",
       "extensionPlaceholder": "e.g. pdf,docx,xlsx",
-      "pathLabel": "Path Prefix Filter",
-      "pathPlaceholder": "e.g. src/components"
+      "currentFolder": "Search this folder only"
     },
     "actions": {
-      "resetFilters": "Reset Filters",
-      "clearResults": "Clear Results",
       "close": "Close search panel",
       "search": "Search"
     },
@@ -64,6 +41,7 @@
       "connection": "Network connection failed. Please try again later"
     },
     "api": {
+      "snapshotLoadFailed": "Could not load the repository snapshot. Try again.",
       "forbidden": "API access denied. Please check your permissions",
       "notFound": "Requested resource not found",
       "serverError": "Server error. Please try again later",
@@ -73,11 +51,17 @@
       "download": "File download failed. Please try again",
       "downloadFailed": "Failed to download file: @@message@@",
       "folderDownloadFailed": "Failed to download folder: @@message@@",
+      "folderEntryUnavailable": "Unable to download @@path@@",
+      "folderLfsUnavailable": "@@path@@ is stored in Git LFS. Download it individually.",
       "downloadInProgress": "A download is already in progress. Please wait for it to complete",
       "downloadLinkUnavailable": "Unable to get file download link",
       "compress": "File compression failed. The file may be too large",
       "parse": "File parsing failed. The format may not be supported",
-      "default": "File operation failed"
+      "default": "File operation failed",
+      "folderRevisionUnavailable": "Unable to resolve a snapshot for branch @@branch@@",
+      "folderSnapshotChanged": "The repository snapshot changed. Start the download again.",
+      "folderDirectoryUnavailable": "Unable to read the complete directory @@path@@",
+      "folderZipLimit": "The folder exceeds the ZIP size or file count limit."
     },
     "component": "Page component error. Please refresh the page",
     "validation": "Invalid input. Please check and try again",
@@ -88,10 +72,10 @@
       "downloadLinkUnavailable": "Unable to get file download link",
       "markdownLoadFailed": "Failed to load Markdown file: @@message@@",
       "textLoadFailed": "Failed to load text file: @@message@@",
-      "pdfLoadFailed": "Failed to open PDF: @@message@@",
       "imageLoadFailed": "Failed to load image file: @@message@@",
       "filePreviewFailed": "Failed to preview file: @@message@@",
-      "imageError": "Image load failed: @@message@@"
+      "imageError": "Image load failed: @@message@@",
+      "fileTooLarge": "File is too large (@@size@@, limit @@limit@@). Please download it directly."
     },
     "boundary": {
       "retryExceeded": "Error persists after multiple retries. Please refresh the page or contact support",
@@ -111,8 +95,17 @@
   "ui": {
     "download": {
       "file": "Download @@name@@",
-      "folder": "Download folder @@name@@",
-      "cancel": "Cancel download"
+      "cancel": "Cancel download",
+      "folderActions": "Actions for @@name@@",
+      "folderZip": "Download folder as ZIP",
+      "preparing": "Reading folder contents…",
+      "downloading": "Downloading…",
+      "archiving": {
+        "one": "@@completed@@ of @@count@@ file archived",
+        "other": "@@completed@@ of @@count@@ files archived"
+      },
+      "saving": "Saving ZIP…",
+      "cancelling": "Cancelling…"
     },
     "image": {
       "loading": "Loading image",
@@ -134,6 +127,7 @@
       "empty": "README content is empty or failed to load."
     },
     "branch": {
+      "snapshotFallback": "The snapshot does not include @@branch@@. Switched to @@fallback@@.",
       "label": "Current Branch",
       "loading": "Loading…",
       "switch": "Switch branch",
@@ -184,14 +178,7 @@
       "info": "Info"
     },
     "pdf": {
-      "loading": "Loading PDF…",
-      "cancel": "Cancel",
-      "cancelled": "Loading cancelled",
-      "loadFailed": "Failed to load @@fileName@@",
-      "openOriginal": "Open original file",
-      "viewerTitle": "PDF Viewer",
-      "downloaded": "Downloaded @@loaded@@",
-      "downloadedWithProgress": "Downloaded @@loaded@@ / @@total@@ (@@percent@@%)"
+      "open": "Open PDF"
     },
     "text": {
       "title": "Text Preview",
@@ -215,6 +202,19 @@
       "fileDescription": "View details of @@path@@",
       "fileTypeSuffix": " (@@fileType@@ format)",
       "repoSuffix": " - @@owner@@/@@repo@@ on GitHub"
+    },
+    "preview": {
+      "loadFailed": "Unable to load the preview",
+      "retry": "Retry preview"
+    },
+    "fileList": {
+      "label": {
+        "one": "File list, @@count@@ item",
+        "other": "File list, @@count@@ items"
+      }
+    },
+    "offline": {
+      "message": "You’re offline. Content already loaded and still cached may remain available."
     }
   }
 }

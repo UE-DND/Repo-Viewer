@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { GitHubContent } from "@/types";
-import { getContentFirstLetter, getSortKey, sortContentsByPinyin } from "./contentSorting";
+import { getSortKey, sortContentsByPinyin } from "./contentSorting";
 
 const createContent = (name: string, type: GitHubContent["type"]): GitHubContent => ({
   name,
@@ -27,18 +27,7 @@ describe("contentSorting", () => {
     ]);
   });
 
-  it("derives stable sort keys and initials for Chinese names", () => {
+  it("derives stable sort keys for Chinese names", () => {
     expect(getSortKey("中文文件")).toBe("zhongwenwenjian");
-    expect(getContentFirstLetter(createContent("中文文件", "file"))).toBe("Z");
-  });
-
-  it("handles accented Latin characters when extracting first letter", () => {
-    expect(getContentFirstLetter(createContent("Équipe.txt", "file"))).toBe("E");
-    expect(getContentFirstLetter(createContent("Álvaro.md", "file"))).toBe("A");
-  });
-
-  it("returns a single-letter index even when uppercasing expands the character", () => {
-    expect(getContentFirstLetter(createContent("ßetrieb.md", "file"))).toBe("S");
-    expect(getContentFirstLetter(createContent("İstanbul.md", "file"))).toBe("I");
   });
 });

@@ -1,391 +1,302 @@
-/**
- * @fileoverview 下载管理 Hook
- *
- * 提供 GitHub 仓库文件和文件夹的下载功能，支持单文件下载和文件夹打包为 ZIP 下载。
- * 支持下载进度追踪、取消操作，使用 AbortController 实现请求中止。
- *
- * @module hooks/useDownload
- */
-
-import { useEffect, useReducer, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { saveAs } from "file-saver";
-import type { DownloadState, DownloadAction, GitHubContent } from "@/types";
+import { getGithubConfig, isStaticDataMode } from "@/config";
+import { useI18n } from "@/contexts/I18nContext";
 import { GitHub } from "@/services/github";
-import { logger, trackEvent } from "@/utils/logging/logger";
-import { isAbortError } from "@/utils/network/abort";
-import { requestManager } from "@/utils/request/requestManager";
+import { getForceServerProxy } from "@/services/github/config/ProxyForceManager";
+import { fetchResponseWithStaticHybridFallback } from "@/services/github/core/content/remoteFetch";
+import { buildRepoFileContentApiUrl } from "@/services/github/core/content/serverApiUrls";
+import { encodeStaticPathSegments, getStaticSnapshotId } from "@/services/github/providers";
+import { ProxyUrlTransformer } from "@/services/github/proxy";
+import type { DownloadState, GitHubContent } from "@/types";
 import {
   downloadFolderAsZip,
+  FolderZipFileError,
+  FolderZipLfsPointerError,
+  FolderZipSizeLimitError,
   prepareZipOutputSink,
   type FolderDownloadEntry,
   type ZipOutputSink,
 } from "@/utils/download/folderZipPipeline";
-import { ProxyUrlTransformer } from "@/services/github/proxy";
-import { useI18n } from "@/contexts/I18nContext";
-import { setDownloadCancelHandler } from "./downloadCancelBridge";
+import { logger } from "@/utils/logging/logger";
+import { isAbortError } from "@/utils/network/abort";
 
-/** 下载状态初始值 */
-const initialDownloadState: DownloadState = {
-  downloadingPath: null,
-  downloadingFolderPath: null,
-  folderDownloadProgress: 0,
-  processingFiles: 0,
-  totalFiles: 0,
-  isCancelled: false,
-};
+const isCommitSha = (value: string): boolean => /^[a-f0-9]{40}$/iu.test(value);
 
-/**
- * 下载状态 Reducer
- *
- * 处理下载相关的所有状态变更，包括下载进度、处理文件数和取消状态。
- *
- * @param state - 当前下载状态
- * @param action - 下载动作
- * @returns 更新后的下载状态
- */
-function downloadReducer(state: DownloadState, action: DownloadAction): DownloadState {
-  switch (action.type) {
-    case "SET_DOWNLOADING_FILE":
-      return {
-        ...state,
-        downloadingPath: action.path,
-        isCancelled: false,
-      };
-    case "SET_DOWNLOADING_FOLDER":
-      return {
-        ...state,
-        downloadingFolderPath: action.path,
-        isCancelled: false,
-      };
-    case "SET_FOLDER_PROGRESS":
-      return {
-        ...state,
-        folderDownloadProgress: action.progress,
-      };
-    case "SET_PROCESSING_FILES":
-      return {
-        ...state,
-        processingFiles: action.count,
-      };
-    case "SET_TOTAL_FILES":
-      return {
-        ...state,
-        totalFiles: action.count,
-      };
-    case "CANCEL_DOWNLOAD":
-      return {
-        ...state,
-        isCancelled: true,
-      };
-    case "RESET_DOWNLOAD_STATE":
-      return initialDownloadState;
-    default:
-      return state;
+function buildRawUrl(path: string, revision: string): string {
+  const { repoOwner, repoName } = getGithubConfig();
+  return `https://raw.githubusercontent.com/${encodeURIComponent(repoOwner)}/${encodeURIComponent(repoName)}/${encodeStaticPathSegments(revision)}/${encodeStaticPathSegments(path)}`;
+}
+
+function isCommitPinnedRawUrl(url: string): boolean {
+  try {
+    const raw = new URL(url);
+    return (
+      raw.protocol === "https:" &&
+      raw.hostname === "raw.githubusercontent.com" &&
+      isCommitSha(raw.pathname.split("/")[3] ?? "")
+    );
+  } catch {
+    return false;
   }
 }
 
-/**
- * 下载管理Hook
- *
- * 提供文件和文件夹下载功能，支持进度追踪和取消操作。
- * 文件夹下载会打包为ZIP格式。
- *
- * @param onError - 错误回调函数
- * @returns 包含下载状态和操作函数的对象
- */
-export const useDownload = (
-  onError: (message: string) => void,
-): {
-  downloadState: DownloadState;
-  downloadFile: (item: GitHubContent) => Promise<void>;
-  downloadFolder: (path: string, folderName: string) => Promise<void>;
-  cancelDownload: () => void;
-  isDownloading: boolean;
-} => {
-  const [downloadState, dispatch] = useReducer(downloadReducer, initialDownloadState);
-  const abortControllerRef = useRef<AbortController | null>(null);
-  const isCancelledRef = useRef<boolean>(false);
-  const { t } = useI18n();
-
-  // 检查是否有正在进行的下载
-  const isDownloading =
-    downloadState.downloadingPath !== null || downloadState.downloadingFolderPath !== null;
-
-  const hasBeenCancelled = () => isCancelledRef.current;
-
-  const getDirectProxyDownloadUrl = (sourceUrl: string): string => {
-    const proxyService = GitHub.Proxy.getCurrentProxyService();
-    if (proxyService.trim() === "") {
-      return sourceUrl;
-    }
-    return ProxyUrlTransformer.applyProxyToUrl(sourceUrl, proxyService);
-  };
-
-  // 取消下载
-  const cancelDownload = () => {
-    if (!isDownloading) {
-      return;
-    }
-
-    isCancelledRef.current = true;
-    dispatch({ type: "CANCEL_DOWNLOAD" });
-
-    trackEvent("download_cancelled", {
-      kind: downloadState.downloadingFolderPath !== null ? "folder" : "file",
-      path: downloadState.downloadingFolderPath ?? downloadState.downloadingPath ?? null,
-      fileCount: downloadState.totalFiles || null,
-    });
-
-    if (abortControllerRef.current !== null) {
-      abortControllerRef.current.abort();
-      abortControllerRef.current = null;
-    }
-
-    logger.info("下载已取消");
-
-    setTimeout(() => {
-      if (abortControllerRef.current === null) {
-        isCancelledRef.current = false;
-        dispatch({ type: "RESET_DOWNLOAD_STATE" });
+async function fetchDynamicFile(
+  path: string,
+  revision: string,
+  rawUrl: string,
+  signal: AbortSignal,
+): Promise<Response> {
+  if (getForceServerProxy()) {
+    try {
+      const response = await fetch(buildRepoFileContentApiUrl(path, revision), { signal });
+      if (response.ok) {
+        return response;
       }
-    }, 500);
+      await response.body?.cancel();
+    } catch (error) {
+      if (isAbortError(error)) {
+        throw error;
+      }
+      logger.debug("下载代理不可用，尝试从 GitHub 读取文件", error);
+    }
+    // An upstream response can exceed the deployment's serverless response limit.
+    return fetch(buildRawUrl(path, revision), { signal });
+  }
+  const proxy = GitHub.Proxy.getCurrentProxyService();
+  const destination = rawUrl.includes("?")
+    ? rawUrl
+    : ProxyUrlTransformer.applyProxyToUrl(rawUrl, proxy);
+  return fetch(destination, { signal });
+}
+
+export const useDownload = (onError: (message: string) => void) => {
+  const [downloadState, setDownloadState] = useState<DownloadState>(null);
+  const activeTask = useRef<AbortController | null>(null);
+  const { t } = useI18n();
+  const staticMode = isStaticDataMode();
+
+  useEffect(() => () => activeTask.current?.abort(), []);
+
+  const startTask = (state: NonNullable<DownloadState>): AbortSignal | null => {
+    if (activeTask.current !== null) {
+      onError(t("error.file.downloadInProgress"));
+      return null;
+    }
+    const controller = new AbortController();
+    activeTask.current = controller;
+    setDownloadState(state);
+    return controller.signal;
   };
 
-  useEffect(() => {
-    setDownloadCancelHandler(cancelDownload);
-    return () => {
-      setDownloadCancelHandler(null);
-    };
-  });
-
-  // 下载文件
-  const downloadFile = async (item: GitHubContent) => {
-    // 防止同时触发多个下载
-    if (downloadState.downloadingPath !== null || downloadState.downloadingFolderPath !== null) {
-      onError(t("error.file.downloadInProgress"));
-      return;
+  const finishTask = (signal: AbortSignal): void => {
+    if (activeTask.current?.signal === signal) {
+      activeTask.current = null;
+      setDownloadState(null);
     }
+  };
 
-    if (item.download_url === null) {
+  const cancelDownload = (): void => {
+    if (
+      activeTask.current !== null &&
+      !activeTask.current.signal.aborted &&
+      downloadState !== null &&
+      downloadState.phase !== "saving"
+    ) {
+      activeTask.current.abort();
+      setDownloadState({ name: downloadState.name, phase: "cancelling" });
+    }
+  };
+
+  const downloadFile = async (item: GitHubContent): Promise<void> => {
+    const downloadUrl = item.download_url;
+    if (downloadUrl === null || downloadUrl === "") {
       onError(t("error.file.downloadLinkUnavailable"));
       return;
     }
-
-    isCancelledRef.current = false;
-    dispatch({ type: "SET_DOWNLOADING_FILE", path: item.path });
-    abortControllerRef.current = new AbortController();
-    const signal = abortControllerRef.current.signal;
-    const startedAt = performance.now();
-
-    try {
-      const downloadUrl = getDirectProxyDownloadUrl(item.download_url);
-      const response = await fetch(downloadUrl, { signal });
-
-      if (hasBeenCancelled()) {
-        logger.info("文件下载已取消");
-        return;
-      }
-
-      if (!response.ok) {
-        const error = new Error(`下载失败: ${String(response.status)} ${response.statusText}`);
-        logger.error("下载文件失败:", error);
-        trackEvent("download_failed", {
-          kind: "file",
-          path: item.path,
-          status: response.status,
-          reason: "http",
-        });
-        onError(t("error.file.downloadFailed", { message: error.message }));
-        return;
-      }
-
-      const blob = await response.blob();
-
-      if (hasBeenCancelled()) {
-        logger.info("文件下载已取消");
-        return;
-      }
-
-      saveAs(blob, item.name);
-      logger.info(`文件下载成功: ${item.path}`);
-      trackEvent("download_completed", {
-        kind: "file",
-        path: item.path,
-        size: item.size ?? null,
-        took: Math.round(performance.now() - startedAt),
-      });
-    } catch (e: unknown) {
-      const error = e as Error;
-      if (error.name === "AbortError" || hasBeenCancelled()) {
-        logger.info("文件下载已取消");
-      } else {
-        logger.error("下载文件失败:", error);
-        trackEvent("download_failed", { kind: "file", path: item.path, reason: "network" });
-        onError(t("error.file.downloadFailed", { message: error.message }));
-      }
-    } finally {
-      abortControllerRef.current = null;
-      dispatch({ type: "SET_DOWNLOADING_FILE", path: null });
-    }
-  };
-
-  // 递归收集文件
-  const collectFiles = async function collectFilesInner(
-    folderPath: string,
-    fileList: FolderDownloadEntry[],
-    basePath: string,
-    signal: AbortSignal,
-  ): Promise<void> {
-    try {
-      // 获取文件夹内容
-      // 使用 requestManager 避免重复请求
-      const contents = await requestManager.request(
-        `download-folder-${folderPath}`,
-        (requestSignal) => GitHub.Content.getContents(folderPath, requestSignal),
-        { signal },
-      );
-
-      // 检查是否已取消 (ref可在异步期间被cancelDownload修改)
-      if (hasBeenCancelled()) {
-        return;
-      }
-
-      // 处理每个文件/文件夹
-      for (const item of contents) {
-        // 更新相对路径，去除基本路径前缀
-        const relativePath = item.path.startsWith(basePath)
-          ? item.path.substring(basePath.length > 0 ? basePath.length + 1 : 0)
-          : item.path;
-
-        if (item.type === "file") {
-          // 确保我们有下载链接
-          if (item.download_url === null) {
-            continue;
-          }
-
-          const downloadUrl = getDirectProxyDownloadUrl(item.download_url);
-
-          fileList.push({
-            path: relativePath,
-            url: downloadUrl,
-            ...(item.size !== undefined ? { size: item.size } : {}),
-          });
-        } else {
-          // 递归处理子文件夹 (type === 'dir')
-          await collectFilesInner(item.path, fileList, basePath, signal);
-          if (hasBeenCancelled()) {
-            return;
-          }
-        }
-      }
-    } catch (e) {
-      // 如果是取消导致的错误，抛出
-      if (e instanceof Error && (e.name === "AbortError" || hasBeenCancelled())) {
-        return;
-      }
-      // 其他错误记录但继续处理
-      logger.error(`获取文件夹内容失败: ${folderPath}`, e);
-    }
-  };
-
-  // 下载文件夹
-  const downloadFolder = async (path: string, folderName: string) => {
-    // 防止同时触发多个下载
-    if (downloadState.downloadingPath !== null || downloadState.downloadingFolderPath !== null) {
-      onError(t("error.file.downloadInProgress"));
+    if (item.staticStorage === "lfs") {
+      window.open(downloadUrl, "_blank", "noopener,noreferrer");
       return;
     }
 
-    isCancelledRef.current = false;
-    dispatch({ type: "SET_DOWNLOADING_FOLDER", path });
-    dispatch({ type: "SET_FOLDER_PROGRESS", progress: 0 });
-    dispatch({ type: "SET_PROCESSING_FILES", count: 0 });
-    dispatch({ type: "SET_TOTAL_FILES", count: 0 });
-
-    // 创建新的AbortController
-    abortControllerRef.current = new AbortController();
-    const signal = abortControllerRef.current.signal;
-    const startedAt = performance.now();
-    let outputSink: ZipOutputSink | null = null;
-    let zipPipelineStarted = false;
-
+    const signal = startTask({ name: item.name, phase: "downloading" });
+    if (signal === null) {
+      return;
+    }
     try {
-      outputSink = await prepareZipOutputSink({
-        archiveName: `${folderName}.zip`,
-        saveAsImpl: saveAs,
-      });
-
-      // 递归获取文件夹内容
-      const allFiles: FolderDownloadEntry[] = [];
-      await collectFiles(path, allFiles, path, signal);
-
-      // 检查是否已取消 (ref可在异步期间被cancelDownload修改)
-      if (hasBeenCancelled()) {
-        await outputSink.abort();
-        logger.info("文件夹下载已取消");
-        return;
+      const branch = GitHub.Branch.getCurrentBranch();
+      const response = staticMode
+        ? await fetchResponseWithStaticHybridFallback(downloadUrl, signal)
+        : await fetchDynamicFile(item.path, branch, downloadUrl, signal);
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status.toString()} ${response.statusText}`);
       }
-
-      dispatch({ type: "SET_TOTAL_FILES", count: allFiles.length });
-      logger.info(`需要下载的文件总数: ${String(allFiles.length)}`);
-
-      let processedCount = 0;
-      zipPipelineStarted = true;
-      await downloadFolderAsZip({
-        files: allFiles,
-        signal,
-        archiveName: `${folderName}.zip`,
-        outputSink,
-        onFileComplete: (count, total) => {
-          processedCount = count;
-          dispatch({ type: "SET_PROCESSING_FILES", count });
-          dispatch({
-            type: "SET_FOLDER_PROGRESS",
-            progress: total > 0 ? Math.round((count / total) * 100) : 100,
-          });
-        },
-        onFileError: (file, error) => {
-          logger.error(`文件 ${file.path} 下载失败:`, error);
-        },
-      });
-
-      if (!hasBeenCancelled()) {
-        dispatch({ type: "SET_PROCESSING_FILES", count: processedCount });
-        dispatch({ type: "SET_FOLDER_PROGRESS", progress: 100 });
-      }
-
-      logger.info(`文件夹下载完成: ${path}`);
-      trackEvent("download_completed", {
-        kind: "folder",
-        path,
-        fileCount: allFiles.length,
-        size: allFiles.reduce((sum, file) => sum + (file.size ?? 0), 0) || null,
-        took: Math.round(performance.now() - startedAt),
-      });
-    } catch (e: unknown) {
-      const error = e as Error;
-      if (outputSink !== null && !zipPipelineStarted) {
-        await outputSink.abort(error);
-      }
-
-      if (isAbortError(error) || hasBeenCancelled()) {
-        logger.info("文件夹下载已取消");
-      } else {
-        logger.error("下载文件夹失败:", error);
-        trackEvent("download_failed", { kind: "folder", path, reason: "folder" });
-        onError(t("error.file.folderDownloadFailed", { message: error.message }));
+      const blob = await response.blob();
+      signal.throwIfAborted();
+      saveAs(blob, item.name);
+    } catch (error) {
+      if (!signal.aborted && !isAbortError(error)) {
+        logger.error("下载文件失败:", error);
+        const message = error instanceof Error ? error.message : t("error.unknown");
+        onError(t("error.file.downloadFailed", { message }));
       }
     } finally {
-      abortControllerRef.current = null;
-      dispatch({ type: "RESET_DOWNLOAD_STATE" });
+      finishTask(signal);
     }
   };
 
-  return {
-    downloadState,
-    downloadFile,
-    downloadFolder,
-    cancelDownload,
-    isDownloading,
+  const downloadFolder = async (path: string, folderName: string): Promise<void> => {
+    const signal = startTask({ name: folderName, phase: "preparing" });
+    if (signal === null) {
+      return;
+    }
+
+    const branch = GitHub.Branch.getCurrentBranch();
+    const archiveName = `${folderName}.zip`;
+    let outputSink: ZipOutputSink | null = null;
+
+    try {
+      // The picker must start during the click, before enumerating the folder.
+      outputSink = await prepareZipOutputSink({ archiveName });
+      signal.throwIfAborted();
+
+      const snapshotId = staticMode ? await getStaticSnapshotId(signal) : null;
+      const revision = staticMode ? branch : await GitHub.Branch.resolveHeadSha(branch, signal);
+      if (revision === null || (staticMode ? revision === "" : !isCommitSha(revision))) {
+        throw new Error(t("error.file.folderRevisionUnavailable", { branch }));
+      }
+
+      const verifySnapshot = async (): Promise<void> => {
+        signal.throwIfAborted();
+        if (snapshotId !== null && (await getStaticSnapshotId(signal)) !== snapshotId) {
+          throw new Error(t("error.file.folderSnapshotChanged"));
+        }
+      };
+
+      const files: FolderDownloadEntry[] = [];
+      const directories = [path];
+      const visitedPaths = new Set(directories);
+      for (const directory of directories) {
+        await verifySnapshot();
+        let contents: GitHubContent[];
+        try {
+          contents = await GitHub.Content.getContents(directory, signal, {
+            branch: revision,
+            archive: true,
+          });
+        } catch (error) {
+          if (isAbortError(error) || signal.aborted) {
+            throw error;
+          }
+          throw new Error(t("error.file.folderDirectoryUnavailable", { path: directory || "/" }), {
+            cause: error,
+          });
+        }
+        await verifySnapshot();
+
+        const prefix = directory === "" ? "" : `${directory}/`;
+        for (const item of contents) {
+          const basename = item.path.slice(prefix.length);
+          if (
+            !item.path.startsWith(prefix) ||
+            basename === "" ||
+            basename === "." ||
+            basename === ".." ||
+            basename.includes("/") ||
+            basename.includes("\\") ||
+            basename.includes("\0") ||
+            visitedPaths.has(item.path)
+          ) {
+            throw new FolderZipFileError(item.path, new Error("Invalid directory entry"));
+          }
+          visitedPaths.add(item.path);
+          if (item.type === "dir") {
+            directories.push(item.path);
+            continue;
+          }
+          if (item.staticStorage === "lfs") {
+            throw new FolderZipFileError(item.path, new FolderZipLfsPointerError());
+          }
+
+          const url = staticMode ? item.download_url : buildRawUrl(item.path, revision);
+          if (url === null || url === "") {
+            throw new FolderZipFileError(item.path, new Error("Missing download URL"));
+          }
+
+          files.push({
+            path: path === "" ? item.path : item.path.slice(path.length + 1),
+            url,
+            ...(item.size !== undefined ? { size: item.size } : {}),
+            ...(item.staticStorage === "remote" && !isCommitPinnedRawUrl(url)
+              ? { gitBlobSha: item.sha }
+              : {}),
+          });
+        }
+      }
+
+      const sink = outputSink;
+      outputSink = null; // The pipeline owns the sink from this point through commit or abort.
+      if (files.length > 0) {
+        setDownloadState({
+          name: folderName,
+          phase: "archiving",
+          completed: 0,
+          total: files.length,
+        });
+      }
+      await downloadFolderAsZip({
+        files,
+        signal,
+        archiveName,
+        outputSink: sink,
+        fetchImpl: (url, { signal: fileSignal }, file) =>
+          staticMode
+            ? fetchResponseWithStaticHybridFallback(url, fileSignal)
+            : fetchDynamicFile(
+                path === "" ? file.path : `${path}/${file.path}`,
+                revision,
+                url,
+                fileSignal,
+              ),
+        onFileComplete: (completed, total) => {
+          if (!signal.aborted) {
+            setDownloadState({ name: folderName, phase: "archiving", completed, total });
+          }
+        },
+        beforeSave: async () => {
+          await verifySnapshot();
+          signal.throwIfAborted();
+          setDownloadState({ name: folderName, phase: "saving" });
+        },
+      });
+    } catch (error) {
+      if (outputSink !== null) {
+        try {
+          await outputSink.abort(error);
+        } catch (cleanupError) {
+          logger.warn("清理未完成的归档失败:", cleanupError);
+        }
+      }
+      if (!signal.aborted && !isAbortError(error)) {
+        logger.error("下载文件夹失败:", error);
+        const cause = error instanceof FolderZipFileError ? error.cause : error;
+        let message = error instanceof Error ? error.message : t("error.unknown");
+        if (cause instanceof FolderZipSizeLimitError) {
+          message = t("error.file.folderZipLimit");
+        } else if (error instanceof FolderZipFileError) {
+          message = t(
+            cause instanceof FolderZipLfsPointerError
+              ? "error.file.folderLfsUnavailable"
+              : "error.file.folderEntryUnavailable",
+            { path: error.path },
+          );
+        }
+        onError(t("error.file.folderDownloadFailed", { message }));
+      }
+    } finally {
+      finishTask(signal);
+    }
   };
+
+  return { downloadState, downloadFile, downloadFolder, cancelDownload };
 };

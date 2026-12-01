@@ -1,6 +1,6 @@
 import React from "react";
 import { SnackbarProvider } from "notistack";
-import { useTheme, useMediaQuery } from "@mui/material";
+import { GlobalStyles, useTheme, useMediaQuery } from "@mui/material";
 import CustomSnackbar from "./CustomSnackbar";
 
 /**
@@ -33,6 +33,21 @@ export const ResponsiveSnackbarProvider: React.FC<{
         info: CustomSnackbar,
       }}
     >
+      <GlobalStyles
+        styles={{
+          ".notistack-SnackbarContainer": {
+            bottom: "24px !important",
+          },
+          ".notistack-MuiContent": {
+            borderRadius: `${theme.shape.borderRadius.toString()}px !important`,
+            boxShadow: `${theme.shadows[3]} !important`,
+          },
+          ".notistack-MuiContent-success, .notistack-MuiContent-error, .notistack-MuiContent-warning, .notistack-MuiContent-info":
+            {
+              padding: "10px 16px !important",
+            },
+        }}
+      />
       {children}
     </SnackbarProvider>
   );

@@ -1,8 +1,10 @@
 import React from "react";
 import type { PropsWithChildren, ReactElement, HTMLAttributes, ClassAttributes } from "react";
 import { MarkdownCodeBlock } from "../components/MarkdownCodeBlock";
-import { countLatexElements } from "@/utils/rendering/latexOptimizer";
 import { logger } from "@/utils/logging/logger";
+
+const countLatexElements = (): number =>
+  document.querySelectorAll(".katex-display, .katex:not(.katex-display .katex)").length;
 
 /**
  * 检测LaTeX公式数量

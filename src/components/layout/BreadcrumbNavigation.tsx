@@ -15,7 +15,8 @@ import {
 } from "@mui/icons-material";
 import { useI18n } from "@/contexts/I18nContext";
 import type { FC, ReactNode, RefObject } from "react";
-import type { NavigationDirection } from "@/contexts/unified";
+import { useContentContext, type NavigationDirection } from "@/contexts/unified";
+import { isPlainLinkClick } from "@/utils/routing/urlManager";
 import { g3BorderRadius, G3_PRESETS } from "@/theme/g3Curves";
 import PreviewCloseButton, { navigationActionButtonSize } from "@/components/ui/PreviewCloseButton";
 import { contentSectionSpacing } from "@/components/layout/hooks";
@@ -52,6 +53,7 @@ const BreadcrumbNavigationComponent: FC<BreadcrumbNavigationProps> = ({
 }) => {
   const theme = useTheme();
   const { t } = useI18n();
+  const { currentBranch, routeHref } = useContentContext();
 
   // 处理返回上一级
   const handleGoUp = (): void => {
@@ -128,6 +130,7 @@ const BreadcrumbNavigationComponent: FC<BreadcrumbNavigationProps> = ({
         overflow: "visible",
         zIndex: 1,
         width: compact ? "100%" : "auto",
+        minWidth: 0,
       }}
     >
       <Breadcrumbs
@@ -187,12 +190,13 @@ const BreadcrumbNavigationComponent: FC<BreadcrumbNavigationProps> = ({
             display: "none",
           },
           flexGrow: 1,
+          minWidth: 0,
           mr: { xs: 0.75, sm: 1.5 },
         }}
       >
         {breadcrumbSegments.map((segment, index) => {
           const isLast = index === breadcrumbSegments.length - 1;
-          const isHome = segment.name === "Home";
+          const isHome = segment.path === "";
           return isLast ? (
             <Typography
               key={segment.path}
@@ -238,10 +242,12 @@ const BreadcrumbNavigationComponent: FC<BreadcrumbNavigationProps> = ({
               key={segment.path}
               underline="none"
               color={isHome ? "primary" : "inherit"}
-              href="#"
-              onClick={(e) => {
-                e.preventDefault();
-                handleBreadcrumbClick(segment.path, "backward");
+              href={routeHref({ path: segment.path, branch: currentBranch })}
+              onClick={(event) => {
+                if (isPlainLinkClick(event)) {
+                  event.preventDefault();
+                  handleBreadcrumbClick(segment.path, "backward");
+                }
               }}
               sx={{
                 display: "flex",
