@@ -1,8 +1,5 @@
 import { getProxyConfig } from "@/config";
-import { PROXY_SERVICES } from "./ProxyConfig";
 import { logger } from "@/utils/logging/logger";
-
-const proxyConfig = getProxyConfig();
 
 /**
  * 代理健康状态接口
@@ -29,7 +26,7 @@ class ProxyHealthManager {
   }
 
   private initializeProxies(): void {
-    PROXY_SERVICES.forEach((proxyUrl) => {
+    getProxyConfig().urls.forEach((proxyUrl) => {
       if (proxyUrl !== "" && proxyUrl.trim() !== "") {
         this.proxyHealth.set(proxyUrl, {
           url: proxyUrl,
@@ -86,7 +83,11 @@ class ProxyHealthManager {
    * @returns 最佳代理服务URL
    */
   public getBestProxy(): string {
-    const healthyProxies = Array.from(this.proxyHealth.values())
+    return this.getAvailableProxies()[0] ?? "";
+  }
+
+  public getAvailableProxies(): string[] {
+    return Array.from(this.proxyHealth.values())
       .filter((health) => health.isHealthy || this.shouldRetryProxy(health))
       .sort((a, b) => {
         if (a.isHealthy && !b.isHealthy) {
@@ -96,9 +97,8 @@ class ProxyHealthManager {
           return 1;
         }
         return a.consecutiveFailures - b.consecutiveFailures;
-      });
-
-    return healthyProxies.length > 0 ? (healthyProxies[0]?.url ?? "") : "";
+      })
+      .map((health) => health.url);
   }
 
   /**
@@ -111,7 +111,7 @@ class ProxyHealthManager {
    */
   private shouldRetryProxy(health: ProxyHealth): boolean {
     const now = Date.now();
-    const recoveryTime = proxyConfig.recoveryTime;
+    const recoveryTime = getProxyConfig().recoveryTime;
     return now - health.lastFailure > recoveryTime;
   }
 

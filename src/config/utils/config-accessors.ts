@@ -1,4 +1,4 @@
-import type { Config } from "../types";
+import type { Config, DataMode } from "../types";
 import { configManager } from "../core/ConfigManager";
 
 /**
@@ -28,6 +28,21 @@ export const getGithubConfig = (): Config["github"] => getConfig().github;
  * @returns 应用功能相关配置
  */
 export const getFeaturesConfig = (): Config["features"] => getConfig().features;
+
+/**
+ * 获取数据源配置
+ */
+export const getDataConfig = (): Config["data"] => getConfig().data;
+
+/**
+ * 获取当前数据源模式（api 或 static）
+ */
+export const getDataMode = (): DataMode => getConfig().data.mode;
+
+/**
+ * 检查是否启用静态数据源模式
+ */
+export const isStaticDataMode = (): boolean => getConfig().data.mode === "static";
 
 /**
  * 获取代理配置

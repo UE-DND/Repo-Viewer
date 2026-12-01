@@ -10,8 +10,9 @@ vi.mock("@/utils/logging/logger", () => ({
   },
 }));
 
-const { axiosGet } = vi.hoisted(() => ({
+const { axiosGet, isStaticDataModeMock } = vi.hoisted(() => ({
   axiosGet: vi.fn(),
+  isStaticDataModeMock: vi.fn(() => false),
 }));
 
 vi.mock("axios", () => ({
@@ -20,25 +21,40 @@ vi.mock("axios", () => ({
   },
 }));
 
-vi.mock("@/config", () => ({
-  getGithubConfig: () => ({
-    repoOwner: "owner",
-    repoName: "repo",
-    repoBranch: "master",
-  }),
-}));
+vi.mock("@/config", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/config")>();
+  return {
+    ...actual,
+    isStaticDataMode: isStaticDataModeMock,
+    getGithubConfig: () => ({
+      repoOwner: "owner",
+      repoName: "repo",
+      repoBranch: "master",
+    }),
+  };
+});
 
 import { searchCodeWithApi } from "./codeSearch";
 
 describe("searchCodeWithApi", () => {
   beforeEach(() => {
     axiosGet.mockReset();
+    isStaticDataModeMock.mockReturnValue(false);
+  });
+
+  it("静态模式下直接返回空数组，不发起服务端请求", async () => {
+    isStaticDataModeMock.mockReturnValue(true);
+
+    const results = await searchCodeWithApi({ keyword: "hello", branch: "main" });
+
+    expect(results).toEqual({ items: [], incomplete: false });
+    expect(axiosGet).not.toHaveBeenCalled();
   });
 
   it("空关键词直接返回空数组，不发起请求", async () => {
     const results = await searchCodeWithApi({ keyword: "   ", branch: "main" });
 
-    expect(results).toEqual([]);
+    expect(results).toEqual({ items: [], incomplete: false });
     expect(axiosGet).not.toHaveBeenCalled();
   });
 
@@ -83,8 +99,9 @@ describe("searchCodeWithApi", () => {
     expect(url).toContain("limit=50");
     expect(config).toBeUndefined();
 
-    expect(results).toHaveLength(2);
-    const first = results[0];
+    expect(results.items).toHaveLength(2);
+    expect(results.incomplete).toBe(false);
+    const first = results.items[0];
     expect(first).toEqual({
       branch: "main",
       path: "docs/guide.md",
@@ -96,7 +113,7 @@ describe("searchCodeWithApi", () => {
       downloadUrl: "https://raw.githubusercontent.com/owner/repo/main/docs/guide.md",
     });
 
-    const second = results[1];
+    const second = results.items[1];
     expect(second?.name).toBe("notes.md");
     expect(second?.extension).toBe("md");
     expect(second?.snippet).toBeUndefined();
@@ -113,7 +130,26 @@ describe("searchCodeWithApi", () => {
 
     const results = await searchCodeWithApi({ keyword: "x", branch: "feat/1.0" });
 
-    expect(results[0]?.htmlUrl).toBe("https://github.com/owner/repo/blob/feat/1.0/dir/a%20b.md");
+    expect(results.items[0]?.htmlUrl).toBe(
+      "https://github.com/owner/repo/blob/feat/1.0/dir/a%20b.md",
+    );
+  });
+
+  it("reports upstream incomplete results and the result limit", async () => {
+    axiosGet
+      .mockResolvedValueOnce({
+        data: { status: "success", data: { items: [], incompleteResults: true } },
+      })
+      .mockResolvedValueOnce({
+        data: { status: "success", data: { items: [], totalCount: 120 } },
+      });
+
+    await expect(searchCodeWithApi({ keyword: "hello", branch: "main" })).resolves.toMatchObject({
+      incomplete: true,
+    });
+    await expect(searchCodeWithApi({ keyword: "hello", branch: "main" })).resolves.toMatchObject({
+      incomplete: true,
+    });
   });
 
   it("服务端返回非 success 时抛出格式错误", async () => {

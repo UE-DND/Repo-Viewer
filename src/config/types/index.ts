@@ -1,4 +1,9 @@
 /**
+ * 数据源模式：api（动态服务端/API）或 static（构建期静态快照 + 大文件混合读取）
+ */
+export type DataMode = "api" | "static";
+
+/**
  * 应用配置接口
  */
 export interface Config {
@@ -26,6 +31,11 @@ export interface Config {
     footer: {
       leftText: string;
     };
+  };
+  data: {
+    mode: DataMode;
+    staticBasePath: string;
+    maxTextPreviewBytes: number;
   };
   proxy: {
     urls: string[];
@@ -63,6 +73,7 @@ export interface ConfigDebugInfo {
     siteTitle: string;
     repoOwner: string;
     repoName: string;
+    dataMode: DataMode;
     developerMode: boolean;
     tokenMode: boolean;
     tokenCount: number;

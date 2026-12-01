@@ -1,9 +1,7 @@
 import { logger } from "@/utils/logging/logger";
-import { getGithubConfig, getRuntimeConfig } from "@/config";
+import { getGithubConfig, getRuntimeConfig, isStaticDataMode } from "@/config";
 import { getCurrentBranch } from "../core/Config";
-
-const githubConfig = getGithubConfig();
-const runtimeConfig = getRuntimeConfig();
+import { isBundledStaticAssetUrl, staticDataProvider } from "../providers";
 
 /**
  * 检查URL部分是否需要编码
@@ -120,6 +118,14 @@ function transformImageUrl(
   try {
     const normalizedSrc = src.replace(/\\/g, "/");
 
+    if (isBundledStaticAssetUrl(normalizedSrc)) {
+      return normalizedSrc;
+    }
+
+    const runtimeConfig = getRuntimeConfig();
+    const githubConfig = getGithubConfig();
+    const staticMode = isStaticDataMode();
+
     if (normalizedSrc.startsWith("http")) {
       try {
         const host = new URL(normalizedSrc).hostname;
@@ -128,6 +134,10 @@ function transformImageUrl(
         }
       } catch {
         logger.warn("解析图片URL主机失败，按原逻辑处理");
+      }
+
+      if (staticMode) {
+        return getProxiedUrlSync(normalizedSrc);
       }
 
       if (useTokenMode || !runtimeConfig.isDev) {
@@ -198,9 +208,24 @@ function transformImageUrl(
 
     // 使用传入的分支，如果没有则使用当前分支
     const activeBranch = branch ?? getCurrentBranch();
+
+    if (staticMode) {
+      const resolvedAsset = staticDataProvider.resolveAssetUrl(fullPath, activeBranch);
+      if (resolvedAsset !== null) {
+        if (resolvedAsset.storage === "bundled" || resolvedAsset.storage === "lfs") {
+          return resolvedAsset.url;
+        }
+        return getProxiedUrlSync(resolvedAsset.url);
+      }
+    }
+
     const rawUrl = `https://raw.githubusercontent.com/${repoOwner}/${repoName}/${activeBranch}/${fullPath}`;
     logger.debug("使用的分支:", activeBranch);
     logger.debug("构建的原始URL:", rawUrl);
+
+    if (staticMode) {
+      return getProxiedUrlSync(rawUrl);
+    }
 
     if (useTokenMode || !runtimeConfig.isDev) {
       const proxyUrl = getProxiedUrlSync(rawUrl);

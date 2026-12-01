@@ -1,3 +1,6 @@
+import type { DataMode } from "../types";
+import { parseByteSize } from "@/shared/staticSnapshot";
+
 /**
  * 标准化字符串值
  *
@@ -19,6 +22,14 @@ const normalizeString = (value: unknown): string | undefined => {
  * @returns 如果值为'true'返回true，否则返回false
  */
 const parseBoolean = (value: string | undefined): boolean => value === "true";
+
+/**
+ * 解析数据源模式
+ */
+const parseDataMode = (value: string | undefined): DataMode => {
+  const normalized = normalizeString(value)?.toLowerCase();
+  return normalized === "static" ? "static" : "api";
+};
 
 /**
  * 解析字符串数组
@@ -102,6 +113,8 @@ const validateToken = (token: unknown): token is string => {
  */
 export const EnvParser = {
   parseBoolean,
+  parseDataMode,
+  parseByteSize,
   parseStringArray,
   parseInteger,
   validateToken,

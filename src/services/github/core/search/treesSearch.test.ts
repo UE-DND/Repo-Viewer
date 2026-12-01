@@ -11,17 +11,17 @@ vi.mock("@/utils/logging/logger", () => ({
 }));
 
 vi.mock("./trees", () => ({
-  getBranchTree: vi.fn(),
+  getBranchTreeListing: vi.fn(),
 }));
 
 vi.mock("../content/service", () => ({
   getContents: vi.fn(),
 }));
 
-import { searchMultipleBranchesWithTreesApi } from "./treesSearch";
-import { getBranchTree } from "./trees";
+import { searchBranchWithTreesApi, searchMultipleBranchesWithTreesApi } from "./treesSearch";
+import { getBranchTreeListing } from "./trees";
 
-const mockedGetBranchTree = vi.mocked(getBranchTree);
+const mockedGetBranchTree = vi.mocked(getBranchTreeListing);
 
 describe("searchMultipleBranchesWithTreesApi", () => {
   beforeEach(() => {
@@ -29,12 +29,15 @@ describe("searchMultipleBranchesWithTreesApi", () => {
   });
 
   it("applies all extension filters in Trees API fallback", async () => {
-    mockedGetBranchTree.mockResolvedValue([
-      { path: "docs/readme.md", type: "blob", sha: "1", url: "https://example.com/1" },
-      { path: "src/readme.ts", type: "blob", sha: "2", url: "https://example.com/2" },
-      { path: "src/readme.js", type: "blob", sha: "3", url: "https://example.com/3" },
-      { path: "docs/guide.md", type: "blob", sha: "4", url: "https://example.com/4" },
-    ]);
+    mockedGetBranchTree.mockResolvedValue({
+      truncated: false,
+      tree: [
+        { path: "docs/readme.md", type: "blob", sha: "1", url: "https://example.com/1" },
+        { path: "src/readme.ts", type: "blob", sha: "2", url: "https://example.com/2" },
+        { path: "src/readme.js", type: "blob", sha: "3", url: "https://example.com/3" },
+        { path: "docs/guide.md", type: "blob", sha: "4", url: "https://example.com/4" },
+      ],
+    });
 
     const results = await searchMultipleBranchesWithTreesApi("readme", ["main"], "", ["md", ".TS"]);
 
@@ -46,10 +49,13 @@ describe("searchMultipleBranchesWithTreesApi", () => {
   });
 
   it("keeps single-extension filtering behavior compatible", async () => {
-    mockedGetBranchTree.mockResolvedValue([
-      { path: "src/component.tsx", type: "blob", sha: "1", url: "https://example.com/1" },
-      { path: "src/component.ts", type: "blob", sha: "2", url: "https://example.com/2" },
-    ]);
+    mockedGetBranchTree.mockResolvedValue({
+      truncated: false,
+      tree: [
+        { path: "src/component.tsx", type: "blob", sha: "1", url: "https://example.com/1" },
+        { path: "src/component.ts", type: "blob", sha: "2", url: "https://example.com/2" },
+      ],
+    });
 
     const results = await searchMultipleBranchesWithTreesApi("component", ["main"], "", "tsx");
 
@@ -69,15 +75,18 @@ describe("searchMultipleBranchesWithTreesApi", () => {
   });
 
   it("does not return files from sibling directories with matching path prefix", async () => {
-    mockedGetBranchTree.mockResolvedValue([
-      { path: "src/components/Button.tsx", type: "blob", sha: "1", url: "https://example.com/1" },
-      {
-        path: "src/components-v2/Button.tsx",
-        type: "blob",
-        sha: "2",
-        url: "https://example.com/2",
-      },
-    ]);
+    mockedGetBranchTree.mockResolvedValue({
+      truncated: false,
+      tree: [
+        { path: "src/components/Button.tsx", type: "blob", sha: "1", url: "https://example.com/1" },
+        {
+          path: "src/components-v2/Button.tsx",
+          type: "blob",
+          sha: "2",
+          url: "https://example.com/2",
+        },
+      ],
+    });
 
     const results = await searchMultipleBranchesWithTreesApi("Button", ["main"], "src/components");
 
@@ -85,14 +94,17 @@ describe("searchMultipleBranchesWithTreesApi", () => {
   });
 
   it("supports search terms containing path segments", async () => {
-    mockedGetBranchTree.mockResolvedValue([
-      {
-        path: "src/components/button/index.tsx",
-        type: "blob",
-        sha: "1",
-        url: "https://example.com/1",
-      },
-    ]);
+    mockedGetBranchTree.mockResolvedValue({
+      truncated: false,
+      tree: [
+        {
+          path: "src/components/button/index.tsx",
+          type: "blob",
+          sha: "1",
+          url: "https://example.com/1",
+        },
+      ],
+    });
 
     const results = await searchMultipleBranchesWithTreesApi("button/index", ["main"]);
 
@@ -102,14 +114,17 @@ describe("searchMultipleBranchesWithTreesApi", () => {
   });
 
   it("URL-encodes branch and path segments in result links", async () => {
-    mockedGetBranchTree.mockResolvedValue([
-      {
-        path: "docs/指南#v1.md",
-        type: "blob",
-        sha: "1",
-        url: "https://example.com/1",
-      },
-    ]);
+    mockedGetBranchTree.mockResolvedValue({
+      truncated: false,
+      tree: [
+        {
+          path: "docs/指南#v1.md",
+          type: "blob",
+          sha: "1",
+          url: "https://example.com/1",
+        },
+      ],
+    });
 
     const results = await searchMultipleBranchesWithTreesApi("指南", ["main"]);
 
@@ -122,5 +137,24 @@ describe("searchMultipleBranchesWithTreesApi", () => {
       true,
     );
     expect(item?.download_url).not.toContain("#");
+  });
+  it("reports truncated results and excludes folders that differ only by capitalization", async () => {
+    mockedGetBranchTree.mockResolvedValue({
+      truncated: true,
+      tree: [
+        { path: "docs/guide.md", type: "blob" },
+        { path: "Docs/guide.md", type: "blob" },
+      ],
+    });
+    const result = await searchBranchWithTreesApi("guide", "main", "docs");
+    expect(result.truncated).toBe(true);
+    expect(result.items.map((item) => item.path)).toEqual(["docs/guide.md"]);
+  });
+
+  it("distinguishes an unavailable tree from an empty result", async () => {
+    mockedGetBranchTree.mockResolvedValue(null);
+    await expect(searchBranchWithTreesApi("guide", "main")).rejects.toThrow(
+      "Branch tree unavailable",
+    );
   });
 });

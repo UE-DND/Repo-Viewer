@@ -1,17 +1,34 @@
 import type { Config } from "../types";
 import { CONFIG_DEFAULTS } from "../constants";
 import { EnvParser } from "../utils/env-parser";
-import { resolveEnvWithMapping } from "../utils/env-mapping";
+import { hasEnvValue, resolveEnvWithMapping } from "../utils/env-mapping";
 
 type EnvSourceValue = string | boolean | null | undefined;
 type EnvSource = Record<string, EnvSourceValue>;
 type EnvStringRecord = Record<string, string | undefined>;
 
-export const parseProxyUrls = (raw: string): string[] =>
-  raw
+const DISABLED_PROXY_VALUES = new Set(["none", "direct", "off"]);
+
+export const parseProxyUrls = (raw: string): string[] => {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0 || DISABLED_PROXY_VALUES.has(trimmed.toLowerCase())) {
+    return [];
+  }
+
+  return trimmed
     .split(",")
     .map((s) => s.trim())
-    .filter((s) => s.length > 0);
+    .filter((s) => s.length > 0 && !DISABLED_PROXY_VALUES.has(s.toLowerCase()));
+};
+
+const normalizeStaticBasePath = (value: string): string => {
+  const trimmed = value.trim();
+  if (trimmed === "" || trimmed === "/") {
+    return CONFIG_DEFAULTS.STATIC_BASE_PATH;
+  }
+  const withLeading = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
+  return withLeading.replace(/\/+$/u, "");
+};
 
 /**
  * 配置加载器
@@ -47,6 +64,22 @@ export class ConfigLoader {
       "GITHUB_REPO_BRANCH",
       CONFIG_DEFAULTS.GITHUB_REPO_BRANCH,
     );
+    const dataMode = EnvParser.parseDataMode(
+      resolveEnvWithMapping(stringEnv, "DATA_MODE", CONFIG_DEFAULTS.DATA_MODE),
+    );
+    const staticBasePath = normalizeStaticBasePath(
+      resolveEnvWithMapping(stringEnv, "STATIC_BASE_PATH", CONFIG_DEFAULTS.STATIC_BASE_PATH),
+    );
+    const maxTextPreviewBytes = EnvParser.parseByteSize(
+      resolveEnvWithMapping(stringEnv, "MAX_TEXT_PREVIEW_SIZE", ""),
+      CONFIG_DEFAULTS.MAX_TEXT_PREVIEW_SIZE,
+      { min: 1 },
+    );
+    const hasConfiguredProxy = hasEnvValue(stringEnv, [
+      "VITE_DOWNLOAD_PROXY_URL",
+      "DOWNLOAD_PROXY_URL",
+    ]);
+    const defaultProxyRaw = dataMode === "static" ? "" : CONFIG_DEFAULTS.DOWNLOAD_PROXY_URL;
 
     return {
       site: {
@@ -88,13 +121,16 @@ export class ConfigLoader {
           leftText: resolveEnvWithMapping(stringEnv, "FOOTER_LEFT_TEXT", ""),
         },
       },
+      data: {
+        mode: dataMode,
+        staticBasePath,
+        maxTextPreviewBytes,
+      },
       proxy: {
         urls: parseProxyUrls(
-          resolveEnvWithMapping(
-            stringEnv,
-            "DOWNLOAD_PROXY_URL",
-            CONFIG_DEFAULTS.DOWNLOAD_PROXY_URL,
-          ),
+          hasConfiguredProxy
+            ? resolveEnvWithMapping(stringEnv, "DOWNLOAD_PROXY_URL", defaultProxyRaw)
+            : defaultProxyRaw,
         ),
         recoveryTime: 300000,
       },

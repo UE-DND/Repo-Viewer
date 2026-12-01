@@ -1,4 +1,4 @@
-import { getAccessConfig, getRuntimeConfig, configManager } from "@/config";
+import { getAccessConfig, getRuntimeConfig, isStaticDataMode, configManager } from "@/config";
 import { logger } from "@/utils/logging/logger";
 
 let _forceServerProxy: boolean | null = null;
@@ -20,6 +20,10 @@ function refreshConfig(): void {
 
 function calculateForceServerProxy(): boolean {
   try {
+    if (isStaticDataMode()) {
+      return false;
+    }
+
     const runtimeConfig = getRuntimeConfig();
     const accessConfig = getAccessConfig();
 

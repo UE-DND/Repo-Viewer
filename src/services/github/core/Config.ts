@@ -4,10 +4,9 @@ import { getGithubConfig } from "@/config";
 const githubConfig = getGithubConfig();
 export const GITHUB_REPO_OWNER = githubConfig.repoOwner;
 export const GITHUB_REPO_NAME = githubConfig.repoName;
-export const DEFAULT_BRANCH = githubConfig.repoBranch;
-
-let currentBranch =
-  githubConfig.repoBranch.trim() !== "" ? githubConfig.repoBranch.trim() : DEFAULT_BRANCH;
+let defaultBranch = githubConfig.repoBranch;
+let currentBranch = defaultBranch.trim();
+let staticBranches: Set<string> | null = null;
 
 // 工具函数
 export const isDevEnvironment = import.meta.env.DEV;
@@ -19,7 +18,20 @@ export const GITHUB_API_BASE = "https://api.github.com";
  * 获取默认分支名称
  */
 export function getDefaultBranch(): string {
-  return DEFAULT_BRANCH;
+  return defaultBranch;
+}
+
+export function initializeStaticBranches(
+  branches: string[],
+  manifestDefault: string | undefined,
+  requestedBranch: string,
+): void {
+  staticBranches = new Set(branches);
+  defaultBranch =
+    manifestDefault !== undefined && staticBranches.has(manifestDefault)
+      ? manifestDefault
+      : (branches[0] ?? defaultBranch);
+  setCurrentBranch(requestedBranch);
 }
 
 /**
@@ -32,9 +44,13 @@ export function getCurrentBranch(): string {
 /**
  * 设置当前活动分支
  */
-export function setCurrentBranch(branch: string): void {
+export function setCurrentBranch(branch: string): string {
   const normalized = branch.trim();
-  currentBranch = normalized.length > 0 ? normalized : DEFAULT_BRANCH;
+  currentBranch =
+    normalized !== "" && (staticBranches === null || staticBranches.has(normalized))
+      ? normalized
+      : defaultBranch;
+  return currentBranch;
 }
 
 /**
@@ -43,7 +59,7 @@ export function setCurrentBranch(branch: string): void {
 export function getApiUrl(path: string, branch?: string): string {
   const safePath = path.replace(/^\/+/, "");
   const branchValue = branch ?? currentBranch;
-  const activeBranch = branchValue.trim() !== "" ? branchValue.trim() : DEFAULT_BRANCH;
+  const activeBranch = branchValue.trim() !== "" ? branchValue.trim() : defaultBranch;
   const encodedBranch = encodeURIComponent(activeBranch);
   const encodedPath =
     safePath.length > 0

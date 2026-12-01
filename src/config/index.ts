@@ -1,9 +1,12 @@
-export type { Config } from "./types";
+export type { Config, DataMode } from "./types";
 export { EnvParser } from "./utils/env-parser";
 export {
   getSiteConfig,
   getGithubConfig,
   getFeaturesConfig,
+  getDataConfig,
+  getDataMode,
+  isStaticDataMode,
   getProxyConfig,
   getAccessConfig,
   getDeveloperConfig,

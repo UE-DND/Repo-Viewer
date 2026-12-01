@@ -9,5 +9,10 @@
     "strict": true,
     "skipLibCheck": true
   },
-  "include": ["./generateInitialContent.ts", "./utils/**/*.ts"]
+  "include": [
+    "./generateInitialContent.ts",
+    "./generateStaticSnapshot.ts",
+    "./static/**/*.ts",
+    "./utils/**/*.ts"
+  ]
 }

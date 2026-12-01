@@ -1,3 +1,5 @@
+import { DEFAULT_MAX_TEXT_PREVIEW_SIZE } from "../../shared/staticSnapshot";
+
 /**
  * 配置常量定义
  * 包含环境变量映射配置和默认值配置
@@ -28,8 +30,11 @@ export const ENV_MAPPING = {
   // 代理配置
   DOWNLOAD_PROXY_URL: "VITE_DOWNLOAD_PROXY_URL",
 
-  // 访问配置
+  // 访问与数据源配置
   USE_TOKEN_MODE: "VITE_USE_TOKEN_MODE",
+  DATA_MODE: "VITE_DATA_MODE",
+  STATIC_BASE_PATH: "VITE_STATIC_BASE_PATH",
+  MAX_TEXT_PREVIEW_SIZE: "VITE_MAX_TEXT_PREVIEW_SIZE",
 
   // 开发者配置
   DEVELOPER_MODE: "VITE_DEVELOPER_MODE",
@@ -48,6 +53,11 @@ export const CONFIG_DEFAULTS = {
   GITHUB_REPO_OWNER: "CQUT-OpenProject",
   GITHUB_REPO_NAME: "Repo-Viewer",
   GITHUB_REPO_BRANCH: "master",
+
+  // 数据源与预览配置
+  DATA_MODE: "api" as const,
+  STATIC_BASE_PATH: "/static-repo",
+  MAX_TEXT_PREVIEW_SIZE: DEFAULT_MAX_TEXT_PREVIEW_SIZE,
 
   // 代理配置
   DOWNLOAD_PROXY_URL: "https://gh-proxy.com,https://ghproxy.com,https://raw.staticdn.net",
