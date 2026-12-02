@@ -1,4 +1,4 @@
-name: Deploy Static Repo-Viewer to GitHub Pages
+name: Deploy Repo-Viewer to GitHub Pages
 
 on:
   release:
