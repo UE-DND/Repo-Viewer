@@ -25,12 +25,12 @@ Repo-Viewer 将配置分为两层，职责清晰、互不重复：
 在 Vercel 项目 `Environment Variables` 中只需配置 2 项：
 
 - `GITHUB_REPO=owner/repo`（或 `owner/repo@branch`）
-- `GITHUB_TOKEN=ghp_xxx`（多 Token 用逗号或换行分隔，支持 5 分钟故障退避自动轮换）
+- `GITHUB_TOKEN=ghp_xxx`（可选，推荐仅授予 `Contents: Read-only` 权限；多 Token 用逗号或换行分隔，支持 5 分钟故障退避自动轮换）
 
 ### 3. 本地开发或本地构建静态包
 
 - 本地开发（API 模式）：复制 [`.env.example`](../.env.example) 为 `.env`，修改 `GITHUB_REPO`（可选加 `GITHUB_TOKEN`），运行 `vp dev`。本地开发与生产环境均统一通过 `/api/github` 代理访问 GitHub，`GITHUB_TOKEN` 绝不会注入浏览器。
-- 本地静态构建：`DATA_MODE=static vp build`（不配置 `GITHUB_REPO` 时自动从当前目录 Git 仓库推断目标仓库与分支）。
+- 本地静态构建：`DATA_MODE=static vp build`（不配置 `GITHUB_REPO` 时自动从当前目录 Git 仓库推断目标仓库与分支）。产物输出至 `dist/`（自动附带 `404.html` 与 `.nojekyll`），可直接部署至 GitHub Pages、Cloudflare Pages 或 Nginx。
 
 ---
 

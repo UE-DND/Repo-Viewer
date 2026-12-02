@@ -19,41 +19,32 @@
 
 ## 配置方式
 
-Repo-Viewer 将配置分为两层（优先级：`环境变量 > repo-viewer.config.json > 内置默认值`）：
+配置按 `环境变量 > repo-viewer.config.json > 内置默认值` 合并，完整字段与按场景示例见 [配置指南](docs/configuration.md)：
 
-- **[repo-viewer.config.json](repo-viewer.config.json)**（可选，提交到 Git）：站点标题、描述、页脚、首页过滤、隐藏下载目录、静态打包策略等非敏感配置，附带 JSON Schema 校验。
-- **环境变量**（详见 [.env.example](.env.example) 与 [配置指南](docs/configuration.md)）：`GITHUB_REPO`、`GITHUB_TOKEN`、`DATA_MODE`、`BASE_PATH` 等环境与密钥配置。
+- **[repo-viewer.config.json](repo-viewer.config.json)**：站点展示、首页过滤、预览与静态打包等非敏感配置（可提交至 Git，含 Schema 校验）。
+- **环境变量**（模板见 [.env.example](.env.example)）：`GITHUB_REPO`、`GITHUB_TOKEN`、`DATA_MODE`、`BASE_PATH` 等环境差异与密钥配置。
 
 ## 部署指南
 
-公开资料站建议使用静态快照部署。需要实时读取 GitHub 内容的站点可使用 Vercel API 模式。
+公开资料站推荐**静态模式**，需要实时同步仓库内容可使用 **Vercel API 模式**。
 
-### 使用纯静态 / 混合模式部署（GitHub Pages / Cloudflare Pages）
+### 静态模式（GitHub Pages / Cloudflare Pages / 自托管）
 
-- **GitHub Pages**：发布标记为 Latest 的正式 GitHub Release 时，[部署工作流](.github/workflows/deploy-pages.yml) 从对应的 `v*` 标签构建静态快照，并发布到 [ue-dnd.github.io/Repo-Viewer/](https://ue-dnd.github.io/Repo-Viewer/)。
-- **本地 / 自定义 CI 构建**：使用 `DATA_MODE=static` 构建静态站点，目录索引与小文件随站点发布，默认超过 `2MB` 的文件由浏览器从 GitHub 读取：
+- **GitHub Pages**：发布标为 Latest 的正式 Release（`v*` 标签）时，[部署工作流](.github/workflows/deploy-pages.yml) 会自动构建并发布到 [ue-dnd.github.io/Repo-Viewer/](https://ue-dnd.github.io/Repo-Viewer/)。
+- **自行构建**：构建产物位于 `dist/`，可直接部署至任意静态托管平台：
 
 ```bash
-# 从当前 Git 仓库自动推断 owner/repo 与分支并构建
 DATA_MODE=static vp build
-
-# 指定远端仓库、分支、打包上限与下载代理
-DATA_MODE=static GITHUB_REPO=owner/repo@main STATIC_MAX_FILE_SIZE=5MB \
-  STATIC_REMOTE_EXTENSIONS=pdf,mp4 DOWNLOAD_PROXY_URL='https://proxy.example.com/?url=' vp build
 ```
 
-- 每次只打包一个分支。构建产物位于 `dist/`，自动附带 `404.html`（SPA 深链恢复）与 `.nojekyll`，可直接部署至 GitHub Pages、Cloudflare Pages 或 Nginx；子路径部署配置 `BASE_PATH`（例如 `/Repo-Viewer/`）。
-- 远端 PDF 的「打开 PDF」链接使用 GitHub 查看器，普通远端 PDF 可通过下载按钮使用代理，Git LFS 文件使用 GitHub 链接。
-- 如需从本地普通目录、工作区或远端 Tarball 构建，可通过 `STATIC_SOURCE` 控制（详见 [配置指南](docs/configuration.md)）。
+### API 实时模式（Vercel）
 
-### 使用 Vercel 部署（API 实时模式）
+1. 导入仓库至 Vercel，在 `Environment Variables` 中配置：
+   - `GITHUB_REPO`：目标仓库，如 `owner/repo` 或 `owner/repo@branch`
+   - `GITHUB_TOKEN`：GitHub Personal Access Token（可选，推荐仅授予 `Contents: Read-only` 权限，支持多令牌轮换）
+2. 点击 **Deploy** 即可完成部署。
 
-1. **创建 GitHub Personal Access Token（可选，强烈建议）**：
-   - 访问 [GitHub 设置 → 开发者设置 → 个人访问令牌](https://github.com/settings/personal-access-tokens) 创建具有 `Contents: Read-only` 权限的令牌。
-2. **在 Vercel 导入仓库并配置环境变量**：
-   - `GITHUB_REPO`：目标仓库，格式为 `owner/repo` 或 `owner/repo@branch`（如 `UE-DND/Repo-Viewer@master`）
-   - `GITHUB_TOKEN`：单个令牌，或用逗号/换行分隔的多个令牌（服务端自动轮换）
-3. **点击 Deploy** 完成构建与部署。站点标题、过滤等个性化选项既可直接写在 `repo-viewer.config.json` 中，也可用环境变量覆盖。
+本地开发与更多参数说明见 [配置指南](docs/configuration.md)。
 
 ## 许可证
 
