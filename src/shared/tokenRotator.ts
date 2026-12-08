@@ -1,8 +1,7 @@
 /**
- * Shared multi-token rotator for GitHub PATs (client + api).
+ * Multi-token rotator for the GitHub API proxy.
  */
 export class TokenRotator {
-  /** 失败退避时长，与 TokenManager.BACKOFF_DURATION 保持一致 */
   private static readonly FAILURE_BACKOFF_MS = 300000;
 
   private tokens: string[] = [];
@@ -20,26 +19,16 @@ export class TokenRotator {
   }
 
   public getCurrentToken(): string {
-    if (this.tokens.length === 0) {
-      return "";
-    }
     return this.tokens[this.currentIndex] ?? "";
   }
 
   public getNextToken(): string {
-    if (this.tokens.length === 0) {
-      return "";
-    }
-
-    let attempts = 0;
-    while (attempts < this.tokens.length) {
+    for (let attempt = 0; attempt < this.tokens.length; attempt++) {
       this.currentIndex = (this.currentIndex + 1) % this.tokens.length;
       const token = this.tokens[this.currentIndex];
-      if (token === undefined || token.length === 0 || this.isFailed(token)) {
-        attempts += 1;
-        continue;
+      if (token !== undefined && !this.isFailed(token)) {
+        return token;
       }
-      return token;
     }
 
     return "";

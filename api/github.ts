@@ -2,6 +2,14 @@ import fs from "node:fs";
 import path from "node:path";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import axios, { type AxiosResponse } from "axios";
+import {
+  CONFIG_DEFAULTS,
+  normalizeEnvValue,
+  parseLogLevel,
+  parseRepoSpec,
+  parseTokenList,
+} from "../src/shared/repoConfig.js";
+import { TokenRotator } from "../src/shared/tokenRotator.js";
 
 const colors = {
   reset: "\x1b[0m",
@@ -14,71 +22,6 @@ const colors = {
   brightWhite: "\x1b[97m",
   gray: "\x1b[90m",
 };
-
-class TokenRotator {
-  private tokens: string[] = [];
-  private currentIndex = 0;
-  private failedTokens = new Map<string, number>();
-  private static readonly FAILURE_BACKOFF_MS = 300000;
-
-  public setTokens(tokens: string[]): void {
-    this.tokens = [...new Set(tokens.map((t) => t.trim()).filter((t) => t.length > 0))];
-    this.currentIndex = 0;
-    this.failedTokens.clear();
-  }
-
-  public getCurrentToken(): string {
-    if (this.tokens.length === 0) {
-      return "";
-    }
-    return this.tokens[this.currentIndex] ?? "";
-  }
-
-  public isFailed(token: string): boolean {
-    const failedAt = this.failedTokens.get(token);
-    if (failedAt === undefined) {
-      return false;
-    }
-    if (Date.now() - failedAt >= TokenRotator.FAILURE_BACKOFF_MS) {
-      this.failedTokens.delete(token);
-      return false;
-    }
-    return true;
-  }
-
-  public getNextToken(): string {
-    if (this.tokens.length === 0) {
-      return "";
-    }
-
-    let attempts = 0;
-    while (attempts < this.tokens.length) {
-      this.currentIndex = (this.currentIndex + 1) % this.tokens.length;
-      const token = this.tokens[this.currentIndex];
-      if (token === undefined || token.length === 0 || this.isFailed(token)) {
-        attempts += 1;
-        continue;
-      }
-      return token;
-    }
-
-    return "";
-  }
-
-  public markTokenFailed(token: string): void {
-    if (token.length > 0) {
-      this.failedTokens.set(token, Date.now());
-    }
-  }
-
-  public hasTokens(): boolean {
-    return this.tokens.length > 0;
-  }
-
-  public getTokenCount(): number {
-    return this.tokens.length;
-  }
-}
 
 // 配置常量
 const GITHUB_API_BASE = "https://api.github.com";
@@ -94,32 +37,10 @@ const GITHUB_ASSET_ALLOWED_HOSTS = new Set([
   "github.githubassets.com",
 ]);
 
-const parseBooleanFlag = (value?: string | null): boolean => {
-  if (typeof value !== "string") {
-    return false;
-  }
-  return ["1", "true", "yes", "on"].includes(value.trim().toLowerCase());
-};
+const parseBooleanFlag = (value: string | undefined): boolean =>
+  ["1", "true", "yes", "on"].includes(value?.trim().toLowerCase() ?? "");
 
-type LogLevel = "silent" | "error" | "warn" | "debug";
-
-const parseLogLevel = (value?: string | null): LogLevel => {
-  if (typeof value !== "string") {
-    return "error";
-  }
-  const normalized = value.trim().toLowerCase();
-  if (
-    normalized === "silent" ||
-    normalized === "error" ||
-    normalized === "warn" ||
-    normalized === "debug"
-  ) {
-    return normalized;
-  }
-  return "error";
-};
-
-const configuredLogLevel: LogLevel = parseLogLevel(process.env["LOG_LEVEL"]);
+const configuredLogLevel = parseLogLevel(process.env["LOG_LEVEL"]);
 
 type LogSeverity = "info" | "warn" | "error";
 
@@ -171,125 +92,20 @@ const apiLogger = {
   },
 };
 
-class ApiTokenManager {
-  private readonly rotator = new TokenRotator();
-
-  constructor() {
-    this.loadTokensFromEnv();
-  }
-
-  private loadTokensFromEnv(): void {
-    try {
-      const rawTokens = process.env["GITHUB_TOKEN"];
-      const tokens =
-        typeof rawTokens === "string"
-          ? rawTokens
-              .split(/[\s,]+/u)
-              .map((token) => token.trim())
-              .filter(
-                (token) =>
-                  token.length > 0 &&
-                  token !== "your_token_here" &&
-                  !token.toLowerCase().includes("placeholder"),
-              )
-          : [];
-      this.rotator.setTokens(tokens);
-      apiLogger.info(
-        `${colors.green}Loaded${colors.reset} ${colors.brightWhite}${String(this.rotator.getTokenCount())}${colors.reset} GitHub token(s)`,
-      );
-    } catch (error) {
-      apiLogger.error(`${colors.red}Failed to load GitHub tokens:${colors.reset}`, error);
-    }
-  }
-
-  public getCurrentToken(): string {
-    return this.rotator.getCurrentToken();
-  }
-
-  public getNextToken(): string {
-    return this.rotator.getNextToken();
-  }
-
-  public markTokenFailed(token: string): void {
-    this.rotator.markTokenFailed(token);
-  }
-
-  public hasTokens(): boolean {
-    return this.rotator.hasTokens();
-  }
-
-  public getTokenCount(): number {
-    return this.rotator.getTokenCount();
-  }
-}
-
-const tokenManager = new ApiTokenManager();
-
-const normalizeEnvValue = (value?: string | null): string | undefined => {
-  if (typeof value !== "string") {
-    return undefined;
-  }
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : undefined;
-};
-
-const parseRepoSpec = (
-  raw?: string | null,
-): { owner: string; name: string; branch?: string } | null => {
-  const trimmed = normalizeEnvValue(raw);
-  if (trimmed === undefined) {
-    return null;
-  }
-
-  let candidate = trimmed;
-  let branch: string | undefined;
-
-  const atIndex = candidate.indexOf("@");
-  if (atIndex !== -1) {
-    const rawBranch = candidate.slice(atIndex + 1).trim();
-    candidate = candidate.slice(0, atIndex).trim();
-    if (rawBranch.length === 0) {
-      return null;
-    }
-    branch = rawBranch;
-  }
-
-  if (/^https?:\/\/github\.com\//iu.test(candidate)) {
-    candidate = candidate.replace(/^https?:\/\/github\.com\//iu, "");
-  }
-
-  candidate = candidate.replace(/^\/+|\/+$/gu, "").replace(/\.git$/iu, "");
-  const segments = candidate.split("/");
-  if (segments.length !== 2) {
-    return null;
-  }
-
-  const owner = segments[0]?.trim() ?? "";
-  const name = segments[1]?.trim() ?? "";
-  if (
-    owner.length === 0 ||
-    name.length === 0 ||
-    owner === "." ||
-    owner === ".." ||
-    name === "." ||
-    name === ".." ||
-    /\s/u.test(owner) ||
-    /\s/u.test(name)
-  ) {
-    return null;
-  }
-
-  return branch !== undefined ? { owner, name, branch } : { owner, name };
-};
+const tokenManager = new TokenRotator();
+tokenManager.setTokens(parseTokenList(process.env["GITHUB_TOKEN"]));
+apiLogger.info(
+  `${colors.green}Loaded${colors.reset} ${colors.brightWhite}${String(tokenManager.getTokenCount())}${colors.reset} GitHub token(s)`,
+);
 
 const readRepoSpecFromConfigFile = (): string | undefined => {
   try {
+    // The Vercel tracer uses the literal path to include the optional config file.
     const configPath = path.resolve(process.cwd(), "repo-viewer.config.json");
     const rawText = fs.readFileSync(configPath, "utf-8");
     const parsed: unknown = JSON.parse(rawText);
     if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
-      const repoValue = (parsed as Record<string, unknown>)["repo"];
-      return normalizeEnvValue(typeof repoValue === "string" ? repoValue : undefined);
+      return normalizeEnvValue((parsed as Record<string, unknown>)["repo"]);
     }
   } catch {
     // Config file is optional; missing or unreadable file falls back cleanly.
@@ -303,25 +119,34 @@ interface RepoEnvConfig {
   repoBranch: string;
 }
 
-const MISSING_REPO_CONFIG_MESSAGE =
-  "Missing or invalid GITHUB_REPO configuration (expected owner/repo or owner/repo@branch)";
-
-const getRepoEnvConfig = (): RepoEnvConfig => {
+const getRepoEnvConfig = (): RepoEnvConfig | null => {
   const rawSpec = normalizeEnvValue(process.env["GITHUB_REPO"]) ?? readRepoSpecFromConfigFile();
   const parsed = parseRepoSpec(rawSpec);
   if (parsed === null) {
-    return {
-      repoOwner: "",
-      repoName: "",
-      repoBranch: "main",
-    };
+    return null;
   }
   return {
     repoOwner: parsed.owner,
     repoName: parsed.name,
-    repoBranch: parsed.branch ?? "main",
+    repoBranch: parsed.branch ?? CONFIG_DEFAULTS.OMITTED_BRANCH_FALLBACK,
   };
 };
+
+class MissingRepositoryConfigError extends Error {
+  constructor() {
+    super(
+      "Missing or invalid GITHUB_REPO configuration (expected owner/repo or owner/repo@branch)",
+    );
+  }
+}
+
+function requireRepoEnvConfig(): RepoEnvConfig {
+  const config = getRepoEnvConfig();
+  if (config === null) {
+    throw new MissingRepositoryConfigError();
+  }
+  return config;
+}
 
 const encodePathSegments = (input: string): string =>
   input
@@ -329,22 +154,11 @@ const encodePathSegments = (input: string): string =>
     .map((segment) => encodeURIComponent(segment))
     .join("/");
 
-const getSingleQueryParam = (value: string | string[] | undefined): string | undefined => {
-  if (Array.isArray(value)) {
-    return value.length > 0 ? value[0] : undefined;
-  }
-  return typeof value === "string" ? value : undefined;
-};
+const getSingleQueryParam = (value: string | string[] | undefined): string | undefined =>
+  Array.isArray(value) ? value[0] : value;
 
-const parseBranchOverride = (value: string | string[] | undefined): string | undefined => {
-  const param = getSingleQueryParam(value);
-  if (param === undefined) {
-    return undefined;
-  }
-
-  const trimmed = param.trim();
-  return trimmed.length > 0 ? trimmed : undefined;
-};
+const parseBranchOverride = (value: string | string[] | undefined): string | undefined =>
+  normalizeEnvValue(getSingleQueryParam(value));
 
 const parsePositiveInt = (
   value: string | string[] | undefined,
@@ -447,20 +261,9 @@ const getResponseHeader = (
   responseHeaders: AxiosResponse<ArrayBuffer>["headers"],
   name: string,
 ): string | undefined => {
-  const normalizedName = name.toLowerCase();
-  if (typeof responseHeaders.get === "function") {
-    const value = responseHeaders.get(normalizedName);
-    return typeof value === "string" ? value : undefined;
-  }
-
-  const rawHeaders = responseHeaders as Record<string, unknown>;
-  const direct = rawHeaders[normalizedName];
-  if (typeof direct === "string") {
-    return direct;
-  }
-
-  const fallback = rawHeaders[name];
-  return typeof fallback === "string" ? fallback : undefined;
+  const value: unknown =
+    typeof responseHeaders.get === "function" ? responseHeaders.get(name) : responseHeaders[name];
+  return typeof value === "string" ? value : undefined;
 };
 
 const copyFileResponseHeaders = (
@@ -518,12 +321,10 @@ async function handleRequestWithRetry<T>(requestFn: () => Promise<T>): Promise<T
     const axiosError = error as AxiosErrorResponse;
     // 检查是否是认证错误或速率限制错误
     const responseStatus = axiosError.response?.status;
-    if (responseStatus !== undefined && (responseStatus === 401 || responseStatus === 403)) {
+    if (responseStatus === 401 || responseStatus === 403) {
       apiLogger.warn("Token authentication failed or rate limit reached, rotating token...");
       const currentToken = tokenManager.getCurrentToken();
-      if (currentToken.length > 0) {
-        tokenManager.markTokenFailed(currentToken);
-      }
+      tokenManager.markTokenFailed(currentToken);
 
       // 获取新令牌并重试
       const newToken = tokenManager.getNextToken();
@@ -552,7 +353,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   try {
     const { action, path, url, branch, page, per_page } = req.query;
 
-    const actionParam = Array.isArray(action) ? action[0] : action;
+    const actionParam = getSingleQueryParam(action);
 
     if (actionParam === undefined || actionParam.length === 0) {
       res.status(400).json({ error: "Missing action parameter" });
@@ -561,13 +362,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 
     // 获取配置信息 - 新增API
     if (actionParam === "getConfig") {
-      const { repoOwner, repoName, repoBranch } = getRepoEnvConfig();
+      const config = getRepoEnvConfig();
       let searchBranch: string | undefined;
-      if (
-        getSingleQueryParam(req.query["includeSearchBranch"]) === "1" &&
-        repoOwner.length > 0 &&
-        repoName.length > 0
-      ) {
+      if (config !== null && getSingleQueryParam(req.query["includeSearchBranch"]) === "1") {
+        const { repoOwner, repoName } = config;
         try {
           const endpoint = `${GITHUB_API_BASE}/repos/${encodeURIComponent(repoOwner)}/${encodeURIComponent(repoName)}`;
           const response = await handleRequestWithRetry(() =>
@@ -587,9 +385,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       res.status(200).json({
         status: "success",
         data: {
-          repoOwner,
-          repoName,
-          repoBranch,
+          ...(config ?? {
+            repoOwner: "",
+            repoName: "",
+            repoBranch: CONFIG_DEFAULTS.OMITTED_BRANCH_FALLBACK,
+          }),
           ...(searchBranch !== undefined ? { searchBranch } : {}),
         },
       });
@@ -597,15 +397,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     }
 
     if (actionParam === "getBranches") {
-      const { repoOwner, repoName, repoBranch } = getRepoEnvConfig();
-
-      if (repoOwner.length === 0 || repoName.length === 0) {
-        res.status(500).json({
-          error: "Repository configuration missing",
-          message: MISSING_REPO_CONFIG_MESSAGE,
-        });
-        return;
-      }
+      const { repoOwner, repoName, repoBranch } = requireRepoEnvConfig();
 
       const perPageValue = parsePositiveInt(per_page, 100, 100);
       const pageValue = parsePositiveInt(page, 1);
@@ -626,7 +418,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         res.status(200).json({
           status: "success",
           data: {
-            defaultBranch: repoBranch.length > 0 ? repoBranch : "main",
+            defaultBranch: repoBranch,
             branches: response.data,
           },
         });
@@ -650,14 +442,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         return;
       }
 
-      const { repoOwner, repoName } = getRepoEnvConfig();
-      if (repoOwner.length === 0 || repoName.length === 0) {
-        res.status(500).json({
-          error: "Repository configuration missing",
-          message: MISSING_REPO_CONFIG_MESSAGE,
-        });
-        return;
-      }
+      const { repoOwner, repoName } = requireRepoEnvConfig();
 
       const encodedRef = encodePathSegments(refParam);
 
@@ -695,17 +480,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         return;
       }
 
-      const recursiveParam = getSingleQueryParam(req.query["recursive"]);
-      const recursive = recursiveParam !== undefined ? parseBooleanFlag(recursiveParam) : false;
+      const recursive = parseBooleanFlag(getSingleQueryParam(req.query["recursive"]));
 
-      const { repoOwner, repoName } = getRepoEnvConfig();
-      if (repoOwner.length === 0 || repoName.length === 0) {
-        res.status(500).json({
-          error: "Repository configuration missing",
-          message: MISSING_REPO_CONFIG_MESSAGE,
-        });
-        return;
-      }
+      const { repoOwner, repoName } = requireRepoEnvConfig();
 
       const encodedBranch = encodePathSegments(branchParam.trim());
       const queryString = recursive ? "?recursive=1" : "";
@@ -742,19 +519,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         return;
       }
 
-      const { repoOwner, repoName } = getRepoEnvConfig();
-      if (repoOwner.length === 0 || repoName.length === 0) {
-        res.status(500).json({
-          error: "Repository configuration missing",
-          message: MISSING_REPO_CONFIG_MESSAGE,
-        });
-        return;
-      }
+      const { repoOwner, repoName } = requireRepoEnvConfig();
 
       const pathPrefix = getSingleQueryParam(req.query["pathPrefix"]) ?? "";
       const extensions = parseListParam(req.query["extensions"]);
-      const limit = parsePositiveInt(req.query["limit"], 100, 100);
-      const perPage = Math.max(1, Math.min(limit, 100));
+      const perPage = parsePositiveInt(req.query["limit"], 100, 100);
 
       const query = buildCodeSearchQuery(
         repoOwner,
@@ -821,18 +590,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         return;
       }
 
-      const { repoOwner, repoName, repoBranch } = getRepoEnvConfig();
+      const { repoOwner, repoName, repoBranch } = requireRepoEnvConfig();
       const branchOverride = parseBranchOverride(branch);
 
-      if (repoOwner.length === 0 || repoName.length === 0) {
-        res.status(500).json({
-          error: "Repository configuration missing",
-          message: MISSING_REPO_CONFIG_MESSAGE,
-        });
-        return;
-      }
-
-      const branchToUse = branchOverride ?? (repoBranch.length > 0 ? repoBranch : "main");
+      const branchToUse = branchOverride ?? repoBranch;
       const encodedBranch = encodeURIComponent(branchToUse);
 
       // 目录路径需段级编码（与直连路径 getApiUrl 及 getFileContent 保持一致），
@@ -864,7 +625,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 
     // 获取文件内容
     if (actionParam === "getFileContent") {
-      if (typeof getSingleQueryParam(url) === "string") {
+      if (getSingleQueryParam(url) !== undefined) {
         res.status(400).json({
           error: "The url parameter is deprecated. Use path and optional branch instead.",
         });
@@ -877,17 +638,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         return;
       }
 
-      const { repoOwner, repoName, repoBranch } = getRepoEnvConfig();
-      if (repoOwner.length === 0 || repoName.length === 0) {
-        res.status(500).json({
-          error: "Repository configuration missing",
-          message: MISSING_REPO_CONFIG_MESSAGE,
-        });
-        return;
-      }
+      const { repoOwner, repoName, repoBranch } = requireRepoEnvConfig();
 
-      const branchToUse =
-        parseBranchOverride(branch) ?? (repoBranch.length > 0 ? repoBranch : "main");
+      const branchToUse = parseBranchOverride(branch) ?? repoBranch;
       const normalizedPath = pathParam.trim().replace(/^\/+/u, "");
       if (normalizedPath.length === 0) {
         res.status(400).json({ error: "Missing path parameter" });
@@ -1011,6 +764,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     // 未知操作
     res.status(400).json({ error: "Unsupported operation" });
   } catch (error) {
+    if (error instanceof MissingRepositoryConfigError) {
+      res.status(500).json({
+        error: "Repository configuration missing",
+        message: error.message,
+      });
+      return;
+    }
+
     const axiosError = error as AxiosErrorResponse;
     apiLogger.error("API request processing error:", error);
     let message = "An error occurred while processing the request";

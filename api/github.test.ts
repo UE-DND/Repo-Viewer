@@ -410,9 +410,18 @@ describe("api/github handler security hardening", () => {
     });
 
     process.env["GITHUB_REPO"] = "not-valid-repo";
+    const settings = createMockRes();
+    await handler({ query: { action: "getConfig", includeSearchBranch: "1" } }, settings.res);
+    expect(settings.state.statusCode).toBe(200);
+    expect(settings.state.jsonBody).toEqual({
+      status: "success",
+      data: { repoOwner: "", repoName: "", repoBranch: "main" },
+    });
+
     const bad = createMockRes();
     await handler({ query: { action: "getContents", path: "" } }, bad.res);
     expect(bad.state.statusCode).toBe(500);
     expect(bad.state.jsonBody).toMatchObject({ error: "Repository configuration missing" });
+    expect(mockedAxiosGet).not.toHaveBeenCalled();
   });
 });
