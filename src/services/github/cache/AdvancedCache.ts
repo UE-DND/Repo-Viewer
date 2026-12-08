@@ -9,6 +9,7 @@ import {
   deleteItemFromIndexedDB,
   deleteItemFromLocalStorage,
   initIndexedDB,
+  isValidIndexedDBRecord,
   loadAllFromIndexedDB,
   loadItemFromIndexedDB,
   loadItemFromLocalStorage,
@@ -30,11 +31,13 @@ export class AdvancedCache<K extends string, V> {
   private readonly cache: LRUCache<K>;
   private readonly config: CacheConfig;
   private readonly dbName: string;
+  private useIndexedDB: boolean;
   private db: IDBDatabase | null = null;
 
   constructor(config: CacheConfig) {
     this.cache = new LRUCache<K>(config.maxSize);
-    this.config = { ...config };
+    this.config = config;
+    this.useIndexedDB = config.useIndexedDB;
     this.dbName = buildDbName(this.config.storageKey);
 
     this.startPeriodicCleanup();
@@ -44,16 +47,15 @@ export class AdvancedCache<K extends string, V> {
    * 初始化持久化存储
    *
    * 优先使用IndexedDB，失败时回退到LocalStorage。
-   *
-   * @returns Promise，初始化完成后解析
    */
   public async initializePersistence(): Promise<void> {
-    if (this.config.useIndexedDB && typeof indexedDB !== "undefined") {
+    if (this.useIndexedDB && typeof indexedDB !== "undefined") {
+      const clearHandle = (): void => {
+        this.db = null;
+      };
       try {
-        const handles = { dbName: this.dbName, db: this.db };
-        await initIndexedDB(handles, this.config);
-        this.db = handles.db;
-        await this.loadFromIndexedDB();
+        this.db = await initIndexedDB(this.dbName, this.config, clearHandle);
+        await this.loadFromIndexedDB(this.db);
         logger.debug(`IndexedDB初始化成功: ${this.config.storageKey}`);
       } catch (error: unknown) {
         logger.warn(`IndexedDB初始化失败，尝试重新初始化: ${this.config.storageKey}`, error);
@@ -63,17 +65,15 @@ export class AdvancedCache<K extends string, V> {
             this.db = null;
           }
           await deleteDatabase(this.dbName);
-          const handles = { dbName: this.dbName, db: this.db };
-          await initIndexedDB(handles, this.config);
-          this.db = handles.db;
-          await this.loadFromIndexedDB();
+          this.db = await initIndexedDB(this.dbName, this.config, clearHandle);
+          await this.loadFromIndexedDB(this.db);
           logger.info(`IndexedDB重新初始化成功: ${this.config.storageKey}`);
         } catch (retryError: unknown) {
           logger.warn(
             `IndexedDB重新初始化失败，回退到localStorage: ${this.config.storageKey}`,
             retryError,
           );
-          this.config.useIndexedDB = false;
+          this.useIndexedDB = false;
           this.loadFromLocalStorage();
         }
       }
@@ -84,18 +84,12 @@ export class AdvancedCache<K extends string, V> {
 
   /**
    * 获取缓存项
-   *
-   * 从缓存中获取值，自动检查TTL并更新访问统计。
-   *
-   * @param key - 缓存键
-   * @returns Promise，解析为缓存的值，如果不存在或已过期则返回undefined
    */
   async get(key: K): Promise<V | undefined> {
-    const keyStr = key;
     let item = this.cache.get(key);
 
     if (item === undefined && this.config.enablePersistence) {
-      item = await this.loadItemFromPersistence(keyStr);
+      item = await this.loadItemFromPersistence(key);
       if (item !== undefined) {
         this.cache.set(key, item);
       }
@@ -116,12 +110,8 @@ export class AdvancedCache<K extends string, V> {
     item.accessCount++;
     item.lastAccess = now;
 
-    // LRUCache 的 get 方法已自动将节点移动到尾部
-
     if (this.config.enablePersistence) {
-      this.saveItemToPersistence(keyStr, item).catch((error: unknown) => {
-        logger.warn("保存缓存项到持久化存储失败", error);
-      });
+      void this.saveItemToPersistence(key, item);
     }
 
     return item.value as V;
@@ -129,16 +119,9 @@ export class AdvancedCache<K extends string, V> {
 
   /**
    * 设置缓存项
-   *
-   * 将值存储到缓存中，支持持久化和内存管理。
-   *
-   * @param key - 缓存键
-   * @param value - 要缓存的值
-   * @returns Promise，设置完成后解析
    */
   async set(key: K, value: V): Promise<void> {
     const now = Date.now();
-    const keyStr = key;
     await this.checkMemoryPressureAndCleanup();
 
     const item: CacheItemMeta = {
@@ -151,25 +134,14 @@ export class AdvancedCache<K extends string, V> {
     this.cache.set(key, item);
 
     if (this.config.enablePersistence) {
-      this.saveItemToPersistence(keyStr, item).catch((error: unknown) => {
-        logger.warn("保存缓存项到持久化存储失败", error);
-      });
+      void this.saveItemToPersistence(key, item);
     }
   }
 
-  /**
-   * 检查内存压力并清理缓存
-   *
-   * 根据当前缓存负载动态调整清理比例：
-   * - 负载 >= 0.95: 清理 50% 的缓存项
-   * - 负载 >= 0.9:  清理 30% 的缓存项
-   * - 其他情况:     清理 20% 的缓存项
-   */
   private async checkMemoryPressureAndCleanup(): Promise<void> {
     const currentLoad = this.cache.size / this.config.maxSize;
 
     if (currentLoad >= this.config.memoryPressureThreshold) {
-      // 根据压力程度动态调整清理比例
       const cleanupRatio = currentLoad >= 0.95 ? 0.5 : currentLoad >= 0.9 ? 0.3 : 0.2;
       const itemsToRemove = Math.floor(this.config.maxSize * cleanupRatio);
       await this.cleanupLeastUsed(itemsToRemove);
@@ -179,13 +151,7 @@ export class AdvancedCache<K extends string, V> {
     }
   }
 
-  /**
-   * 清理最少使用的缓存项
-   *
-   * @param count - 要清理的项目数量
-   */
   private async cleanupLeastUsed(count: number): Promise<void> {
-    // 收集所有条目及其评分
     const items: { key: K; score: number }[] = [];
 
     this.cache.forEach((item, key) => {
@@ -194,88 +160,54 @@ export class AdvancedCache<K extends string, V> {
     });
 
     items.sort((a, b) => a.score - b.score);
-    const leastUsed = items.slice(0, Math.max(0, count));
 
-    for (const { key } of leastUsed) {
+    for (const { key } of items.slice(0, count)) {
       await this.delete(key);
     }
   }
 
   /**
    * 删除缓存项
-   *
-   * 从缓存和持久化存储中删除指定键的值。
-   *
-   * @param key - 缓存键
-   * @returns Promise，解析为是否成功删除
    */
   async delete(key: K): Promise<boolean> {
-    const keyStr = key;
     const result = this.cache.delete(key);
-    if (result) {
-      if (this.config.enablePersistence) {
-        await this.deleteItemFromPersistence(keyStr).catch((error: unknown) => {
-          logger.warn("从持久化存储删除缓存项失败", error);
-        });
-      }
+    if (result && this.config.enablePersistence) {
+      await this.deleteItemFromPersistence(key);
     }
     return result;
   }
 
   /**
    * 清空缓存
-   *
-   * 清除所有缓存项和持久化存储。
-   *
-   * @returns Promise，清空完成后解析
    */
   async clear(): Promise<void> {
     this.cache.clear();
 
     if (this.config.enablePersistence) {
-      await this.clearPersistence().catch((error: unknown) => {
-        logger.warn("清除持久化存储失败", error);
-      });
+      await this.clearPersistence();
     }
   }
 
-  /**
-   * 获取缓存大小
-   *
-   * @returns 当前缓存的项目数量
-   */
   size(): number {
     return this.cache.size;
   }
 
-  /**
-   * 启动定期清理任务
-   *
-   * 根据缓存大小动态调整清理间隔：
-   * - 缓存项 > 100: 每 2 分钟清理一次
-   * - 缓存项 > 50:  每 3 分钟清理一次
-   * - 其他情况:     每 5 分钟清理一次
-   */
   private startPeriodicCleanup(): void {
     const getCleanupInterval = (): number => {
       const size = this.cache.size;
       if (size > 100) {
-        return 2 * 60 * 1000; // 2 分钟
+        return 2 * 60 * 1000;
       } else if (size > 50) {
-        return 3 * 60 * 1000; // 3 分钟
+        return 3 * 60 * 1000;
       } else {
-        return 5 * 60 * 1000; // 5 分钟
+        return 5 * 60 * 1000;
       }
     };
 
     const scheduleNextCleanup = (): void => {
       const interval = getCleanupInterval();
       setTimeout(() => {
-        this.performPeriodicCleanup()
-          .catch((error: unknown) => {
-            logger.warn("定期清理失败", error);
-          })
-          .finally(scheduleNextCleanup);
+        void this.performPeriodicCleanup().finally(scheduleNextCleanup);
       }, interval);
     };
 
@@ -297,8 +229,8 @@ export class AdvancedCache<K extends string, V> {
       await this.delete(key);
     }
 
-    if (this.config.enablePersistence && this.config.useIndexedDB && this.db !== null) {
-      await this.cleanupExpiredPersistenceEntries();
+    if (this.config.enablePersistence && this.useIndexedDB && this.db !== null) {
+      await this.cleanupExpiredPersistenceEntries(this.db);
     }
 
     if (expiredKeys.length > 0) {
@@ -306,84 +238,73 @@ export class AdvancedCache<K extends string, V> {
     }
   }
 
-  /**
-   * 清理持久层（IndexedDB）中的过期缓存项
-   *
-   * 内存LRU只保留最近使用的条目，被驱逐的条目仍存在于IndexedDB中，
-   * 只有被get触达时才会过期删除；此方法定期全量扫描，防止持久层无限膨胀。
-   */
-  private async cleanupExpiredPersistenceEntries(): Promise<void> {
-    try {
-      const items = await loadAllFromIndexedDB(this.db, this.config);
-      const now = Date.now();
-      for (const entry of items) {
-        const ttl = calculateTTL(this.config, entry.data);
-        if (now - entry.data.timestamp > ttl) {
-          await deleteItemFromIndexedDB(this.db, this.config, entry.key);
+  private async cleanupExpiredPersistenceEntries(db: IDBDatabase): Promise<void> {
+    const items = await loadAllFromIndexedDB(db, this.config);
+    const now = Date.now();
+    for (const entry of items as unknown[]) {
+      if (!isValidIndexedDBRecord(entry)) {
+        const key = extractRecordKey(entry);
+        logger.warn(`清理损坏的IndexedDB缓存项: ${key ?? "<unknown>"}`);
+        if (key !== undefined) {
+          await deleteItemFromIndexedDB(db, this.config, key);
         }
+        continue;
       }
-    } catch (error: unknown) {
-      logger.debug("清理IndexedDB过期条目失败", error);
+      const ttl = calculateTTL(this.config, entry.data);
+      if (now - entry.data.timestamp > ttl) {
+        await deleteItemFromIndexedDB(db, this.config, entry.key);
+      }
     }
   }
 
   private async loadItemFromPersistence(key: string): Promise<CacheItemMeta | undefined> {
-    if (this.config.useIndexedDB && this.db !== null) {
+    if (this.useIndexedDB && this.db !== null) {
       return loadItemFromIndexedDB(this.db, this.config, key);
-    } else {
-      return loadItemFromLocalStorage(this.config, key);
     }
+    return loadItemFromLocalStorage(this.config, key);
   }
 
   private async saveItemToPersistence(key: string, item: CacheItemMeta): Promise<void> {
-    if (this.config.useIndexedDB && this.db !== null) {
-      return saveItemToIndexedDB(this.db, this.config, key, item);
-    } else {
-      return saveItemToLocalStorage(this.config, key, item);
+    if (this.useIndexedDB && this.db !== null) {
+      await saveItemToIndexedDB(this.db, this.config, key, item);
+      return;
     }
+    saveItemToLocalStorage(this.config, key, item);
   }
 
   private async deleteItemFromPersistence(key: string): Promise<void> {
-    if (this.config.useIndexedDB && this.db !== null) {
-      return deleteItemFromIndexedDB(this.db, this.config, key);
-    } else {
-      return deleteItemFromLocalStorage(this.config, key);
+    if (this.useIndexedDB && this.db !== null) {
+      await deleteItemFromIndexedDB(this.db, this.config, key);
+      return;
     }
+    deleteItemFromLocalStorage(this.config, key);
   }
 
   private async clearPersistence(): Promise<void> {
-    if (this.config.useIndexedDB && this.db !== null) {
-      return clearIndexedDB(this.db, this.config);
-    } else {
-      return clearLocalStorage(this.config);
-    }
-  }
-
-  private async loadFromIndexedDB(): Promise<void> {
-    if (this.db === null) {
-      logger.debug("IndexedDB连接不存在，跳过加载");
+    if (this.useIndexedDB && this.db !== null) {
+      await clearIndexedDB(this.db, this.config);
       return;
     }
+    clearLocalStorage(this.config);
+  }
 
-    try {
-      const items = await loadAllFromIndexedDB(this.db, this.config);
-      let loadedCount = 0;
-      const now = Date.now();
-      items.forEach((entry) => {
-        try {
-          const ttl = calculateTTL(this.config, entry.data);
-          if (now - entry.timestamp <= ttl) {
-            this.cache.set(entry.key as K, entry.data);
-            loadedCount += 1;
-          }
-        } catch (error: unknown) {
-          logger.debug(`加载缓存项失败: ${entry.key}`, error);
-        }
-      });
-      logger.debug(`从IndexedDB恢复缓存: ${loadedCount.toString()}项 (${this.config.storageKey})`);
-    } catch (error: unknown) {
-      logger.debug("从IndexedDB加载失败", error);
+  private async loadFromIndexedDB(db: IDBDatabase): Promise<void> {
+    const items = await loadAllFromIndexedDB(db, this.config);
+    let loadedCount = 0;
+    const now = Date.now();
+    for (const entry of items as unknown[]) {
+      if (!isValidIndexedDBRecord(entry)) {
+        const key = extractRecordKey(entry);
+        logger.warn(`跳过损坏的IndexedDB缓存项: ${key ?? "<unknown>"}`);
+        continue;
+      }
+      const ttl = calculateTTL(this.config, entry.data);
+      if (now - entry.timestamp <= ttl) {
+        this.cache.set(entry.key as K, entry.data);
+        loadedCount += 1;
+      }
     }
+    logger.debug(`从IndexedDB恢复缓存: ${loadedCount.toString()}项 (${this.config.storageKey})`);
   }
 
   private loadFromLocalStorage(): void {
@@ -416,4 +337,15 @@ export class AdvancedCache<K extends string, V> {
       logger.warn("从localStorage加载缓存失败", error);
     }
   }
+}
+
+function extractRecordKey(entry: unknown): string | undefined {
+  if (
+    typeof entry === "object" &&
+    entry !== null &&
+    typeof (entry as { key?: unknown }).key === "string"
+  ) {
+    return (entry as { key: string }).key;
+  }
+  return undefined;
 }

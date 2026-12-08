@@ -1,12 +1,34 @@
 import { logger } from "@/utils/logging/logger";
 import type { CacheConfig, CacheItemMeta } from "./CacheTypes";
 
-/**
- * 持久化存储句柄接口
- */
-export interface PersistenceHandles {
-  dbName: string;
-  db: IDBDatabase | null;
+export function isValidCacheItemMeta(value: unknown): value is CacheItemMeta {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const record = value as Record<string, unknown>;
+  return (
+    typeof record["timestamp"] === "number" &&
+    Number.isFinite(record["timestamp"]) &&
+    typeof record["accessCount"] === "number" &&
+    Number.isFinite(record["accessCount"]) &&
+    typeof record["lastAccess"] === "number" &&
+    Number.isFinite(record["lastAccess"])
+  );
+}
+
+export function isValidIndexedDBRecord(
+  value: unknown,
+): value is { key: string; data: CacheItemMeta; timestamp: number } {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const record = value as Record<string, unknown>;
+  return (
+    typeof record["key"] === "string" &&
+    typeof record["timestamp"] === "number" &&
+    Number.isFinite(record["timestamp"]) &&
+    isValidCacheItemMeta(record["data"])
+  );
 }
 
 /**
@@ -35,8 +57,19 @@ const ensureObjectStore = (db: IDBDatabase, storageKey: string): void => {
   logger.debug(`创建IndexedDB object store: ${storageKey}`);
 };
 
+const attachDatabaseHandlers = (db: IDBDatabase, onVersionChange?: () => void): void => {
+  db.onerror = (event) => {
+    logger.warn("IndexedDB运行时错误", event);
+  };
+  db.onversionchange = () => {
+    logger.info("IndexedDB版本变更，关闭连接");
+    db.close();
+    onVersionChange?.();
+  };
+};
+
 const withObjectStore = <T>(
-  db: IDBDatabase | null,
+  db: IDBDatabase,
   config: CacheConfig,
   mode: IDBTransactionMode,
   fallback: T,
@@ -47,66 +80,48 @@ const withObjectStore = <T>(
   ) => void,
 ): Promise<T> => {
   return new Promise((resolve) => {
-    if (db === null) {
-      resolve(fallback);
-      return;
-    }
     try {
       if (!db.objectStoreNames.contains(config.storageKey)) {
+        logger.warn(`IndexedDB object store 不存在: ${config.storageKey}`);
         resolve(fallback);
         return;
       }
       const transaction = db.transaction([config.storageKey], mode);
       const store = transaction.objectStore(config.storageKey);
       const resolveWithFallback = (): void => {
+        logger.warn(`IndexedDB 事务失败: ${config.storageKey}`, transaction.error);
         resolve(fallback);
       };
       transaction.onerror = resolveWithFallback;
       transaction.onabort = resolveWithFallback;
       executor(store, resolve, transaction);
-    } catch {
+    } catch (error) {
+      logger.warn(`IndexedDB 操作异常: ${config.storageKey}`, error);
       resolve(fallback);
     }
   });
 };
 
 export async function initIndexedDB(
-  handles: PersistenceHandles,
+  dbName: string,
   config: CacheConfig,
-): Promise<void> {
+  onVersionChange?: () => void,
+): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const versionRequest = indexedDB.open(handles.dbName);
-    versionRequest.onsuccess = () => {
-      const currentDb = versionRequest.result;
-      const needsUpgrade = !currentDb.objectStoreNames.contains(config.storageKey);
-      const currentVersion = currentDb.version;
-      currentDb.close();
-      const targetVersion = needsUpgrade ? currentVersion + 1 : currentVersion;
-      const request = indexedDB.open(handles.dbName, targetVersion);
+    const openWithHandlers = (version: number): void => {
+      const request = indexedDB.open(dbName, version);
       request.onerror = () => {
         logger.warn("IndexedDB打开失败", request.error);
         reject(new Error(`IndexedDB打开失败: ${request.error?.message ?? "Unknown error"}`));
       };
       request.onsuccess = () => {
-        handles.db = request.result;
-        handles.db.onerror = (event) => {
-          logger.warn("IndexedDB运行时错误", event);
-        };
-        handles.db.onversionchange = () => {
-          logger.info("IndexedDB版本变更，关闭连接");
-          handles.db?.close();
-          handles.db = null;
-        };
-        resolve();
+        const db = request.result;
+        attachDatabaseHandlers(db, onVersionChange);
+        resolve(db);
       };
       request.onupgradeneeded = (event) => {
         const db = (event.target as IDBOpenDBRequest).result;
-        try {
-          ensureObjectStore(db, config.storageKey);
-        } catch (error) {
-          logger.warn("创建IndexedDB object store失败", error);
-          throw error;
-        }
+        ensureObjectStore(db, config.storageKey);
       };
       request.onblocked = () => {
         logger.warn("IndexedDB升级被阻塞，可能有其他标签页正在使用数据库");
@@ -115,26 +130,18 @@ export async function initIndexedDB(
         }, 5000);
       };
     };
+
+    const versionRequest = indexedDB.open(dbName);
+    versionRequest.onsuccess = () => {
+      const currentDb = versionRequest.result;
+      const needsUpgrade = !currentDb.objectStoreNames.contains(config.storageKey);
+      const currentVersion = currentDb.version;
+      currentDb.close();
+      openWithHandlers(needsUpgrade ? currentVersion + 1 : currentVersion);
+    };
     versionRequest.onerror = () => {
       logger.debug("无法获取IndexedDB版本，尝试创建新数据库");
-      const request = indexedDB.open(handles.dbName, 1);
-      request.onerror = () => {
-        logger.warn("IndexedDB创建失败", request.error);
-        reject(new Error(`IndexedDB创建失败: ${request.error?.message ?? "Unknown error"}`));
-      };
-      request.onsuccess = () => {
-        handles.db = request.result;
-        resolve();
-      };
-      request.onupgradeneeded = (event) => {
-        const db = (event.target as IDBOpenDBRequest).result;
-        try {
-          ensureObjectStore(db, config.storageKey);
-        } catch (error) {
-          logger.warn("创建IndexedDB object store失败", error);
-          throw error;
-        }
-      };
+      openWithHandlers(1);
     };
   });
 }
@@ -166,14 +173,9 @@ export async function deleteDatabase(dbName: string): Promise<void> {
 
 /**
  * 从IndexedDB加载缓存项
- *
- * @param db - IndexedDB数据库实例
- * @param config - 缓存配置
- * @param key - 缓存键
- * @returns Promise，解析为缓存项元数据或undefined
  */
 export function loadItemFromIndexedDB(
-  db: IDBDatabase | null,
+  db: IDBDatabase,
   config: CacheConfig,
   key: string,
 ): Promise<CacheItemMeta | undefined> {
@@ -185,12 +187,20 @@ export function loadItemFromIndexedDB(
     (store, resolve) => {
       const request = store.get(key);
       request.onsuccess = () => {
-        const result = request.result as
-          | { key: string; data: CacheItemMeta; timestamp: number; lastAccess: number }
-          | undefined;
-        resolve(result !== undefined ? result.data : undefined);
+        const result = request.result as { data?: unknown } | undefined;
+        if (result === undefined) {
+          resolve(undefined);
+          return;
+        }
+        if (!isValidCacheItemMeta(result.data)) {
+          logger.warn(`跳过损坏的IndexedDB缓存项: ${key}`);
+          resolve(undefined);
+          return;
+        }
+        resolve(result.data);
       };
       request.onerror = () => {
+        logger.warn(`从IndexedDB读取缓存项失败: ${key}`, request.error);
         resolve(undefined);
       };
     },
@@ -199,15 +209,9 @@ export function loadItemFromIndexedDB(
 
 /**
  * 保存缓存项到IndexedDB
- *
- * @param db - IndexedDB数据库实例
- * @param config - 缓存配置
- * @param key - 缓存键
- * @param item - 缓存项元数据
- * @returns Promise，保存完成后解析
  */
 export function saveItemToIndexedDB(
-  db: IDBDatabase | null,
+  db: IDBDatabase,
   config: CacheConfig,
   key: string,
   item: CacheItemMeta,
@@ -223,6 +227,7 @@ export function saveItemToIndexedDB(
       resolve(undefined);
     };
     request.onerror = () => {
+      logger.warn(`保存缓存项到IndexedDB失败: ${key}`, request.error);
       resolve(undefined);
     };
   });
@@ -230,14 +235,9 @@ export function saveItemToIndexedDB(
 
 /**
  * 从IndexedDB删除缓存项
- *
- * @param db - IndexedDB数据库实例
- * @param config - 缓存配置
- * @param key - 缓存键
- * @returns Promise，删除完成后解析
  */
 export function deleteItemFromIndexedDB(
-  db: IDBDatabase | null,
+  db: IDBDatabase,
   config: CacheConfig,
   key: string,
 ): Promise<void> {
@@ -247,6 +247,7 @@ export function deleteItemFromIndexedDB(
       resolve(undefined);
     };
     request.onerror = () => {
+      logger.warn(`从IndexedDB删除缓存项失败: ${key}`, request.error);
       resolve(undefined);
     };
   });
@@ -254,18 +255,15 @@ export function deleteItemFromIndexedDB(
 
 /**
  * 清空IndexedDB中的所有缓存
- *
- * @param db - IndexedDB数据库实例
- * @param config - 缓存配置
- * @returns Promise，清空完成后解析
  */
-export function clearIndexedDB(db: IDBDatabase | null, config: CacheConfig): Promise<void> {
+export function clearIndexedDB(db: IDBDatabase, config: CacheConfig): Promise<void> {
   return withObjectStore(db, config, "readwrite", undefined, (store, resolve) => {
     const request = store.clear();
     request.onsuccess = () => {
       resolve(undefined);
     };
     request.onerror = () => {
+      logger.warn(`清除IndexedDB失败: ${config.storageKey}`, request.error);
       resolve(undefined);
     };
   });
@@ -273,13 +271,9 @@ export function clearIndexedDB(db: IDBDatabase | null, config: CacheConfig): Pro
 
 /**
  * 从IndexedDB加载所有缓存项
- *
- * @param db - IndexedDB数据库实例
- * @param config - 缓存配置
- * @returns Promise，解析为所有缓存项的数组
  */
 export function loadAllFromIndexedDB(
-  db: IDBDatabase | null,
+  db: IDBDatabase,
   config: CacheConfig,
 ): Promise<{ key: string; data: CacheItemMeta; timestamp: number }[]> {
   return withObjectStore(
@@ -290,12 +284,10 @@ export function loadAllFromIndexedDB(
     (store, resolve) => {
       const request = store.getAll();
       request.onsuccess = () => {
-        const result = request.result as
-          | { key: string; data: CacheItemMeta; timestamp: number }[]
-          | undefined;
-        resolve(Array.isArray(result) ? result : []);
+        resolve(request.result as { key: string; data: CacheItemMeta; timestamp: number }[]);
       };
       request.onerror = () => {
+        logger.warn(`读取IndexedDB全部缓存项失败: ${config.storageKey}`, request.error);
         resolve([]);
       };
     },
@@ -304,10 +296,6 @@ export function loadAllFromIndexedDB(
 
 /**
  * 从LocalStorage加载缓存项
- *
- * @param config - 缓存配置
- * @param key - 缓存键
- * @returns 缓存项元数据或 undefined
  */
 export function loadItemFromLocalStorage(
   config: CacheConfig,
@@ -315,7 +303,15 @@ export function loadItemFromLocalStorage(
 ): CacheItemMeta | undefined {
   try {
     const item = localStorage.getItem(`${config.storageKey}_${key}`);
-    return item === null ? undefined : (JSON.parse(item) as CacheItemMeta);
+    if (item === null) {
+      return undefined;
+    }
+    const parsed: unknown = JSON.parse(item);
+    if (!isValidCacheItemMeta(parsed)) {
+      logger.warn(`跳过损坏的localStorage缓存项: ${key}`);
+      return undefined;
+    }
+    return parsed;
   } catch (error) {
     logger.warn("从localStorage加载缓存项失败", error);
     return undefined;
@@ -324,10 +320,6 @@ export function loadItemFromLocalStorage(
 
 /**
  * 保存缓存项到LocalStorage
- *
- * @param config - 缓存配置
- * @param key - 缓存键
- * @param item - 缓存项元数据
  */
 export function saveItemToLocalStorage(
   config: CacheConfig,
@@ -343,9 +335,6 @@ export function saveItemToLocalStorage(
 
 /**
  * 从LocalStorage删除缓存项
- *
- * @param config - 缓存配置
- * @param key - 缓存键
  */
 export function deleteItemFromLocalStorage(config: CacheConfig, key: string): void {
   try {
@@ -357,8 +346,6 @@ export function deleteItemFromLocalStorage(config: CacheConfig, key: string): vo
 
 /**
  * 清空LocalStorage中的所有缓存
- *
- * @param config - 缓存配置
  */
 export function clearLocalStorage(config: CacheConfig): void {
   try {
