@@ -26,12 +26,7 @@ const parseFooterLeftText = (
   // 匹配 Markdown 链接格式: [文本](链接)
   const linkRegex = /^\[(.+?)\]\((.+?)\)$/;
   const linkMatch = linkRegex.exec(text);
-  if (
-    linkMatch?.[1] !== undefined &&
-    linkMatch[1] !== "" &&
-    linkMatch[2] !== undefined &&
-    linkMatch[2] !== ""
-  ) {
+  if (linkMatch?.[1] !== undefined && linkMatch[2] !== undefined) {
     return {
       type: "link",
       content: linkMatch[1],

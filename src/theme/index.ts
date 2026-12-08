@@ -1,7 +1,7 @@
 import { createTheme, type PaletteMode, type Theme } from "@mui/material/styles";
 import { g3BorderRadius, G3_PRESETS } from "./g3Curves";
 import { getLightPalette, getDarkPalette } from "./palettes/themePalettes";
-import { getCurrentTheme } from "./utils";
+import { BRAND_THEME } from "./palettes/themeColors";
 import { typographyConfig } from "./typography";
 import { buttonStyles } from "./components/buttons";
 import { navigationStyles } from "./components/navigation";
@@ -18,7 +18,7 @@ import { miscStyles } from "./components/misc";
  * @returns Material-UI主题对象
  */
 export const createMaterialYouTheme = (mode: PaletteMode): Theme => {
-  const currentTheme = getCurrentTheme();
+  const currentTheme = BRAND_THEME;
 
   const themeConfig = {
     palette: {
@@ -40,5 +40,3 @@ export const createMaterialYouTheme = (mode: PaletteMode): Theme => {
 
   return createTheme(themeConfig);
 };
-
-export { getCurrentThemeName } from "./utils";

@@ -6,7 +6,7 @@ type ThemePreference = PaletteMode | "system";
 const mediaQuery = "(prefers-color-scheme: dark)";
 
 function getSystemMode(): PaletteMode {
-  return globalThis.window?.matchMedia(mediaQuery).matches === true ? "dark" : "light";
+  return window.matchMedia(mediaQuery).matches ? "dark" : "light";
 }
 
 function getSavedPreference(): ThemePreference {

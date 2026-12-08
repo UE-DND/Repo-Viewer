@@ -8,9 +8,7 @@ import { useI18n } from "@/contexts/I18nContext";
  */
 export function OfflineStatusBanner(): React.ReactElement {
   const { t } = useI18n();
-  const [isOffline, setIsOffline] = useState(() =>
-    typeof navigator !== "undefined" ? !navigator.onLine : false,
-  );
+  const [isOffline, setIsOffline] = useState(() => !navigator.onLine);
 
   useEffect(() => {
     const handleOnline = (): void => {
