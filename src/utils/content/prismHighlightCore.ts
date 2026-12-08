@@ -47,30 +47,16 @@ import "prismjs/components/prism-dart";
 import "prismjs/components/prism-git";
 import "prismjs/components/prism-batch";
 
-type TokenValue = string | TokenValue[] | { type: string; content: TokenValue } | null | undefined;
-
-function encodeHtml(value: string): string {
-  const encoded = Prism.util.encode(value);
-  return typeof encoded === "string" ? encoded : escapeHtml(value);
-}
-
-function tokensToHtml(tokens: TokenValue): string {
+function tokensToHtml(tokens: Prism.TokenStream): string {
   if (typeof tokens === "string") {
-    return encodeHtml(tokens);
+    return escapeHtml(tokens).replace(/\u00a0/gu, " ");
   }
 
   if (Array.isArray(tokens)) {
-    return tokens.map((token) => tokensToHtml(token)).join("");
+    return tokens.map(tokensToHtml).join("");
   }
 
-  if (tokens !== null && tokens !== undefined && typeof tokens === "object") {
-    if ("type" in tokens && typeof tokens.type === "string" && "content" in tokens) {
-      const content = tokensToHtml(tokens.content);
-      return `<span class="token ${tokens.type}">${content}</span>`;
-    }
-  }
-
-  return "";
+  return `<span class="token ${tokens.type}">${tokensToHtml(tokens.content)}</span>`;
 }
 
 /**
@@ -80,10 +66,9 @@ function tokensToHtml(tokens: TokenValue): string {
  * 我们先将整个代码块高亮，然后使用标记来分割行。
  *
  * @param html - 高亮后的 HTML 字符串
- * @param lineCount - 需要切分的行数
  * @returns 每行高亮后的 HTML 字符串数组
  */
-function splitHighlightedHtml(html: string, lineCount: number): string[] {
+function splitHighlightedHtml(html: string): string[] {
   const result: string[] = [];
   let currentLine = "";
   let inTag = false;
@@ -101,7 +86,7 @@ function splitHighlightedHtml(html: string, lineCount: number): string[] {
 
       if (tagBuffer.startsWith("</")) {
         openTags.pop();
-      } else if (!tagBuffer.endsWith("/>")) {
+      } else {
         openTags.push(tagBuffer);
       }
 
@@ -109,36 +94,19 @@ function splitHighlightedHtml(html: string, lineCount: number): string[] {
     } else if (inTag) {
       tagBuffer = tagBuffer + char;
     } else if (char === "\n") {
-      result.push(currentLine !== "" ? currentLine : "\u00A0");
-
-      currentLine = "";
-      for (const tag of openTags) {
-        currentLine = currentLine + tag;
-      }
+      result.push(currentLine || "\u00A0");
+      currentLine = openTags.join("");
     } else {
       currentLine = currentLine + char;
     }
   }
 
-  if (currentLine !== "" || result.length === 0) {
-    result.push(currentLine !== "" ? currentLine : "\u00A0");
-  }
-
-  while (result.length < lineCount) {
-    let paddingLine = "";
-    if (openTags.length > 0) {
-      for (const tag of openTags) {
-        paddingLine = paddingLine + tag;
-      }
-    }
-    result.push(paddingLine !== "" ? paddingLine : "\u00A0");
-  }
-
-  return result.slice(0, lineCount);
+  result.push(currentLine || "\u00A0");
+  return result;
 }
 
 function highlightLines(lines: string[], language: string | null): string[] {
-  if (language === null || language === "") {
+  if (language === null) {
     return encodeLines(lines);
   }
 
@@ -151,14 +119,9 @@ function highlightLines(lines: string[], language: string | null): string[] {
 
   try {
     const tokens = Prism.tokenize(fullCode, grammar);
-    return splitHighlightedHtml(tokensToHtml(tokens), lines.length);
+    return splitHighlightedHtml(tokensToHtml(tokens));
   } catch {
-    try {
-      const highlighted = Prism.highlight(fullCode, grammar, language);
-      return splitHighlightedHtml(highlighted, lines.length);
-    } catch {
-      return encodeLines(lines);
-    }
+    return encodeLines(lines);
   }
 }
 

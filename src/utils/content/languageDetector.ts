@@ -143,13 +143,7 @@ const EXTENSION_TO_LANGUAGE: Record<string, string> = {
  * @returns Prism 语言标识符，如果无法识别则返回 null
  */
 export function detectLanguage(filename: string): string | null {
-  if (filename.length === 0) {
-    return null;
-  }
-
-  // 处理无扩展名的特殊文件名
-  const lowerName = filename.toLowerCase();
-  const basename = lowerName.split("/").pop() ?? lowerName;
+  const basename = filename.slice(filename.lastIndexOf("/") + 1).toLowerCase();
 
   // 检查特殊文件名（无扩展名）
   const specialFiles: Record<string, string> = {
@@ -179,22 +173,17 @@ export function detectLanguage(filename: string): string | null {
     "gradlew.bat": "batch",
   };
 
-  const specialLanguage = specialFiles[basename];
-  if (specialLanguage !== undefined && specialLanguage !== "") {
-    return specialLanguage;
+  if (Object.hasOwn(specialFiles, basename)) {
+    return specialFiles[basename] ?? null;
   }
 
-  // 提取扩展名
-  const parts = basename.split(".");
-  if (parts.length < 2) {
+  const dot = basename.lastIndexOf(".");
+  if (dot === -1) {
     return null;
   }
 
-  const lastPart = parts[parts.length - 1];
-  const extension = lastPart !== undefined ? lastPart.toLowerCase() : "";
-  if (extension === "") {
-    return null;
-  }
-
-  return EXTENSION_TO_LANGUAGE[extension] ?? null;
+  const extension = basename.slice(dot + 1);
+  return Object.hasOwn(EXTENSION_TO_LANGUAGE, extension)
+    ? (EXTENSION_TO_LANGUAGE[extension] ?? null)
+    : null;
 }

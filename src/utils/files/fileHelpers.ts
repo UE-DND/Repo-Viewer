@@ -100,16 +100,12 @@ export const fileExtensionIcons: Record<string, ElementType> = {
  * 检查文件名是否具有指定的扩展名列表中的任何一个。
  *
  * @param filename - 文件名
- * @param extensions - 扩展名数组（可以带或不带前缀点）
+ * @param extensions - 不含前缀点的扩展名数组
  * @returns 如果文件扩展名匹配返回true
  */
 function checkFileExtension(filename: string, extensions: string[]): boolean {
   const lowerCaseFileName = filename.toLowerCase();
-  return extensions.some((ext) => {
-    // 确保扩展名以点开头
-    const normalizedExt = ext.startsWith(".") ? ext : `.${ext}`;
-    return lowerCaseFileName.endsWith(normalizedExt);
-  });
+  return extensions.some((ext) => lowerCaseFileName.endsWith(`.${ext}`));
 }
 
 const TEXT_FILE_EXTENSIONS: string[] = [

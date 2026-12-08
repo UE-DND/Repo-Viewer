@@ -75,10 +75,7 @@ const TextPreviewRow = ({
   lineNumberColor,
   lineNumberBackgroundColor,
 }: RowComponentProps<TextPreviewRowProps>): React.ReactElement => {
-  const lineHtml =
-    index < highlightedLines.length
-      ? (highlightedLines[index] ?? "\u00A0")
-      : (escapedLines[index] ?? "\u00A0");
+  const lineHtml = highlightedLines[index] ?? escapedLines[index] ?? "\u00A0";
 
   return (
     <Box
@@ -176,36 +173,28 @@ const TextPreviewContent: React.FC<TextPreviewContentProps> = ({
   const lineNumberFontSize = isSmallScreen ? "0.7rem" : "0.9rem";
   const controlButtonSize = isSmallScreen ? 26 : 32;
   const controlIconSize = isSmallScreen ? 14 : 18;
-  const charCount = useMemo(() => content.length, [content]);
+  const charCount = content.length;
 
   const normalizedLines = useMemo(() => {
     return normalizeContentLines(content);
   }, [content]);
 
-  const lineCount = normalizedLines.length === 0 ? 1 : normalizedLines.length;
-  const previewingName = previewingItem?.name ?? null;
-  const language = useMemo(() => {
-    if (previewingName === null || previewingName.length === 0) {
-      return null;
-    }
-    return detectLanguage(previewingName);
-  }, [previewingName]);
+  const lineCount = normalizedLines.length;
+  const previewingName = previewingItem?.name;
+  const language = useMemo(
+    () => (previewingName === undefined ? null : detectLanguage(previewingName)),
+    [previewingName],
+  );
 
   const [highlightResult, setHighlightResult] = useState<{
     key: string;
     lines: string[];
   } | null>(null);
-  const shouldBypassSyntaxHighlight = useMemo(() => {
-    return charCount > MAX_SYNTACTIC_HIGHLIGHT_CHARS || lineCount > MAX_SYNTACTIC_HIGHLIGHT_LINES;
-  }, [charCount, lineCount]);
+  const shouldBypassSyntaxHighlight =
+    charCount > MAX_SYNTACTIC_HIGHLIGHT_CHARS || lineCount > MAX_SYNTACTIC_HIGHLIGHT_LINES;
 
   const highlightKey =
-    normalizedLines.length > 0 &&
-    language !== null &&
-    language !== "" &&
-    !shouldBypassSyntaxHighlight
-      ? `${language}:${content}`
-      : null;
+    language !== null && !shouldBypassSyntaxHighlight ? `${language}:${content}` : null;
 
   const highlightedLines =
     highlightKey !== null && highlightResult?.key === highlightKey
@@ -213,111 +202,76 @@ const TextPreviewContent: React.FC<TextPreviewContentProps> = ({
       : EMPTY_HIGHLIGHTED_LINES;
 
   useEffect(() => {
-    if (highlightKey === null || language === null || language === "") {
+    if (highlightKey === null || language === null) {
       return;
     }
 
-    let cancelled = false;
-    let worker: Worker | null = null;
-    let timer: number | null = null;
-    let idleHandle: number | null = null;
-    const requestId = highlightRequestIdRef.current + 1;
-    highlightRequestIdRef.current = requestId;
-
-    const applyResult = (nextLines: string[], nextRequestId: number): void => {
-      if (cancelled || nextRequestId !== highlightRequestIdRef.current) {
-        return;
-      }
-      setHighlightResult({ key: highlightKey, lines: nextLines });
+    const requestId = ++highlightRequestIdRef.current;
+    const invalidateRequest = () => {
+      highlightRequestIdRef.current += 1;
     };
 
-    const runFallbackHighlight = async (): Promise<void> => {
-      const { highlightContent } = await import("@/utils/content/prismHighlightCore");
-      if (cancelled) {
-        return;
-      }
-      applyResult(highlightContent(content, language), requestId);
+    const runFallbackHighlight = (): void => {
+      void import("@/utils/content/prismHighlightCore")
+        .then(({ highlightContent }) => {
+          if (highlightRequestIdRef.current === requestId) {
+            setHighlightResult({ key: highlightKey, lines: highlightContent(content, language) });
+          }
+        })
+        .catch(() => {
+          // The preview already renders escaped plain text.
+        });
     };
 
     if (typeof Worker !== "undefined") {
+      let worker: Worker | undefined;
       try {
-        worker = new Worker(
+        const highlighter = new Worker(
           new URL("../../../utils/content/prismHighlighter.worker.ts", import.meta.url),
           {
             type: "module",
           },
         );
 
-        worker.onmessage = (
-          event: MessageEvent<{ id: number; highlightedLines?: string[]; error?: string }>,
+        worker = highlighter;
+        highlighter.onmessage = (
+          event: MessageEvent<{ id: number; highlightedLines?: string[] }>,
         ): void => {
           const { id, highlightedLines: nextLines } = event.data;
-          if (worker !== null) {
-            worker.terminate();
-            worker = null;
+          highlighter.terminate();
+          if (id === highlightRequestIdRef.current) {
+            setHighlightResult({ key: highlightKey, lines: nextLines ?? EMPTY_HIGHLIGHTED_LINES });
           }
-          if (Array.isArray(nextLines)) {
-            applyResult(nextLines, id);
-            return;
-          }
-          applyResult([], id);
         };
 
-        worker.onerror = (): void => {
-          if (worker !== null) {
-            worker.terminate();
-            worker = null;
-          }
-
-          void runFallbackHighlight().catch(() => {
-            applyResult([], requestId);
-          });
+        highlighter.onerror = (): void => {
+          highlighter.terminate();
+          runFallbackHighlight();
         };
 
-        worker.postMessage({ id: requestId, content, language });
+        highlighter.postMessage({ id: requestId, content, language });
 
         return () => {
-          cancelled = true;
-          if (worker !== null) {
-            worker.terminate();
-          }
+          invalidateRequest();
+          highlighter.terminate();
         };
       } catch {
-        worker = null;
+        worker?.terminate();
       }
     }
 
-    const scheduleFallback = (): void => {
-      void runFallbackHighlight().catch(() => {
-        applyResult([], requestId);
-      });
-    };
-
-    if (typeof window !== "undefined") {
-      const idleCallback = window as Window & {
-        requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number;
-        cancelIdleCallback?: (handle: number) => void;
+    if (typeof window.requestIdleCallback === "function") {
+      const idleHandle = window.requestIdleCallback(runFallbackHighlight, { timeout: 700 });
+      return () => {
+        invalidateRequest();
+        window.cancelIdleCallback(idleHandle);
       };
-
-      if (typeof idleCallback.requestIdleCallback === "function") {
-        idleHandle = idleCallback.requestIdleCallback(scheduleFallback, { timeout: 700 });
-
-        return () => {
-          cancelled = true;
-          if (idleHandle !== null && typeof idleCallback.cancelIdleCallback === "function") {
-            idleCallback.cancelIdleCallback(idleHandle);
-          }
-        };
-      }
     }
 
-    timer = window.setTimeout(scheduleFallback, 0);
-
+    const timer = window.setTimeout(runFallbackHighlight, 0);
     return () => {
-      cancelled = true;
-      if (timer !== null) {
-        window.clearTimeout(timer);
-      }
+      invalidateRequest();
+      window.clearTimeout(timer);
     };
   }, [content, highlightKey, language]);
 
@@ -327,17 +281,7 @@ const TextPreviewContent: React.FC<TextPreviewContentProps> = ({
   }, [normalizedLines]);
 
   // 计算实际字节大小（UTF-8 编码）
-  const byteSize = useMemo(() => {
-    if (typeof content !== "string") {
-      return 0;
-    }
-    try {
-      return new TextEncoder().encode(content).length;
-    } catch {
-      // 如果TextEncoder不可用，使用字符数的近似值（假设平均每个字符2字节）
-      return charCount * 2;
-    }
-  }, [content, charCount]);
+  const byteSize = useMemo(() => new TextEncoder().encode(content).length, [content]);
 
   // 格式化文件大小
   const formattedSize = useMemo(() => formatFileSize(byteSize), [byteSize]);
@@ -363,10 +307,6 @@ const TextPreviewContent: React.FC<TextPreviewContentProps> = ({
   });
 
   useEffect(() => {
-    if (typeof window === "undefined") {
-      return;
-    }
-
     const handleResize = (): void => {
       setViewportHeight(window.innerHeight);
     };
@@ -429,9 +369,7 @@ const TextPreviewContent: React.FC<TextPreviewContentProps> = ({
   );
 
   const handleCopy = (): void => {
-    if (typeof content === "string") {
-      void copy(content);
-    }
+    void copy(content);
   };
 
   const handleToggleWrap = () => {
@@ -771,9 +709,8 @@ const TextPreview: React.FC<TextPreviewProps> = ({
   previewingItem,
 }) => {
   const contentKey = useMemo(() => {
-    const safeContent = typeof content === "string" ? content : "";
     const pathKey = previewingItem?.path ?? "";
-    return `${pathKey}::${safeContent}`;
+    return `${pathKey}::${content ?? ""}`;
   }, [content, previewingItem?.path]);
 
   if (loading) {
@@ -793,7 +730,7 @@ const TextPreview: React.FC<TextPreviewProps> = ({
     );
   }
 
-  if (typeof content !== "string") {
+  if (content === null) {
     return null;
   }
 
