@@ -6,12 +6,12 @@ import "github-markdown-css/github-markdown.css";
 import ThemeProvider from "@/providers/ThemeProvider";
 import { ResponsiveSnackbarProvider } from "@/components/ui/ResponsiveSnackbarProvider";
 import { getGithubConfig, isStaticDataMode } from "@/config";
-import { ErrorManager, setupGlobalErrorHandlers } from "@/utils/error";
+import { setupGlobalErrorHandlers } from "@/utils/error";
 import { prepareInitialContent } from "@/services/github/core/content/hydrationStore";
 import { readRepoRoute } from "@/utils/routing/urlManager";
 
 // 设置全局错误处理器
-setupGlobalErrorHandlers(ErrorManager);
+setupGlobalErrorHandlers();
 
 const rootElement = document.getElementById("root");
 if (rootElement === null) {

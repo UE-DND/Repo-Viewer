@@ -2,7 +2,6 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import type { GitHubContent } from "@/types";
 import { GitHub } from "@/services/github";
 import { logger } from "@/utils/logging/logger";
-import { handleError } from "@/utils/error/errorHandler";
 import {
   getNetworkAwareErrorMessage,
   isOfflineEnvironment,
@@ -79,7 +78,7 @@ export function useContentLoading(
         }
       } catch (error) {
         if (!signal.aborted && !isAbortError(error)) {
-          handleError(error, "useContentLoading.loadContents");
+          logger.error("获取目录内容失败:", error);
           setDirectory({
             path,
             branch,

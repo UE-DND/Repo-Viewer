@@ -5,7 +5,6 @@
  * 支持页面级和功能级错误边界。
  *
  * @module ErrorBoundary
- * @see {@link ErrorManager} 错误管理器
  * @see {@link PageErrorBoundary} 页面级错误边界快捷组件
  * @see {@link FeatureErrorBoundary} 功能级错误边界快捷组件
  */
@@ -32,7 +31,7 @@ import {
   ExpandLess,
   ExpandMore,
 } from "@mui/icons-material";
-import { ErrorManager } from "@/utils/error";
+import { logger } from "@/utils/logging/logger";
 import { isDebugMode } from "@/config";
 import { useI18n } from "@/contexts/I18nContext";
 import { buildAppPath } from "@/utils/routing/basePath";
@@ -81,22 +80,12 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
 
   override componentDidCatch(error: Error, errorInfo: React.ErrorInfo): void {
     const { componentName } = this.props;
+    logger.error(`[${componentName}] ${error.message}`, {
+      error,
+      componentStack: errorInfo.componentStack,
+      retryCount: this.state.retryCount,
+    });
 
-    // 创建组件错误并交给ErrorManager处理
-    const componentError = ErrorManager.createComponentError(
-      componentName,
-      error.message,
-      undefined, // props在这里不容易获取
-      {
-        componentStack: errorInfo.componentStack,
-        stack: error.stack,
-        retryCount: this.state.retryCount,
-      },
-    );
-
-    ErrorManager.captureError(componentError);
-
-    // 更新状态
     this.setState((state) => ({
       errorInfo,
       retryCount: state.retryCount + 1,

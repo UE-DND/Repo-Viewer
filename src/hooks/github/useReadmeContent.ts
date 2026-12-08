@@ -5,7 +5,6 @@ import { GitHub } from "@/services/github";
 import { GITHUB_REPO_OWNER, GITHUB_REPO_NAME } from "@/services/github/core/Config";
 import { findDirectoryReadme } from "@/shared/directoryReadme";
 import { logger } from "@/utils/logging/logger";
-import { handleError } from "@/utils/error/errorHandler";
 import { isAbortError } from "@/utils/network/abort";
 import type { DirectoryReadme } from "./types";
 
@@ -124,7 +123,7 @@ export function useReadmeContent(
         if (abortController.signal.aborted || isAbortError(e)) {
           return;
         }
-        handleError(e, "useReadmeContent.loadReadmeContent");
+        logger.error("加载 README 内容失败:", e);
         setFetchState((prev) => ({
           key: targetReadmeKey,
           branch: currentBranch,
