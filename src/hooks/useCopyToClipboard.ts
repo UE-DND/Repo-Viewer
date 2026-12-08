@@ -11,13 +11,7 @@ export function useCopyToClipboard() {
 
   const copy = async (text: string): Promise<void> => {
     try {
-      const clipboard: Clipboard | undefined = navigator.clipboard;
-      if (typeof clipboard?.writeText !== "function") {
-        logger.warn("当前环境不支持 Clipboard API 自动复制");
-        return;
-      }
-
-      await clipboard.writeText(text);
+      await navigator.clipboard.writeText(text);
 
       setCopied(true);
       window.clearTimeout(timerRef.current);

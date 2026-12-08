@@ -223,41 +223,37 @@ const TextPreviewContent: React.FC<TextPreviewContentProps> = ({
         });
     };
 
-    if (typeof Worker !== "undefined") {
-      let worker: Worker | undefined;
-      try {
-        const highlighter = new Worker(
-          new URL("../../../utils/content/prismHighlighter.worker.ts", import.meta.url),
-          {
-            type: "module",
-          },
-        );
+    try {
+      const highlighter = new Worker(
+        new URL("../../../utils/content/prismHighlighter.worker.ts", import.meta.url),
+        {
+          type: "module",
+        },
+      );
 
-        worker = highlighter;
-        highlighter.onmessage = (
-          event: MessageEvent<{ id: number; highlightedLines?: string[] }>,
-        ): void => {
-          const { id, highlightedLines: nextLines } = event.data;
-          highlighter.terminate();
-          if (id === highlightRequestIdRef.current) {
-            setHighlightResult({ key: highlightKey, lines: nextLines ?? EMPTY_HIGHLIGHTED_LINES });
-          }
-        };
+      highlighter.onmessage = (
+        event: MessageEvent<{ id: number; highlightedLines: string[] }>,
+      ): void => {
+        const { id, highlightedLines: nextLines } = event.data;
+        highlighter.terminate();
+        if (id === highlightRequestIdRef.current) {
+          setHighlightResult({ key: highlightKey, lines: nextLines });
+        }
+      };
 
-        highlighter.onerror = (): void => {
-          highlighter.terminate();
-          runFallbackHighlight();
-        };
+      highlighter.onerror = (): void => {
+        highlighter.terminate();
+        runFallbackHighlight();
+      };
 
-        highlighter.postMessage({ id: requestId, content, language });
+      highlighter.postMessage({ id: requestId, content, language });
 
-        return () => {
-          invalidateRequest();
-          highlighter.terminate();
-        };
-      } catch {
-        worker?.terminate();
-      }
+      return () => {
+        invalidateRequest();
+        highlighter.terminate();
+      };
+    } catch {
+      // Worker 创建受阻时回退到主线程空闲高亮
     }
 
     if (typeof window.requestIdleCallback === "function") {
@@ -299,12 +295,7 @@ const TextPreviewContent: React.FC<TextPreviewContentProps> = ({
     return fontSizePx * 1.6 + verticalPaddingPx;
   }, [contentFontSize, theme]);
 
-  const [viewportHeight, setViewportHeight] = useState<number | null>(() => {
-    if (typeof window === "undefined") {
-      return null;
-    }
-    return window.innerHeight;
-  });
+  const [viewportHeight, setViewportHeight] = useState<number>(() => window.innerHeight);
 
   useEffect(() => {
     const handleResize = (): void => {
@@ -318,18 +309,14 @@ const TextPreviewContent: React.FC<TextPreviewContentProps> = ({
   }, []);
 
   const maxContainerHeight = useMemo(() => {
-    const fallbackHeight = 640;
-    const windowHeight = viewportHeight ?? fallbackHeight;
     const reservedSpace = isSmallScreen ? 220 : 280;
-    return Math.max(220, windowHeight - reservedSpace);
+    return Math.max(220, viewportHeight - reservedSpace);
   }, [isSmallScreen, viewportHeight]);
 
   const listHeight = useMemo(() => {
     const estimated = lineCount * baseRowHeight;
     return Math.min(maxContainerHeight, estimated);
   }, [baseRowHeight, lineCount, maxContainerHeight]);
-
-  const listWidth = containerSize.width > 0 ? containerSize.width : 1;
 
   const rowHeightCacheKey = `${String(wrapText)}-${String(containerSize.width)}-${contentFontSize}-${lineNumberColumnWidth}-${String(normalizedLines.length)}`;
 
@@ -692,7 +679,7 @@ const TextPreviewContent: React.FC<TextPreviewContentProps> = ({
             className="text-preview__code-table"
             style={{
               height: listHeight,
-              width: listWidth,
+              width: "100%",
               overflowX: wrapText ? "hidden" : "auto",
             }}
           />
@@ -708,11 +695,6 @@ const TextPreview: React.FC<TextPreviewProps> = ({
   isSmallScreen,
   previewingItem,
 }) => {
-  const contentKey = useMemo(() => {
-    const pathKey = previewingItem?.path ?? "";
-    return `${pathKey}::${content ?? ""}`;
-  }, [content, previewingItem?.path]);
-
   if (loading) {
     return (
       <Box
@@ -736,7 +718,7 @@ const TextPreview: React.FC<TextPreviewProps> = ({
 
   return (
     <TextPreviewContent
-      key={contentKey}
+      key={`${previewingItem?.path ?? ""}::${content}`}
       content={content}
       isSmallScreen={isSmallScreen}
       previewingItem={previewingItem ?? null}

@@ -103,18 +103,18 @@ export const fileExtensionIcons: Record<string, ElementType> = {
  * @param extensions - 不含前缀点的扩展名数组
  * @returns 如果文件扩展名匹配返回true
  */
-function checkFileExtension(filename: string, extensions: string[]): boolean {
-  const lowerCaseFileName = filename.toLowerCase();
+function hasExtension(lowerCaseFileName: string, extensions: readonly string[]): boolean {
   return extensions.some((ext) => lowerCaseFileName.endsWith(`.${ext}`));
 }
+
+const IMAGE_FILE_EXTENSIONS = ["jpg", "jpeg", "png", "gif", "bmp", "svg", "webp"] as const;
+const PDF_FILE_EXTENSIONS = ["pdf"] as const;
+const MARKDOWN_FILE_EXTENSIONS = ["md", "markdown", "mdx"] as const;
 
 const TEXT_FILE_EXTENSIONS: string[] = [
   "txt",
   "text",
   "log",
-  "md",
-  "markdown",
-  "mdx",
   "adoc",
   "asciidoc",
   "rst",
@@ -259,59 +259,18 @@ const TEXT_FILE_NAMES = new Set([
   ".env.production",
   ".env.test",
   "readme",
-  "license",
-  "copying",
 ]);
 
-/**
- * 检查是否为图像文件
- *
- * @param filename - 文件名
- * @returns 如果是图像文件返回true
- */
-export const isImageFile = (filename: string): boolean => {
-  return checkFileExtension(filename, ["jpg", "jpeg", "png", "gif", "bmp", "svg", "webp"]);
-};
-
-/**
- * 检查是否为PDF文件
- *
- * @param filename - 文件名
- * @returns 如果是PDF文件返回true
- */
-export const isPdfFile = (filename: string): boolean => {
-  return checkFileExtension(filename, ["pdf"]);
-};
-
-/**
- * 检查是否为Markdown文件
- *
- * @param filename - 文件名
- * @returns 如果是Markdown文件返回true
- */
-export const isMarkdownFile = (filename: string): boolean => {
-  return checkFileExtension(filename, ["md", "markdown", "mdx"]);
-};
-
-/**
- * 检查是否为文本类文件
- *
- * @param filename - 文件名
- * @returns 如果是文本文件返回true
- */
-export const isTextFile = (filename: string): boolean => {
-  const lowerCaseName = filename.toLowerCase();
-
-  // 排除已知特殊处理的文件
-  if (isMarkdownFile(lowerCaseName) || isPdfFile(lowerCaseName) || isImageFile(lowerCaseName)) {
+function isTextFileLower(lowerCaseName: string): boolean {
+  if (
+    hasExtension(lowerCaseName, MARKDOWN_FILE_EXTENSIONS) ||
+    hasExtension(lowerCaseName, PDF_FILE_EXTENSIONS) ||
+    hasExtension(lowerCaseName, IMAGE_FILE_EXTENSIONS)
+  ) {
     return false;
   }
 
-  if (checkFileExtension(lowerCaseName, TEXT_FILE_EXTENSIONS)) {
-    return true;
-  }
-
-  if (TEXT_FILE_NAMES.has(lowerCaseName)) {
+  if (hasExtension(lowerCaseName, TEXT_FILE_EXTENSIONS) || TEXT_FILE_NAMES.has(lowerCaseName)) {
     return true;
   }
 
@@ -321,23 +280,58 @@ export const isTextFile = (filename: string): boolean => {
   }
 
   return false;
-};
+}
+
+/**
+ * 检查是否为图像文件
+ *
+ * @param filename - 文件名
+ * @returns 如果是图像文件返回true
+ */
+export const isImageFile = (filename: string): boolean =>
+  hasExtension(filename.toLowerCase(), IMAGE_FILE_EXTENSIONS);
+
+/**
+ * 检查是否为PDF文件
+ *
+ * @param filename - 文件名
+ * @returns 如果是PDF文件返回true
+ */
+export const isPdfFile = (filename: string): boolean =>
+  hasExtension(filename.toLowerCase(), PDF_FILE_EXTENSIONS);
+
+/**
+ * 检查是否为Markdown文件
+ *
+ * @param filename - 文件名
+ * @returns 如果是Markdown文件返回true
+ */
+export const isMarkdownFile = (filename: string): boolean =>
+  hasExtension(filename.toLowerCase(), MARKDOWN_FILE_EXTENSIONS);
+
+/**
+ * 检查是否为文本类文件
+ *
+ * @param filename - 文件名
+ * @returns 如果是文本文件返回true
+ */
+export const isTextFile = (filename: string): boolean => isTextFileLower(filename.toLowerCase());
 
 export type PreviewFileType = "markdown" | "text" | "pdf" | "image";
 
 /** 可预览文件类型；不可预览时返回 null */
 export function getPreviewType(filename: string): PreviewFileType | null {
   const lower = filename.toLowerCase();
-  if (isMarkdownFile(lower)) {
+  if (hasExtension(lower, MARKDOWN_FILE_EXTENSIONS)) {
     return "markdown";
   }
-  if (isTextFile(filename)) {
+  if (isTextFileLower(lower)) {
     return "text";
   }
-  if (isPdfFile(lower)) {
+  if (hasExtension(lower, PDF_FILE_EXTENSIONS)) {
     return "pdf";
   }
-  if (isImageFile(lower)) {
+  if (hasExtension(lower, IMAGE_FILE_EXTENSIONS)) {
     return "image";
   }
   return null;

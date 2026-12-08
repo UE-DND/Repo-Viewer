@@ -1,4 +1,5 @@
 import * as Prism from "prismjs";
+import { logger } from "@/utils/logging/logger";
 import { encodeLines, escapeHtml, normalizeContentLines } from "./textPreviewLines";
 import "prismjs/components/prism-javascript";
 import "prismjs/components/prism-typescript";
@@ -117,12 +118,18 @@ function highlightLines(lines: string[], language: string | null): string[] {
 
   const fullCode = lines.join("\n");
 
+  let tokens: Prism.TokenStream;
   try {
-    const tokens = Prism.tokenize(fullCode, grammar);
-    return splitHighlightedHtml(tokensToHtml(tokens));
-  } catch {
+    tokens = Prism.tokenize(fullCode, grammar);
+  } catch (error) {
+    logger.debug(
+      `Prism tokenize failed for language "${language}", falling back to plain text`,
+      error,
+    );
     return encodeLines(lines);
   }
+
+  return splitHighlightedHtml(tokensToHtml(tokens));
 }
 
 export function highlightContent(content: string, language: string | null): string[] {
