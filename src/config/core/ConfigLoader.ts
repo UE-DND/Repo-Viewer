@@ -1,11 +1,9 @@
 import type { Config, PublicAppConfig, RepoViewerFileConfig } from "../types";
-import { parseProxyUrls, resolvePublicAppConfig } from "@/shared/repoConfig";
+import { resolvePublicAppConfig } from "@/shared/repoConfig";
 
 type EnvSourceValue = string | boolean | null | undefined;
 type EnvSource = Record<string, EnvSourceValue>;
 type EnvStringRecord = Record<string, string | undefined>;
-
-export { parseProxyUrls };
 
 /**
  * 配置加载器

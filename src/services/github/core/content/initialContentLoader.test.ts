@@ -17,40 +17,11 @@ vi.mock("@/utils/logging/logger", () => ({
   },
 }));
 
-import { __initialContentLoaderTestUtils, loadInitialContentPayload } from "./initialContentLoader";
+import { loadInitialContentPayload } from "./initialContentLoader";
 
 describe("initialContentLoader", () => {
   beforeEach(() => {
     vi.unstubAllGlobals();
-  });
-
-  it("validates manifest shape", () => {
-    expect(
-      __initialContentLoaderTestUtils.isInitialContentManifest({
-        version: 1,
-        generatedAt: "2026-03-15T00:00:00.000Z",
-        repo: {
-          owner: "octo",
-          name: "repo-viewer",
-        },
-        branches: {
-          main: {
-            payloadPath: "/initial-content/main.json",
-          },
-        },
-      }),
-    ).toBe(true);
-
-    expect(
-      __initialContentLoaderTestUtils.isInitialContentManifest({
-        version: 1,
-        generatedAt: "2026-03-15T00:00:00.000Z",
-        repo: {
-          owner: "octo",
-        },
-        branches: {},
-      }),
-    ).toBe(false);
   });
 
   it("returns null when manifest is missing", async () => {

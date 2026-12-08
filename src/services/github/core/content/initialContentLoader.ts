@@ -177,9 +177,3 @@ export async function loadInitialContentPayload(
     return null;
   }
 }
-
-export const __initialContentLoaderTestUtils = {
-  isInitialContentManifest,
-  isInitialContentPayload,
-  resolveInitialContentUrl,
-};

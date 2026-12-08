@@ -249,4 +249,11 @@ describe("resolvePublicAppConfig & resolveStaticBuildConfig", () => {
     expect(config.features.hideDownload.enabled).toBe(false);
     expect(config.logging.level).toBe("error");
   });
+
+  it("disables download proxies for none, direct, and off keywords", () => {
+    for (const value of ["none", "DIRECT", "off"]) {
+      const config = resolvePublicAppConfig({ env: { DOWNLOAD_PROXY_URL: value } });
+      expect(config.proxy.urls).toEqual([]);
+    }
+  });
 });
