@@ -6,9 +6,6 @@ import { buildAppPath } from "@/utils/routing/basePath";
  */
 export function encodeStaticPathSegments(filePath: string): string {
   const normalized = filePath.replace(/^\/+/u, "");
-  if (normalized === "") {
-    return "";
-  }
   return normalized
     .split("/")
     .map((segment) => encodeURIComponent(segment))

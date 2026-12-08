@@ -128,6 +128,7 @@ describe("staticDataProvider", () => {
             { name: ".gitignore", path: ".gitignore", type: "file", sha: "f6" },
             { name: ".notes.txt", path: ".github/.notes.txt", type: "file", sha: "f7" },
             { name: ".gitkeep", path: "docs/.gitkeep", type: "file", sha: "f8" },
+            { name: "empty", path: "empty", type: "dir", sha: "d4" },
           ],
         });
       }
@@ -146,7 +147,14 @@ describe("staticDataProvider", () => {
     );
 
     const rootContents = await staticDataProvider.getContents("");
-    expect(rootContents.map((item) => item.name)).toEqual([".github", "docs", ".gitignore"]);
+    expect(rootContents.map((item) => item.name)).toEqual([
+      ".github",
+      "docs",
+      ".gitignore",
+      "empty",
+    ]);
+    await expect(staticDataProvider.getContents("empty")).resolves.toEqual([]);
+    await expect(staticDataProvider.getContents("missing")).rejects.toThrow("目录不存在: missing");
     const githubContents = await staticDataProvider.getContents(".github", "master");
     expect(githubContents.map((item) => item.name)).toEqual(["assets", ".notes.txt"]);
 

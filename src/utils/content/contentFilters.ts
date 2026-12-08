@@ -37,10 +37,6 @@ function filterHomepageContents(
   contents: GitHubContent[],
   config: HomepageFilterConfig,
 ): GitHubContent[] {
-  if (!config.enabled) {
-    return contents;
-  }
-
   const filteredData = contents.filter((item) => {
     // 过滤文件夹
     if (item.type === "dir") {
@@ -55,10 +51,8 @@ function filterHomepageContents(
     }
 
     // 检查文件扩展名
-    const extension = item.name.split(".").pop()?.toLowerCase();
-    return (
-      extension !== undefined && extension !== "" && config.allowedFileTypes.includes(extension)
-    );
+    const extension = item.name.slice(item.name.lastIndexOf(".") + 1).toLowerCase();
+    return extension !== "" && config.allowedFileTypes.includes(extension);
   });
 
   // 记录过滤结果（仅在有实际过滤时）

@@ -15,7 +15,7 @@ export function assertGitHubContentsPayload(data: unknown): void {
     throw new Error("服务端返回了非 JSON 数据");
   }
 
-  if (data === null || data === undefined || typeof data !== "object") {
+  if (data === null || typeof data !== "object") {
     throw new Error("服务端返回了空的或无效的响应");
   }
 

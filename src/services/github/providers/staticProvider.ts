@@ -24,9 +24,7 @@ interface StaticIndexedFile {
 
 interface BranchIndex {
   branch: string;
-  commitSha?: string;
   directoryMap: Map<string, GitHubContent[]>;
-  knownDirs: Set<string>;
   fileMap: Map<string, StaticIndexedFile>;
   gitTreeItems: GitTreeItem[];
 }
@@ -194,16 +192,12 @@ function buildBranchIndex(
   payload: StaticBranchTreePayload,
   manifest: StaticRepoManifest,
 ): BranchIndex {
-  const directoryMap = new Map<string, GitHubContent[]>();
-  const knownDirs = new Set<string>([""]);
+  const directoryMap = new Map<string, GitHubContent[]>([["", []]]);
   const fileMap = new Map<string, StaticIndexedFile>();
   const gitTreeItems: GitTreeItem[] = [];
   const { owner, name } = manifest.repo;
-  const effectiveCommitSha =
-    payload.commitSha ?? getBranchEntry(manifest, payload.branch)?.commitSha;
 
   const ensureDirBucket = (dirPath: string): GitHubContent[] => {
-    knownDirs.add(dirPath);
     const existing = directoryMap.get(dirPath);
     if (existing !== undefined) {
       return existing;
@@ -224,7 +218,6 @@ function buildBranchIndex(
       entry.htmlUrl ?? buildGitHubHtmlUrl(owner, name, payload.branch, cleanPath, entry.type);
 
     if (entry.type === "dir") {
-      knownDirs.add(cleanPath);
       ensureDirBucket(cleanPath);
 
       const dirItem: GitHubContent = {
@@ -250,7 +243,7 @@ function buildBranchIndex(
       { ...entry, path: cleanPath },
       manifest,
       payload.branch,
-      effectiveCommitSha,
+      payload.commitSha,
     );
 
     const fileItem: GitHubContent = {
@@ -280,9 +273,7 @@ function buildBranchIndex(
 
   return {
     branch: payload.branch,
-    ...(effectiveCommitSha !== undefined ? { commitSha: effectiveCommitSha } : {}),
     directoryMap,
-    knownDirs,
     fileMap,
     gitTreeItems,
   };
@@ -457,11 +448,11 @@ export const staticDataProvider: RepoDataProvider = {
     const index = await loadBranchIndex(cache, manifest, signal);
     const lookupDir = normalizeStaticLookupDir(path);
 
-    if (!index.knownDirs.has(lookupDir)) {
-      throw new Error(`目录不存在: ${lookupDir === "" ? "/" : lookupDir}`);
+    const items = index.directoryMap.get(lookupDir);
+    if (items === undefined) {
+      throw new Error(`目录不存在: ${lookupDir}`);
     }
 
-    const items = index.directoryMap.get(lookupDir) ?? [];
     const cloned = cloneGitHubContents(items);
     return filterAndNormalizeGitHubContents(cloned, {
       excludeHidden: false,

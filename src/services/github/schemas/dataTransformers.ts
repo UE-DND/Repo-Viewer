@@ -11,22 +11,13 @@ export function transformGitHubContentItem(apiItem: GitHubContentItem): GitHubCo
     type: apiItem.type,
     sha: apiItem.sha,
     download_url: apiItem.download_url,
+    url: apiItem.url,
+    html_url: apiItem.html_url,
+    git_url: apiItem.git_url,
   };
 
   if (apiItem.size !== undefined) {
     result.size = apiItem.size;
-  }
-
-  if (apiItem.url !== undefined) {
-    result.url = apiItem.url;
-  }
-
-  if (apiItem.html_url !== undefined) {
-    result.html_url = apiItem.html_url;
-  }
-
-  if (apiItem.git_url !== undefined) {
-    result.git_url = apiItem.git_url;
   }
 
   return result;

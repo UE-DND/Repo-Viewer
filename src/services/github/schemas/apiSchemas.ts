@@ -45,13 +45,8 @@ export function safeValidateGitHubContentsResponse(data: unknown):
       success: false;
       error: string;
     } {
-  try {
-    const validatedData = GitHubContentsResponseSchema.parse(data);
-    return { success: true, data: validatedData };
-  } catch (error) {
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : "未知验证错误",
-    };
-  }
+  const validation = GitHubContentsResponseSchema.safeParse(data);
+  return validation.success
+    ? { success: true, data: validation.data }
+    : { success: false, error: validation.error.message };
 }

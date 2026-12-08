@@ -11,29 +11,10 @@ import type { GitHubContent } from "@/types";
  * @returns 用于排序的键
  */
 export function getSortKey(name: string): string {
-  if (name.length === 0) {
-    return name;
+  if (/[\u4e00-\u9fa5]/u.test(name)) {
+    return pinyin(name, { toneType: "none", type: "array" }).join("").toLowerCase();
   }
 
-  // 检查是否包含中文字符
-  const hasChinese = /[\u4e00-\u9fa5]/.test(name);
-
-  if (hasChinese) {
-    try {
-      // 转换为拼音，去除音调，用于排序
-      return pinyin(name, {
-        toneType: "none",
-        type: "array",
-      })
-        .join("")
-        .toLowerCase();
-    } catch (error) {
-      console.warn("Failed to convert to pinyin:", name, error);
-      return name.toLowerCase();
-    }
-  }
-
-  // 非中文直接转小写
   return name.toLowerCase();
 }
 
