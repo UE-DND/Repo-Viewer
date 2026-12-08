@@ -64,8 +64,7 @@ export function readRepoRoute(): RepoRoute {
   const preview = getFileName(getPreviewFromUrl());
   const hash = window.location.hash;
   const anchor =
-    params.get("anchor") ??
-    (preview === "" && !hash.startsWith("#preview=") ? decodeUrlPart(hash.slice(1)) : "");
+    params.get("anchor") ?? (!hash.startsWith("#preview=") ? decodeUrlPart(hash.slice(1)) : "");
   return {
     path: entry !== "" ? getParentDirectory(entry) : path,
     ...(preview !== "" ? { preview } : {}),

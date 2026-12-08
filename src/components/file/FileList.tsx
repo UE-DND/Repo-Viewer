@@ -79,12 +79,7 @@ const FileList: React.FC<FileListProps> = ({
     ? LIST_HEIGHT_CONFIG.containerPadding.few
     : LIST_HEIGHT_CONFIG.containerPadding.normal;
 
-  const [viewportHeight, setViewportHeight] = useState<number | null>(() => {
-    if (typeof window === "undefined") {
-      return null;
-    }
-    return window.innerHeight;
-  });
+  const [viewportHeight, setViewportHeight] = useState<number>(() => window.innerHeight);
 
   const layoutMetrics = useMemo(
     (): FileListLayoutMetrics =>

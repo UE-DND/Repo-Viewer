@@ -3,7 +3,6 @@ import {
   LIST_HEIGHT_CONFIG,
   TOP_ELEMENTS_ESTIMATE,
   BOTTOM_RESERVED_SPACE,
-  VIEWPORT_FALLBACK_HEIGHT,
 } from "./fileListConfig";
 import type { FileListLayoutMetrics } from "./types";
 
@@ -13,7 +12,7 @@ interface LayoutMetricsParams {
   isSmallScreen: boolean;
   hasReadmePreview: boolean;
   hoverExtraSpace: number;
-  viewportHeight: number | null;
+  viewportHeight: number;
 }
 
 export const getRowMetrics = (
@@ -65,14 +64,9 @@ export const calculateLayoutMetrics = ({
   hoverExtraSpace,
   viewportHeight,
 }: LayoutMetricsParams): FileListLayoutMetrics => {
-  const effectiveViewport = Math.max(
-    VIEWPORT_FALLBACK_HEIGHT,
-    viewportHeight ?? VIEWPORT_FALLBACK_HEIGHT,
-  );
-
   const maxAvailableHeight = Math.max(
     LIST_HEIGHT_CONFIG.minVisibleItems * rowHeight,
-    effectiveViewport - TOP_ELEMENTS_ESTIMATE - BOTTOM_RESERVED_SPACE,
+    viewportHeight - TOP_ELEMENTS_ESTIMATE - BOTTOM_RESERVED_SPACE,
   );
 
   const contentHeight = fileCount * rowHeight;

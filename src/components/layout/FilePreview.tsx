@@ -24,7 +24,6 @@ interface FilePreviewPageProps extends FilePreviewBaseProps {
   breadcrumbSegments: BreadcrumbSegment[];
   breadcrumbsMaxItems: number;
   handleBreadcrumbClick: (path: string) => void;
-  breadcrumbsContainerRef: React.RefObject<HTMLDivElement | null>;
   shouldShowInToolbar: boolean;
 }
 
@@ -113,13 +112,8 @@ const FilePreview: React.FC<FilePreviewProps> = (props) => {
       : buildRepoFileContentApiUrl(item.path, repoBranch, { inlinePdf: true })
     : null;
 
-  const {
-    breadcrumbSegments,
-    breadcrumbsMaxItems,
-    handleBreadcrumbClick,
-    breadcrumbsContainerRef,
-    shouldShowInToolbar,
-  } = props;
+  const { breadcrumbSegments, breadcrumbsMaxItems, handleBreadcrumbClick, shouldShowInToolbar } =
+    props;
 
   return (
     <Box
@@ -154,7 +148,6 @@ const FilePreview: React.FC<FilePreviewProps> = (props) => {
             handleBreadcrumbClick={handleBreadcrumbClick}
             breadcrumbsMaxItems={breadcrumbsMaxItems}
             isSmallScreen={isSmallScreen}
-            breadcrumbsContainerRef={breadcrumbsContainerRef}
             showBackButton={true}
             onBack={onClose}
           />

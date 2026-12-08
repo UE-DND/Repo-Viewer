@@ -16,7 +16,7 @@ import { useI18n } from "@/contexts/I18nContext";
 import type { BreadcrumbSegment, GitHubContent } from "@/types";
 
 const getToolbarBreadcrumbContainer = (): HTMLElement | null =>
-  typeof document === "undefined" ? null : document.getElementById("toolbar-breadcrumb-container");
+  document.getElementById("toolbar-breadcrumb-container");
 
 /**
  * 主内容区组件属性接口
@@ -106,7 +106,7 @@ const MainContent: React.FC<MainContentProps> = ({ showBreadcrumbInToolbar }) =>
   const shouldShowInToolbar = showBreadcrumbInToolbar && !isHomePage;
 
   // 使用面包屑布局 Hook
-  const { breadcrumbsMaxItems, breadcrumbsContainerRef } = useBreadcrumbLayout({
+  const { breadcrumbsMaxItems } = useBreadcrumbLayout({
     breadcrumbSegments,
     isSmallScreen,
   });
@@ -184,7 +184,6 @@ const MainContent: React.FC<MainContentProps> = ({ showBreadcrumbInToolbar }) =>
       handleBreadcrumbClick={navigateTo}
       breadcrumbsMaxItems={breadcrumbsMaxItems}
       isSmallScreen={isSmallScreen}
-      breadcrumbsContainerRef={breadcrumbsContainerRef as React.RefObject<HTMLDivElement>}
       compact={false}
     />
   );
@@ -196,7 +195,6 @@ const MainContent: React.FC<MainContentProps> = ({ showBreadcrumbInToolbar }) =>
       handleBreadcrumbClick={navigateTo}
       breadcrumbsMaxItems={breadcrumbsMaxItems}
       isSmallScreen={isSmallScreen}
-      breadcrumbsContainerRef={breadcrumbsContainerRef as React.RefObject<HTMLDivElement>}
       compact={true}
       showBackButton={showPreviewPage}
       {...(showPreviewPage ? { onBack: closePreview } : {})}
@@ -260,7 +258,6 @@ const MainContent: React.FC<MainContentProps> = ({ showBreadcrumbInToolbar }) =>
           breadcrumbSegments={breadcrumbSegments}
           breadcrumbsMaxItems={breadcrumbsMaxItems}
           handleBreadcrumbClick={navigateTo}
-          breadcrumbsContainerRef={breadcrumbsContainerRef as React.RefObject<HTMLDivElement>}
           shouldShowInToolbar={shouldShowInToolbar}
         />
       ) : loading ? (

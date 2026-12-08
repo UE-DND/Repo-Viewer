@@ -56,7 +56,7 @@ export function buildAbsoluteAppUrl(
   const appPath = buildAppPath(path, options?.baseUrl);
   const origin = options?.origin;
 
-  if (typeof origin === "string" && origin.trim().length > 0) {
+  if (origin !== undefined && origin.trim().length > 0) {
     return new URL(appPath, origin).toString();
   }
 

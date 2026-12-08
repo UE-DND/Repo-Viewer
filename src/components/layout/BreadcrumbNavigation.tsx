@@ -14,7 +14,7 @@ import {
   ArrowBack as ArrowBackIcon,
 } from "@mui/icons-material";
 import { useI18n } from "@/contexts/I18nContext";
-import type { FC, ReactNode, RefObject } from "react";
+import type { FC, ReactNode } from "react";
 import { useContentContext } from "@/contexts/unified";
 import { isPlainLinkClick } from "@/utils/routing/urlManager";
 import { g3BorderRadius, G3_PRESETS } from "@/theme/g3Curves";
@@ -29,7 +29,6 @@ interface BreadcrumbNavigationProps {
   handleBreadcrumbClick: (path: string) => void;
   breadcrumbsMaxItems: number;
   isSmallScreen: boolean;
-  breadcrumbsContainerRef: RefObject<HTMLDivElement | null>;
   compact?: boolean; // 紧凑模式，用于顶部栏
   showBackButton?: boolean;
   /** 提供时返回按钮改为调用此回调（如预览模式下关闭预览） */
@@ -46,7 +45,6 @@ const BreadcrumbNavigationComponent: FC<BreadcrumbNavigationProps> = ({
   handleBreadcrumbClick,
   breadcrumbsMaxItems,
   isSmallScreen,
-  breadcrumbsContainerRef,
   compact = false,
   showBackButton = true,
   onBack,
@@ -102,7 +100,6 @@ const BreadcrumbNavigationComponent: FC<BreadcrumbNavigationProps> = ({
 
   return (
     <Box
-      ref={breadcrumbsContainerRef}
       sx={{
         mb: compact ? 0 : contentSectionSpacing,
         position: "relative",

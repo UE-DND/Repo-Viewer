@@ -37,10 +37,6 @@ const ScrollToTopFab: FC<ScrollToTopFabProps> = ({
   const isSmallScreen = useMediaQuery(theme.breakpoints.down("sm"));
   const { t } = useI18n();
   const getInitialVisibility = (): boolean => {
-    if (typeof window === "undefined" || typeof document === "undefined") {
-      return false;
-    }
-
     const scrollTop = getScrollTop();
     const hasContent = showOnlyWithContent ? document.body.scrollHeight > window.innerHeight : true;
 

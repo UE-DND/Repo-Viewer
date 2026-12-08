@@ -53,7 +53,7 @@ const FileListItem: React.FC<FileListItemProps> = ({
   const IconComponent = isFolder
     ? FolderIcon
     : (fileExtensionIcons[item.name.split(".").pop()?.toLowerCase() ?? ""] ?? DefaultFileIcon);
-  const isNarrowScreen = typeof window !== "undefined" && window.innerWidth < 768;
+  const isNarrowScreen = window.innerWidth < 768;
   const downloadLabel = t("ui.download.file", { name: item.name });
   const actionsLabel = t("ui.download.folderActions", { name: item.name });
 
