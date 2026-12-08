@@ -183,14 +183,6 @@ const toError = (error: unknown): Error => {
   return new Error(String(error));
 };
 
-const getDefaultFetch = (): typeof fetch => {
-  if (typeof globalThis.fetch !== "function") {
-    throw new Error("Fetch API is unavailable");
-  }
-
-  return globalThis.fetch.bind(globalThis);
-};
-
 const getDefaultShowSaveFilePicker = (): ShowSaveFilePickerLike | null => {
   const picker = (
     globalThis as typeof globalThis & {
@@ -325,7 +317,7 @@ const appendFileToZip = async (
         return;
       }
 
-      if (value !== undefined && value.length > 0) {
+      if (value.length > 0) {
         const nextByteCount = byteCount + value.byteLength;
         if (nextByteCount >= ZIP_MAX_BYTES) {
           throw new FolderZipSizeLimitError("ZIP entry size limit exceeded");
@@ -363,7 +355,7 @@ export const downloadFolderAsZip = async ({
   compressionLevel = DEFAULT_COMPRESSION_LEVEL,
   onFileComplete,
   beforeSave,
-  fetchImpl = getDefaultFetch(),
+  fetchImpl = globalThis.fetch.bind(globalThis),
   saveAsImpl = saveAs,
   showSaveFilePickerImpl = getDefaultShowSaveFilePicker(),
 }: DownloadFolderAsZipOptions): Promise<void> => {
