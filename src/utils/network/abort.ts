@@ -1,13 +1,7 @@
-export const createAbortError = (message = "Request aborted"): Error => {
-  if (typeof DOMException === "function") {
-    return new DOMException(message, "AbortError");
-  }
-  const error = new Error(message);
-  error.name = "AbortError";
-  return error;
-};
+export const createAbortError = (message = "Request aborted"): DOMException =>
+  new DOMException(message, "AbortError");
 
-export const isAbortError = (error: unknown): error is Error & { code?: string } => {
+export const isAbortError = (error: unknown): boolean => {
   if (!(error instanceof Error)) {
     return false;
   }
