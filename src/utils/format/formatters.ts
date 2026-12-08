@@ -13,11 +13,10 @@ export const formatFileSize = (bytes: number): string => {
 
   const k = 1024;
   const sizes = ["Bytes", "KB", "MB", "GB", "TB"];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  const i = Math.min(Math.floor(Math.log(bytes) / Math.log(k)), sizes.length - 1);
 
-  // 确保索引在有效范围内
-  const sizeUnit = sizes[i] ?? "Bytes";
+  const sizeUnit = sizes[i] ?? "TB";
   const formattedSize = parseFloat((bytes / Math.pow(k, i)).toFixed(2));
 
-  return `${String(formattedSize)} ${sizeUnit}`;
+  return `${formattedSize} ${sizeUnit}`;
 };
