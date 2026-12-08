@@ -1,5 +1,7 @@
 import type { Locale } from "./types";
 
+export type SupportedLocale = "zh-CN" | "en-US" | "ja-JP";
+
 /**
  * RTL 语言代码列表
  * 从右到左书写的语言
@@ -60,37 +62,15 @@ export function getLocAttributes(locale: string): {
  * @param locale - 原始语言代码
  * @returns 标准化后的语言代码
  */
-export function normalizeLocale(locale: string): Locale {
-  // 标准化格式：将下划线替换为连字符，转换为小写
-  const normalized = locale.toLowerCase().replace(/_/g, "-");
-
-  // 支持的语言映射
-  const localeMap: Record<string, Locale> = {
-    zh: "zh-CN",
-    "zh-cn": "zh-CN",
-    "zh-tw": "zh-CN", // 暂时使用简体中文
-    "zh-hk": "zh-CN", // 暂时使用简体中文
-    en: "en-US",
-    "en-us": "en-US",
-    "en-gb": "en-US", // 暂时使用美式英语
-    ja: "ja-JP",
-    "ja-jp": "ja-JP",
-  };
-
-  // 如果映射中存在，返回映射值
-  const mappedLocale = localeMap[normalized];
-  if (mappedLocale !== undefined) {
-    return mappedLocale;
+export function normalizeLocale(locale: Locale): SupportedLocale {
+  switch (getLanguageCode(locale)) {
+    case "zh":
+      return "zh-CN";
+    case "ja":
+      return "ja-JP";
+    default:
+      return "en-US";
   }
-
-  // 如果已经是标准格式（如 'zh-CN'），直接返回
-  const matchResult = /^[a-z]{2}-[a-z]{2}$/i.exec(normalized);
-  if (matchResult !== null) {
-    return normalized;
-  }
-
-  // 默认返回英文
-  return "en-US";
 }
 
 /**
@@ -98,18 +78,6 @@ export function normalizeLocale(locale: string): Locale {
  *
  * @returns 标准化的语言代码
  */
-export function getBrowserLocale(): Locale {
-  if (typeof window === "undefined") {
-    return "zh-CN"; // 默认中文
-  }
-
-  const primaryLang = window.navigator.language;
-  const fallbackLang = window.navigator.languages[0];
-  const browserLang =
-    primaryLang !== ""
-      ? primaryLang
-      : fallbackLang !== undefined && fallbackLang !== ""
-        ? fallbackLang
-        : "zh-CN";
-  return normalizeLocale(browserLang);
+export function getBrowserLocale(): SupportedLocale {
+  return normalizeLocale(navigator.language || (navigator.languages[0] ?? "zh-CN"));
 }

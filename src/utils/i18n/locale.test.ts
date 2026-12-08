@@ -8,6 +8,11 @@ describe("locale", () => {
     expect(normalizeLocale("ja_JP")).toBe("ja-JP");
   });
 
+  it("chooses a bundled locale for regional variants and unsupported languages", () => {
+    expect(normalizeLocale("zh-Hant-TW")).toBe("zh-CN");
+    expect(normalizeLocale("fr-FR")).toBe("en-US");
+  });
+
   it("extracts language code from underscore locales", () => {
     expect(getLanguageCode("zh_CN")).toBe("zh");
     expect(getLanguageCode("en_US")).toBe("en");

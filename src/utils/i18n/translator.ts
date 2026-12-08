@@ -5,6 +5,7 @@ import type {
   TranslatorOptions,
   ITranslator,
 } from "./types";
+import { getLanguageCode } from "./locale";
 
 const DEFAULT_MISSING_FN: (key: string) => string = (key: string): string => `**${key}**`;
 const DEFAULT_INTERPOLATION_REGEX = /@@(.*?)@@/g;
@@ -28,33 +29,17 @@ function interpolateString(
 ): string {
   const normalizedLocale = locale.replace(/_/g, "-");
 
-  return phrase.replace(
-    DEFAULT_INTERPOLATION_REGEX,
-    function (expression: string, argument: string) {
-      const optionHasProperty = Object.prototype.hasOwnProperty.call(options, argument);
-      const optionType = typeof options[argument];
-      const argumentIsUndefined = optionType === "undefined";
-      const argumentIsValid = optionType === "string" || optionType === "number";
-      let value: string = expression;
+  return phrase.replace(DEFAULT_INTERPOLATION_REGEX, (expression: string, argument: string) => {
+    const value = Object.hasOwn(options, argument) ? options[argument] : undefined;
+    if (value === undefined) {
+      onMissingInterpolationFn?.(key, expression);
+      return expression;
+    }
 
-      if (optionHasProperty && argumentIsValid) {
-        const validValue = options[argument];
-        if (validValue === undefined) {
-          return value;
-        }
-
-        // 如果是 count 参数且为数字类型，使用本地化数字格式
-        if (optionType === "number" && argument === "count") {
-          value = (validValue as number).toLocaleString([normalizedLocale, "en-US"]);
-        } else {
-          value = typeof validValue === "string" ? validValue : String(validValue);
-        }
-      } else if (onMissingInterpolationFn !== null && argumentIsUndefined) {
-        onMissingInterpolationFn(key, value);
-      }
-      return value;
-    },
-  );
+    return argument === "count" && typeof value === "number"
+      ? value.toLocaleString([normalizedLocale, "en-US"])
+      : String(value);
+  });
 }
 
 /**
@@ -67,45 +52,12 @@ function interpolateString(
  * @returns 复数形式的键，如 "item.one" 或 "item.other"
  */
 const getPlural = (count: number, key: string, locale: Locale): string => {
-  const parts = locale.split(/[-_]/);
-  const lang = parts[0]?.toLowerCase() ?? "";
-
-  // 中文、日文等通常不需要复数形式
-  if (lang === "zh" || lang === "ja") {
-    return key;
-  }
-
-  // 对于英文等语言，使用简单的复数规则
-  if (lang === "en") {
+  if (getLanguageCode(locale) === "en") {
     return count === 1 ? `${key}.one` : `${key}.other`;
   }
 
-  // 其他语言默认返回原键
   return key;
 };
-
-/**
- * 从嵌套对象中获取值
- * 支持点号分隔的键路径，如 "search.results.empty"
- */
-function getNestedValue(obj: ILocaleJSON, path: string): string | null {
-  const keys = path.split(".");
-  let current: string | ILocaleJSON = obj;
-
-  for (const key of keys) {
-    if (typeof current === "object" && key in current) {
-      const nextValue: string | ILocaleJSON | undefined = current[key];
-      if (nextValue === undefined) {
-        return null;
-      }
-      current = nextValue;
-    } else {
-      return null;
-    }
-  }
-
-  return typeof current === "string" ? current : null;
-}
 
 /**
  * 翻译器类
@@ -116,13 +68,11 @@ class Translator implements ITranslator {
   private readonly locale: Locale;
   private readonly onMissingKeyFn: (key: string) => string;
   private readonly onMissingInterpolationFn: ((key: string, interpolation: string) => void) | null;
-  private readonly translations: ILocaleJSON;
 
   constructor(locale: Locale, phrases: ILocaleJSON, options: TranslatorOptions = {}) {
     const { onMissingKeyFn = DEFAULT_MISSING_FN, onMissingInterpolationFn = null } = options;
 
     this.locale = locale;
-    this.translations = phrases;
 
     // 将嵌套对象扁平化为 Map
     this.translationMap = new Map();
@@ -141,24 +91,10 @@ class Translator implements ITranslator {
 
       if (typeof value === "string") {
         this.translationMap.set(fullKey, value);
-      } else if (typeof value === "object" && !Array.isArray(value)) {
+      } else {
         this.flattenTranslations(value, fullKey);
       }
     }
-  }
-
-  /**
-   * 获取翻译值
-   */
-  private getValue(key: string): string | null {
-    // 先从 Map 中查找（扁平化后的键）
-    const mapValue = this.translationMap.get(key);
-    if (mapValue !== undefined) {
-      return mapValue;
-    }
-
-    // 如果 Map 中没有，尝试从嵌套对象中查找
-    return getNestedValue(this.translations, key);
   }
 
   /**
@@ -170,18 +106,18 @@ class Translator implements ITranslator {
     const { count } = options;
 
     // 处理复数形式
-    if (count !== undefined && !isNaN(count)) {
+    if (count !== undefined && !Number.isNaN(count)) {
       internalKey = getPlural(count, key, this.locale);
     }
 
     // 复数键缺失时：原键 → .other → .one
     const keyValue =
-      this.getValue(internalKey) ??
-      (internalKey !== key ? this.getValue(key) : null) ??
-      this.getValue(`${key}.other`) ??
-      this.getValue(`${key}.one`);
+      this.translationMap.get(internalKey) ??
+      (internalKey !== key ? this.translationMap.get(key) : undefined) ??
+      this.translationMap.get(`${key}.other`) ??
+      this.translationMap.get(`${key}.one`);
 
-    return keyValue !== null
+    return keyValue !== undefined
       ? interpolateString(key, keyValue, options, this.onMissingInterpolationFn, this.locale)
       : this.onMissingKeyFn(internalKey);
   }

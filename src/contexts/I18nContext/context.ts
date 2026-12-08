@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import type I18N from "@/utils/i18n/i18n";
+import type { SupportedLocale } from "@/utils/i18n/locale";
 
 /**
  * I18n 上下文值接口
@@ -10,7 +11,7 @@ export interface I18nContextValue {
   /** 翻译函数 */
   t: I18N["t"];
   /** 当前语言代码 */
-  locale: string;
+  locale: SupportedLocale;
 }
 
 /**

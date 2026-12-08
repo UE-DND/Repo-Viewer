@@ -14,22 +14,15 @@ const formatOptions = (options: InterpolationOptions | number): InterpolationOpt
  */
 export class I18N {
   private readonly translator: ITranslator;
-  private readonly alwaysShowScreamers: boolean;
 
   /**
    * 构建 I18N 实例
    *
    * @param locale - 语言代码，默认 'zh-CN'
    * @param translation - 翻译对象，默认 {}
-   * @param alwaysShowScreamers - 是否始终显示键名（用于 QA 测试）
    * @param isLoading - 是否正在加载翻译文件（加载中时不报告缺失 key 警告）
    */
-  constructor(
-    locale: Locale = "zh-CN",
-    translation: ILocaleJSON = {},
-    alwaysShowScreamers = false,
-    isLoading = false,
-  ) {
+  constructor(locale: Locale = "zh-CN", translation: ILocaleJSON = {}, isLoading = false) {
     // 使用闭包捕获 isLoading 状态
     const shouldWarn = !isLoading;
     this.translator = new Translator(locale, translation, {
@@ -47,7 +40,6 @@ export class I18N {
         }
       },
     });
-    this.alwaysShowScreamers = alwaysShowScreamers;
   }
 
   /**
@@ -58,10 +50,6 @@ export class I18N {
    * @returns 翻译后的字符串
    */
   t = (key: string, options: number | InterpolationOptions = {}): string => {
-    if (this.alwaysShowScreamers) {
-      return key;
-    }
-
     const internalOptions: InterpolationOptions = formatOptions(options);
 
     return this.translator.translate(key, internalOptions);
