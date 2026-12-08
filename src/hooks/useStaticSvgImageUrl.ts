@@ -52,7 +52,7 @@ export function useStaticSvgImageUrl(url: string | undefined) {
     return () => controller.abort();
   }, [svgUrl, attempt]);
 
-  const svgSrc = result?.url === svgUrl ? result?.src : undefined;
+  const svgSrc = svgUrl !== undefined && result?.url === svgUrl ? result.src : undefined;
   return {
     src: svgUrl === undefined ? url : (svgSrc ?? undefined),
     isStaticSvg: svgUrl !== undefined,

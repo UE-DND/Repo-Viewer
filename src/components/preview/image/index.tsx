@@ -21,7 +21,6 @@ const ImagePreview: React.FC<ImagePreviewProps> = ({
 }) => {
   const theme = useTheme();
   const isSmallScreen = useMediaQuery(theme.breakpoints.down("sm"));
-  const displayFileName = fileName?.trim() ? fileName : "未知文件";
   const image = useStaticSvgImageUrl(sourceUrl);
   const imageUrl = image.src ?? "";
   const prevImageUrlRef = useRef(imageUrl);
@@ -59,7 +58,7 @@ const ImagePreview: React.FC<ImagePreviewProps> = ({
 
   const previewContentProps: ImagePreviewContentProps = {
     imageUrl,
-    fileName: displayFileName,
+    fileName,
     rotation,
     loading: loading && !image.failed,
     error: error || image.failed,

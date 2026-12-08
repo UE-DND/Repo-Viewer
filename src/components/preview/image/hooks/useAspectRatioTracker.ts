@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import type { RefObject } from "react";
 
 const DEFAULT_ASPECT_RATIO = 16 / 9;
@@ -33,16 +33,10 @@ export function useAspectRatioTracker({
   initialAspectRatio,
   onAspectRatioChange,
 }: UseAspectRatioTrackerOptions): UseAspectRatioTrackerReturn {
-  const resolvedInitialAspectRatio = useMemo(() => {
-    if (
-      initialAspectRatio !== null &&
-      Number.isFinite(initialAspectRatio) &&
-      initialAspectRatio > 0
-    ) {
-      return initialAspectRatio;
-    }
-    return DEFAULT_ASPECT_RATIO;
-  }, [initialAspectRatio]);
+  const resolvedInitialAspectRatio =
+    initialAspectRatio !== null && initialAspectRatio > 0
+      ? initialAspectRatio
+      : DEFAULT_ASPECT_RATIO;
 
   const ratioSamplesRef = useRef<number[]>([resolvedInitialAspectRatio]);
   const ratioBucketsRef = useRef<Map<number, number>>(

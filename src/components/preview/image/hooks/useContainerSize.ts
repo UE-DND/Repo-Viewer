@@ -33,23 +33,16 @@ export function useContainerSize(): UseContainerSizeReturn {
 
     updateSize();
 
-    if (typeof ResizeObserver !== "undefined") {
-      const observer = new ResizeObserver((entries) => {
-        const entry = entries[0];
-        if (entry !== undefined) {
-          const { width, height } = entry.contentRect;
-          setContainerSize({ width, height });
-        }
-      });
-      observer.observe(container);
-      return () => {
-        observer.disconnect();
-      };
-    }
-
-    window.addEventListener("resize", updateSize);
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (entry !== undefined) {
+        const { width, height } = entry.contentRect;
+        setContainerSize({ width, height });
+      }
+    });
+    observer.observe(container);
     return () => {
-      window.removeEventListener("resize", updateSize);
+      observer.disconnect();
     };
   }, []);
 

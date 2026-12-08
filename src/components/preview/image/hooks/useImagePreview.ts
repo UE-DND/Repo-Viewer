@@ -11,17 +11,12 @@ export const useImagePreview = ({
   const [rotation, setRotation] = useState(0);
   const [fullScreenMode, setFullScreenMode] = useState(isFullScreen);
   const [scale, setScale] = useState(1);
-  const [shouldLoad, setShouldLoad] = useState(() => {
-    if (!lazyLoad) {
-      return true;
-    }
-    return typeof IntersectionObserver === "undefined";
-  });
+  const [shouldLoad, setShouldLoad] = useState(!lazyLoad);
 
   const imgRef = useRef<HTMLImageElement>(null);
   useEffect(() => {
     const image = imgRef.current;
-    if (!lazyLoad || typeof IntersectionObserver === "undefined" || image === null) {
+    if (!lazyLoad || image === null) {
       return;
     }
 

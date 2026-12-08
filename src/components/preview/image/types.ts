@@ -2,7 +2,7 @@ import type React from "react";
 
 export interface ImagePreviewProps {
   imageUrl: string;
-  fileName?: string;
+  fileName: string;
   onClose?: (() => void) | undefined;
   isFullScreen?: boolean;
   lazyLoad?: boolean;
