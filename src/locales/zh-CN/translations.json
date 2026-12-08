@@ -185,7 +185,8 @@
     },
     "preview": {
       "loadFailed": "无法加载预览",
-      "retry": "重试预览"
+      "retry": "重试预览",
+      "reloadPage": "刷新页面"
     },
     "fileList": {
       "label": "文件列表，共 @@count@@ 项"

@@ -185,7 +185,8 @@
     },
     "preview": {
       "loadFailed": "プレビューを読み込めませんでした",
-      "retry": "プレビューを再読み込み"
+      "retry": "プレビューを再読み込み",
+      "reloadPage": "ページを再読み込み"
     },
     "fileList": {
       "label": "ファイル一覧（@@count@@ 件）"

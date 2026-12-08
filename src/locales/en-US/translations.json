@@ -197,7 +197,8 @@
     },
     "preview": {
       "loadFailed": "Unable to load the preview",
-      "retry": "Retry preview"
+      "retry": "Retry preview",
+      "reloadPage": "Reload page"
     },
     "fileList": {
       "label": {

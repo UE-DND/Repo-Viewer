@@ -9,9 +9,7 @@ import { MarkdownPreviewSkeleton } from "../../../components/ui/skeletons/Markdo
  */
 export const LazyMarkdownPreview = createLazyPreviewComponent<MarkdownPreviewProps>(
   () => import("../../../components/preview/markdown"),
-  {
-    fallback: ({ isSmallScreen }) => <MarkdownPreviewSkeleton isSmallScreen={isSmallScreen} />,
-  },
+  ({ isSmallScreen }) => <MarkdownPreviewSkeleton isSmallScreen={isSmallScreen} />,
 );
 
 /**
@@ -26,7 +24,5 @@ export const LazyImagePreview = createLazyPreviewComponent<ImagePreviewProps>(
  */
 export const LazyTextPreview = createLazyPreviewComponent<TextPreviewProps>(
   () => import("../../../components/preview/text"),
-  {
-    fallback: ({ isSmallScreen }) => <MarkdownPreviewSkeleton isSmallScreen={isSmallScreen} />,
-  },
+  ({ isSmallScreen }) => <MarkdownPreviewSkeleton isSmallScreen={isSmallScreen} />,
 );
