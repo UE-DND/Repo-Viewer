@@ -7,11 +7,11 @@ import type {
   StaticRepoManifest,
   StaticTreeEntry,
 } from "@/types";
-import { createAbortError, isAbortError } from "@/utils/network/abort";
+import { createAbortError } from "@/utils/network/abort";
 import { buildAbsoluteAppUrl, buildAppPath } from "@/utils/routing/basePath";
 
 import { INITIAL_CONTENT_EXCLUDE_FILES } from "../core/content/hydrationStore";
-import { normalizeDirectoryPath, normalizeFilePath } from "../core/content/pathUtils";
+import { normalizeFilePath } from "../core/content/pathUtils";
 import type { GitTreeItem } from "../core/search/trees";
 import { filterAndNormalizeGitHubContents } from "../schemas/dataTransformers";
 import { encodeStaticPathSegments } from "./staticAssetUrl";
@@ -90,7 +90,11 @@ function isStaticTreeEntry(value: unknown): value is StaticTreeEntry {
     return false;
   }
 
-  if (value["storage"] !== undefined && !isStorageType(value["storage"])) {
+  if (
+    (value["storage"] !== undefined && !isStorageType(value["storage"])) ||
+    (value["downloadPath"] !== undefined && typeof value["downloadPath"] !== "string") ||
+    (value["remoteUrl"] !== undefined && typeof value["remoteUrl"] !== "string")
+  ) {
     return false;
   }
 
@@ -117,20 +121,12 @@ function isStaticBranchTreePayload(value: unknown): value is StaticBranchTreePay
 }
 
 function normalizeStaticLookupDir(path: string): string {
-  const normalized = normalizeDirectoryPath(path);
-  return normalized === "/" ? "" : normalized.replace(/\/+$/u, "");
+  return path.replace(/^\/+|\/+$/u, "").replace(/\/+/gu, "/");
 }
 
 function resolveParentDir(entryPath: string): string {
   const lastSlash = entryPath.lastIndexOf("/");
   return lastSlash === -1 ? "" : entryPath.slice(0, lastSlash);
-}
-
-function cloneGitHubContents(contents: GitHubContent[]): GitHubContent[] {
-  return contents.map((item) => ({
-    ...item,
-    ...(item._links !== undefined ? { _links: { ...item._links } } : {}),
-  }));
 }
 
 function buildRemoteRawUrl(owner: string, name: string, ref: string, entryPath: string): string {
@@ -154,6 +150,7 @@ function buildGitHubHtmlUrl(
 
 function resolveEntryDownloadUrl(
   entry: StaticTreeEntry,
+  cleanPath: string,
   manifest: StaticRepoManifest,
   branch: string,
   commitSha?: string,
@@ -163,18 +160,14 @@ function resolveEntryDownloadUrl(
   }
 
   const storage: StaticFileStorage = entry.storage ?? "bundled";
-  if (
-    storage === "bundled" &&
-    typeof entry.downloadPath === "string" &&
-    entry.downloadPath !== ""
-  ) {
+  if (storage === "bundled" && entry.downloadPath !== undefined && entry.downloadPath !== "") {
     return {
       downloadUrl: buildAppPath(encodeStaticPathSegments(entry.downloadPath)),
       storage: "bundled",
     };
   }
 
-  if (typeof entry.remoteUrl === "string" && entry.remoteUrl.trim() !== "") {
+  if (entry.remoteUrl !== undefined && entry.remoteUrl.trim() !== "") {
     return {
       downloadUrl: entry.remoteUrl.trim(),
       storage,
@@ -183,7 +176,7 @@ function resolveEntryDownloadUrl(
 
   const ref = commitSha !== undefined && commitSha.trim() !== "" ? commitSha.trim() : branch;
   return {
-    downloadUrl: buildRemoteRawUrl(manifest.repo.owner, manifest.repo.name, ref, entry.path),
+    downloadUrl: buildRemoteRawUrl(manifest.repo.owner, manifest.repo.name, ref, cleanPath),
     storage,
   };
 }
@@ -240,7 +233,8 @@ function buildBranchIndex(
     }
 
     const { downloadUrl, storage } = resolveEntryDownloadUrl(
-      { ...entry, path: cleanPath },
+      entry,
+      cleanPath,
       manifest,
       payload.branch,
       payload.commitSha,
@@ -333,20 +327,13 @@ async function getManifest(
   const manifestPath = `${getDataConfig().staticBasePath}/manifest.json`;
   const manifestUrl = buildAbsoluteAppUrl(manifestPath);
 
-  const task = fetchJsonWithSignal(manifestUrl, signal, "no-cache")
-    .then((data) => {
-      if (!isStaticRepoManifest(data)) {
-        throw new Error("静态仓库清单 manifest.json 格式无效");
-      }
-      cache.manifest ??= data;
-      return cache.manifest;
-    })
-    .catch((error: unknown) => {
-      if (isAbortError(error)) {
-        throw createAbortError("Request aborted");
-      }
-      throw error;
-    });
+  const task = fetchJsonWithSignal(manifestUrl, signal, "no-cache").then((data) => {
+    if (!isStaticRepoManifest(data)) {
+      throw new Error("静态仓库清单 manifest.json 格式无效");
+    }
+    cache.manifest ??= data;
+    return cache.manifest;
+  });
 
   if (signal === undefined) {
     cache.inFlightManifest = task.finally(() => {
@@ -406,12 +393,7 @@ async function loadBranchIndex(
 
     cache.branchIndex = buildBranchIndex(rawTree, manifest);
     return cache.branchIndex;
-  })().catch((error: unknown) => {
-    if (isAbortError(error)) {
-      throw createAbortError("Request aborted");
-    }
-    throw error;
-  });
+  })();
 
   if (signal === undefined) {
     cache.inFlightBranchIndex = task.finally(() => {
@@ -453,10 +435,9 @@ export const staticDataProvider: RepoDataProvider = {
       throw new Error(`目录不存在: ${lookupDir}`);
     }
 
-    const cloned = cloneGitHubContents(items);
-    return filterAndNormalizeGitHubContents(cloned, {
+    return filterAndNormalizeGitHubContents(items, {
       excludeHidden: false,
-      excludeFiles: [...INITIAL_CONTENT_EXCLUDE_FILES],
+      excludeFiles: INITIAL_CONTENT_EXCLUDE_FILES,
     });
   },
 
