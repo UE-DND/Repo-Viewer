@@ -1,6 +1,11 @@
 import fs from "fs";
 import path from "path";
-import { CONFIG_DEFAULTS, resolveConfiguredRepoSpec } from "../src/shared/repoConfig.ts";
+import { findDirectoryReadme } from "../src/shared/directoryReadme.ts";
+import {
+  CONFIG_DEFAULTS,
+  resolveConfiguredRepoSpec,
+  resolvePublicAppConfig,
+} from "../src/shared/repoConfig.ts";
 import { resolveRepoRoot } from "./utils/paths.ts";
 import { collectTokens, loadEnvFiles, loadRepoViewerConfigFile } from "./utils/env.ts";
 
@@ -72,26 +77,17 @@ const buildHeaders = (token: string, accept: string): Record<string, string> => 
 };
 
 const fetchWithTokens = async (url: string, accept: string): Promise<Response> => {
-  const candidates = tokens.length > 0 ? tokens : [""];
-  let lastResponse: Response | null = null;
-
-  for (const token of candidates) {
-    const response = await fetch(url, {
+  let attempt = 0;
+  let response: Response;
+  do {
+    response = await fetch(url, {
       method: "GET",
-      headers: buildHeaders(token, accept),
+      headers: buildHeaders(tokens[attempt] ?? "", accept),
     });
-    lastResponse = response;
+    attempt += 1;
+  } while (attempt < tokens.length && (response.status === 401 || response.status === 403));
 
-    if (response.status !== 401 && response.status !== 403) {
-      return response;
-    }
-  }
-
-  if (lastResponse === null) {
-    throw new Error("No response received");
-  }
-
-  return lastResponse;
+  return response;
 };
 
 const fetchJson = async <T>(url: string): Promise<T> => {
@@ -116,8 +112,19 @@ const encodePathSegments = (input: string): string =>
     .map((segment) => encodeURIComponent(segment))
     .join("/");
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
+function isNamedEntry(
+  value: unknown,
+): value is Record<string, unknown> & { name: string; type: string } {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  return (
+    "name" in value &&
+    typeof value.name === "string" &&
+    "type" in value &&
+    typeof value.type === "string"
+  );
+}
 
 const readString = (record: Record<string, unknown>, key: string): string => {
   const value = record[key];
@@ -164,7 +171,6 @@ const writeOutput = async (payload: InitialContentHydrationPayload | null): Prom
     const payloadUrlPath = `/initial-content/${payloadFileName}`;
 
     payload.generatedAt = generatedAt;
-    manifest.generatedAt = generatedAt;
     manifest.branches[payload.branch] = {
       payloadPath: payloadUrlPath,
     };
@@ -176,7 +182,7 @@ const writeOutput = async (payload: InitialContentHydrationPayload | null): Prom
 };
 
 const run = async (): Promise<void> => {
-  if (owner.length === 0 || repo.length === 0) {
+  if (configuredRepo === null) {
     console.warn("[hydration] Missing GITHUB_REPO, writing null payload.");
     await writeOutput(null);
     return;
@@ -192,16 +198,11 @@ const run = async (): Promise<void> => {
       return;
     }
 
-    const contentItems = contents.filter(isRecord);
-    const readmeItem = contentItems.find((item) => {
-      const type = readString(item, "type");
-      const name = readString(item, "name");
-      if (type !== "file" || name.length === 0) {
-        return false;
-      }
-      const lower = name.toLowerCase();
-      return lower.includes("readme") && lower.endsWith(".md");
-    });
+    const { features } = resolvePublicAppConfig({ env: process.env, fileConfig });
+    const readmeItem = findDirectoryReadme(
+      contents.filter(isNamedEntry),
+      features.homepageFilter.allowedFileTypes,
+    );
 
     let readmeContent: string | null = null;
     let readmePath = "";
@@ -237,18 +238,17 @@ const run = async (): Promise<void> => {
           contents: contents as JsonValue[],
         },
       ],
-      files:
-        readmeContent && readmePath.length > 0
-          ? [
-              {
-                path: readmePath,
-                downloadUrl: readmeDownloadUrl,
-                sha: readmeSha,
-                content: readmeContent,
-                encoding: "utf-8",
-              },
-            ]
-          : [],
+      files: readmeContent
+        ? [
+            {
+              path: readmePath,
+              downloadUrl: readmeDownloadUrl,
+              sha: readmeSha,
+              content: readmeContent,
+              encoding: "utf-8",
+            },
+          ]
+        : [],
       metadata: {
         allowReadmeHydration: true,
         readmePath,

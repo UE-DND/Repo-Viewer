@@ -24,13 +24,6 @@ import { escapeRegExp } from "@/utils/string/escapeRegExp";
 type DirectoryStoreKey = string;
 type FileStoreKey = string;
 
-interface HydratedFileEntry {
-  path: string;
-  content: string;
-  downloadUrl?: string | null;
-  sha?: string;
-}
-
 export const INITIAL_CONTENT_EXCLUDE_FILES = [".gitkeep", "Thumbs.db", ".DS_Store"] as const;
 const PRELOAD_TIMEOUT_MS = 800;
 let pendingPreload: { branch: string; task: Promise<void> } | null = null;
@@ -55,14 +48,12 @@ export function prepareInitialContent(branch: string): void {
 }
 
 const initialDirectoryStore = new Map<DirectoryStoreKey, GitHubContent[]>();
-const initialFileStore = new Map<FileStoreKey, HydratedFileEntry>();
+const initialFileStore = new Map<FileStoreKey, string>();
 
 let initialHydrationMeta: {
   branch: string;
   repoOwner: string;
   repoName: string;
-  version: number;
-  generatedAt?: string;
 } | null = null;
 
 let allowReadmeHydration = false;
@@ -77,7 +68,7 @@ const isHydrationActiveForBranch = (branch: string): boolean =>
   initialHydrationMeta?.branch === branch;
 
 const isReadmePath = (filePath: string): boolean => {
-  const filename = filePath.split("/").pop()?.toLowerCase() ?? "";
+  const filename = filePath.slice(filePath.lastIndexOf("/") + 1).toLowerCase();
   return filename.includes("readme");
 };
 
@@ -227,41 +218,17 @@ const registerHydrationDirectory = (branch: string, entry: InitialContentDirecto
  * 将文件类注水数据注册到内存存储中。
  *
  * @param branch - Git 分支名
- * @param owner - 仓库拥有者
- * @param repo - 仓库名称
  * @param entry - 首屏注水文件条目
  * @returns void
  */
-const registerHydrationFile = (
-  branch: string,
-  owner: string,
-  repo: string,
-  entry: InitialContentFileEntry,
-): void => {
+const registerHydrationFile = (branch: string, entry: InitialContentFileEntry): void => {
   const normalizedPath = normalizeFilePath(entry.path);
   if (normalizedPath === "" || (!allowReadmeHydration && isReadmePath(normalizedPath))) {
     return;
   }
 
   const key = makeFileStoreKey(branch, normalizedPath);
-  const content = decodeInitialFileContent(entry);
-
-  const hydratedEntry: HydratedFileEntry = {
-    path: normalizedPath,
-    content,
-    downloadUrl: entry.downloadUrl ?? null,
-  };
-
-  if (typeof entry.sha === "string") {
-    hydratedEntry.sha = entry.sha;
-  }
-
-  initialFileStore.set(key, hydratedEntry);
-
-  if (initialHydrationMeta !== null) {
-    initialHydrationMeta.repoOwner = owner !== "" ? owner : initialHydrationMeta.repoOwner;
-    initialHydrationMeta.repoName = repo !== "" ? repo : initialHydrationMeta.repoName;
-  }
+  initialFileStore.set(key, decodeInitialFileContent(entry));
 };
 
 /**
@@ -320,16 +287,16 @@ export async function consumeHydratedFile(
   }
 
   const key = makeFileStoreKey(branch, path);
-  const entry = initialFileStore.get(key);
-  if (entry === undefined) {
+  const content = initialFileStore.get(key);
+  if (content === undefined) {
     return null;
   }
 
   initialFileStore.delete(key);
-  await storeFileContent(cacheKey, entry.content);
+  await storeFileContent(cacheKey, content);
   cleanupInitialHydrationStateIfEmpty();
   logger.debug(`ContentHydration: 使用首屏注水文件数据 -> ${path}`);
-  return entry.content;
+  return content;
 }
 
 /**
@@ -359,8 +326,6 @@ export function hydrateInitialContent(
       branch,
       repoOwner,
       repoName,
-      version: payload.version,
-      generatedAt: payload.generatedAt,
     };
 
     payload.directories.forEach((directory) => {
@@ -368,7 +333,7 @@ export function hydrateInitialContent(
     });
 
     payload.files.forEach((file) => {
-      registerHydrationFile(branch, repoOwner, repoName, file);
+      registerHydrationFile(branch, file);
     });
 
     if (initialDirectoryStore.size === 0 && initialFileStore.size === 0) {

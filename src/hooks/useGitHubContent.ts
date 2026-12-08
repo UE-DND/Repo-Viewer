@@ -61,7 +61,7 @@ export function useGitHubContent() {
 
   return {
     ...content,
-    ...readme,
+    readme,
     route,
     navigate,
     closePreview,

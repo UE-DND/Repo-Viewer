@@ -43,10 +43,8 @@ const MainContent: React.FC<MainContentProps> = ({ showBreadcrumbInToolbar }) =>
     route,
     currentPath,
     contents,
-    readmeContent,
+    readme,
     loading,
-    loadingReadme,
-    readmeLoaded,
     error,
     handleRetry,
     navigateTo,
@@ -57,30 +55,6 @@ const MainContent: React.FC<MainContentProps> = ({ showBreadcrumbInToolbar }) =>
   const { previewState, selectFile, closePreview, selectedFile } = usePreviewContext();
 
   const { downloadFile, downloadFolder } = useDownloadContext();
-
-  // 获取当前目录中的 README 文件，用于统一 Markdown 渲染逻辑
-  const readmeFileItem = useMemo<GitHubContent | null>(() => {
-    const target = contents.find((item) => {
-      if (item.type !== "file") {
-        return false;
-      }
-      const fileName = item.name.toLowerCase();
-      return ["readme.md", "readme.markdown", "readme.mdown"].includes(fileName);
-    });
-
-    return target ?? null;
-  }, [contents]);
-
-  const hasReadmeFile = readmeFileItem !== null;
-
-  // 检查是否正在全屏预览 README
-  const isPreviewingReadme = useMemo(() => {
-    if (previewState.previewingItem === null || readmeFileItem === null) {
-      return false;
-    }
-    // 比较文件路径来判断是否是同一个 README 文件
-    return previewState.previewingItem.path === readmeFileItem.path;
-  }, [previewState.previewingItem, readmeFileItem]);
 
   // 获取当前目录中的所有图片文件
   const imageFiles = useMemo(() => {
@@ -313,19 +287,10 @@ const MainContent: React.FC<MainContentProps> = ({ showBreadcrumbInToolbar }) =>
             handleDownloadClick={handleDownloadClick}
             handleFolderDownloadClick={handleFolderDownloadClick}
             currentPath={currentPath}
-            hasReadmePreview={hasReadmeFile}
+            hasReadmePreview={readme !== null}
           />
 
-          {/* README 自动预览区域（仅在未全屏预览时显示） */}
-          <ReadmeSection
-            hasReadmeFile={hasReadmeFile}
-            readmeContent={readmeContent}
-            loadingReadme={loadingReadme}
-            readmeLoaded={readmeLoaded}
-            isSmallScreen={isSmallScreen}
-            readmeFileItem={readmeFileItem}
-            isTransitioning={isPreviewingReadme}
-          />
+          {readme !== null && <ReadmeSection readme={readme} isSmallScreen={isSmallScreen} />}
         </>
       )}
 

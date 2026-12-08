@@ -1,5 +1,6 @@
 import { createContext, useContext, type Context } from "react";
 import type { GitHubContent, PreviewState, DownloadState } from "@/types";
+import type { DirectoryReadme } from "@/hooks/github/types";
 import type { RepoRoute } from "@/utils/routing/urlManager";
 
 /**
@@ -16,10 +17,8 @@ export interface ContentContextValue {
   navigateRoute: (target: RepoRoute) => void;
   currentPath: string;
   contents: GitHubContent[];
-  readmeContent: string | null;
+  readme: DirectoryReadme | null;
   loading: boolean;
-  loadingReadme: boolean;
-  readmeLoaded: boolean;
   error: string | null;
   repositoryReady: boolean;
   repoOwner: string;

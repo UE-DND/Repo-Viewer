@@ -3,10 +3,11 @@ import { getDataConfig, isStaticDataMode } from "@/config";
 import type { GitHubContent } from "@/types";
 import { GitHub } from "@/services/github";
 import { GITHUB_REPO_OWNER, GITHUB_REPO_NAME } from "@/services/github/core/Config";
+import { findDirectoryReadme } from "@/shared/directoryReadme";
 import { logger } from "@/utils/logging/logger";
 import { handleError } from "@/utils/error/errorHandler";
 import { isAbortError } from "@/utils/network/abort";
-import type { ReadmeContentState } from "./types";
+import type { DirectoryReadme } from "./types";
 
 interface ReadmeFetchState {
   key: string;
@@ -33,9 +34,7 @@ const getPreservedReadmeContent = (
     return null;
   }
 
-  return typeof state.content === "string" && state.content.trim().length > 0
-    ? state.content
-    : null;
+  return state.content?.trim() ? state.content : null;
 };
 
 /**
@@ -52,7 +51,7 @@ export function useReadmeContent(
   contents: GitHubContent[],
   currentPath: string,
   currentBranch: string,
-): ReadmeContentState {
+): DirectoryReadme | null {
   const [fetchState, setFetchState] = useState<ReadmeFetchState | null>(null);
   const currentPathRef = useRef<string>(currentPath);
 
@@ -60,12 +59,7 @@ export function useReadmeContent(
     currentPathRef.current = currentPath;
   }, [currentPath]);
 
-  const readmeItem = contents.find(
-    (item) =>
-      item.type === "file" &&
-      item.name.toLowerCase().includes("readme") &&
-      item.name.toLowerCase().endsWith(".md"),
-  );
+  const readmeItem = findDirectoryReadme(contents);
   const readmePath = readmeItem?.path ?? "";
   const readmeSha = readmeItem?.sha ?? "";
   const readmeSize = readmeItem?.size;
@@ -155,28 +149,21 @@ export function useReadmeContent(
     targetReadmeKey,
   ]);
 
-  if (targetReadmeKey === null) {
-    return {
-      readmeContent: null,
-      loadingReadme: false,
-      readmeLoaded: true,
-    };
+  if (readmeItem === undefined || targetReadmeKey === null) {
+    return null;
   }
 
-  const isCurrentKeyLoaded = fetchState?.key === targetReadmeKey;
-  if (isCurrentKeyLoaded) {
+  if (fetchState?.key === targetReadmeKey) {
     return {
-      readmeContent: fetchState?.content ?? null,
-      loadingReadme: false,
-      readmeLoaded: true,
+      item: readmeItem,
+      content: fetchState.content,
+      loading: false,
     };
   }
-
-  const preservedContent = getPreservedReadmeContent(fetchState, currentBranch, readmePath);
 
   return {
-    readmeContent: preservedContent,
-    loadingReadme: true,
-    readmeLoaded: preservedContent !== null,
+    item: readmeItem,
+    content: getPreservedReadmeContent(fetchState, currentBranch, readmePath),
+    loading: true,
   };
 }

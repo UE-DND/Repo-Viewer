@@ -30,11 +30,8 @@ export interface ContentLoadingState {
  *
  * 提供 README 文件内容加载和管理功能。
  */
-export interface ReadmeContentState {
-  /** README 内容 */
-  readmeContent: string | null;
-  /** README 加载状态 */
-  loadingReadme: boolean;
-  /** README 是否已加载 */
-  readmeLoaded: boolean;
+export interface DirectoryReadme {
+  item: GitHubContent;
+  content: string | null;
+  loading: boolean;
 }
