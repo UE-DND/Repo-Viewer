@@ -29,9 +29,10 @@ export const loadRepoViewerConfigFile = (rootDir: string): RepoViewerFileConfig 
     return null;
   }
 
+  const rawText = fs.readFileSync(configPath, "utf8");
   let parsed: unknown;
   try {
-    parsed = JSON.parse(fs.readFileSync(configPath, "utf8"));
+    parsed = JSON.parse(rawText);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     throw new Error(`[config] Failed to parse ${REPO_VIEWER_CONFIG_FILENAME}: ${message}`);

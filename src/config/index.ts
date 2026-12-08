@@ -1,5 +1,4 @@
 export type { Config, DataMode, LogLevel, PublicAppConfig, RepoViewerFileConfig } from "./types";
-export { EnvParser } from "./utils/env-parser";
 export {
   getSiteConfig,
   getGithubConfig,

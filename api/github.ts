@@ -99,16 +99,21 @@ apiLogger.info(
 );
 
 const readRepoSpecFromConfigFile = (): string | undefined => {
+  // The Vercel tracer uses the literal path to include the optional config file.
+  const configPath = path.resolve(process.cwd(), "repo-viewer.config.json");
+  let rawText: string;
   try {
-    // The Vercel tracer uses the literal path to include the optional config file.
-    const configPath = path.resolve(process.cwd(), "repo-viewer.config.json");
-    const rawText = fs.readFileSync(configPath, "utf-8");
-    const parsed: unknown = JSON.parse(rawText);
-    if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
-      return normalizeEnvValue((parsed as Record<string, unknown>)["repo"]);
+    rawText = fs.readFileSync(configPath, "utf-8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return undefined;
     }
-  } catch {
-    // Config file is optional; missing or unreadable file falls back cleanly.
+    throw error;
+  }
+
+  const parsed: unknown = JSON.parse(rawText);
+  if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+    return normalizeEnvValue((parsed as Record<string, unknown>)["repo"]);
   }
   return undefined;
 };
