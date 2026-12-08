@@ -1,4 +1,4 @@
-import { useContext, useState, lazy, Suspense } from "react";
+import { useState, lazy, Suspense } from "react";
 import { Box, CircularProgress, IconButton, Tooltip, useTheme } from "@mui/material";
 import {
   DarkMode as DarkModeIcon,
@@ -6,7 +6,7 @@ import {
   GitHub as GitHubIcon,
   SearchRounded as SearchIcon,
 } from "@mui/icons-material";
-import { ColorModeContext } from "@/contexts/colorModeContext";
+import { useColorMode } from "@/contexts/colorModeContext";
 import { useContentContext } from "@/contexts/unified";
 import { useI18n } from "@/contexts/I18nContext";
 import { buildGitHubUrl } from "./utils/githubUrl";
@@ -14,7 +14,7 @@ import { buildGitHubUrl } from "./utils/githubUrl";
 const SearchDrawer = lazy(async () => import("@/components/interactions/SearchDrawer"));
 
 export default function ToolbarButtons() {
-  const { toggleColorMode } = useContext(ColorModeContext);
+  const { toggleColorMode } = useColorMode();
   const theme = useTheme();
   const { t } = useI18n();
   const { route, repoOwner, repoName, repoBranch, repositoryReady } = useContentContext();

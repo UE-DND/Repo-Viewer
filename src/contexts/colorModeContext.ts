@@ -1,4 +1,4 @@
-import { createContext } from "react";
+import { createContext, useContext } from "react";
 import type { PaletteMode } from "@mui/material";
 
 /**
@@ -11,24 +11,12 @@ export interface ColorModeContextType {
   isAutoMode: boolean;
 }
 
-const createMissingProviderWarning = (methodName: string): (() => void) => {
-  const isProductionEnvironment = (): boolean => {
-    const globalProcess = (globalThis as { process?: { env?: Record<string, string | undefined> } })
-      .process;
-    const env = globalProcess?.env;
-    return env?.["NODE_ENV"] === "production";
-  };
+export const ColorModeContext = createContext<ColorModeContextType | null>(null);
 
-  return () => {
-    if (!isProductionEnvironment()) {
-      console.warn(`${methodName} 需要在 ColorModeProvider 中使用`);
-    }
-  };
-};
-
-export const ColorModeContext = createContext<ColorModeContextType>({
-  toggleColorMode: createMissingProviderWarning("toggleColorMode"),
-  toggleAutoMode: createMissingProviderWarning("toggleAutoMode"),
-  mode: "light",
-  isAutoMode: false,
-});
+export function useColorMode(): ColorModeContextType {
+  const context = useContext(ColorModeContext);
+  if (context === null) {
+    throw new Error("useColorMode must be used within ThemeProvider");
+  }
+  return context;
+}
