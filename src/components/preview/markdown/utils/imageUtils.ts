@@ -85,29 +85,18 @@ export const tryDirectImageLoad = (imgSrc: string): string | null => {
  * @param src - 原始图片URL
  * @param previewingItem - 当前预览的Markdown文件项
  * @param repoBranch - 部署分支名称
- * @returns 包含转换后URL和原始URL的对象
+ * @returns 转换后的图片URL
  */
 export const transformImageSrc = (
-  src: string | undefined,
+  src: string,
   previewingItem: GitHubContent | null,
   repoBranch: string,
-): { imgSrc: string; originalSrc: string } => {
-  const originalSrc = src ?? "";
-  let imgSrc = originalSrc;
-
-  if (previewingItem !== null && typeof src === "string" && src.length > 0) {
-    // 使用GitHubService处理图片URL
-    const transformedSrc = GitHub.Proxy.transformImageUrl(src, previewingItem.path, repoBranch);
-
-    if (typeof transformedSrc === "string" && transformedSrc.length > 0) {
-      logger.debug("转换后的图片URL:", transformedSrc);
-      imgSrc = transformedSrc;
-    } else {
-      logger.warn("URL转换失败，使用原始URL:", src);
-    }
+): string => {
+  if (previewingItem === null) {
+    return src;
   }
 
-  return { imgSrc, originalSrc };
+  return GitHub.Proxy.transformImageUrl(src, previewingItem.path, repoBranch) ?? src;
 };
 
 /**
@@ -137,41 +126,23 @@ export const handleImageError = (
   }
 
   // 如果是代理URL，尝试标记该代理服务失败
-  if (imgSrc.length > 0 && PROXY_FAILURE_HOSTS.some((host) => imgSrc.includes(host))) {
-    try {
-      // 提取代理服务URL
-      const proxyUrl = getOriginFromUrl(imgSrc);
-      // 标记该代理服务失败
-      if (typeof proxyUrl === "string" && proxyUrl.length > 0) {
-        GitHub.Proxy.markProxyServiceFailed(proxyUrl);
-        logger.warn("标记代理服务失败:", proxyUrl);
-      }
-
-      // 获取新的代理服务
-      const currentProxy = GitHub.Proxy.getCurrentProxyService();
+  const proxyUrl = PROXY_FAILURE_HOSTS.some((host) => imgSrc.includes(host))
+    ? getOriginFromUrl(imgSrc)
+    : null;
+  if (proxyUrl !== null) {
+    GitHub.Proxy.markProxyServiceFailed(proxyUrl);
+    const currentProxy = GitHub.Proxy.getCurrentProxyService();
+    if (currentProxy !== "" && currentProxy !== proxyUrl) {
       logger.info("切换到新的代理服务:", currentProxy);
-
-      // 如果还有可用的备选代理，重新加载图片
-      if (
-        currentProxy.length > 0 &&
-        typeof proxyUrl === "string" &&
-        proxyUrl.length > 0 &&
-        currentProxy !== proxyUrl
-      ) {
-        // 清除失败记录以允许重试
-        imageState.failedImages.delete(imgSrc);
-        // 重置失败状态
-        setIsImageFailed(false);
-        return null;
-      }
-    } catch (error) {
-      logger.error("处理代理服务失败出错:", error);
+      imageState.failedImages.delete(imgSrc);
+      setIsImageFailed(false);
+      return null;
     }
   }
 
   // 尝试使用备选的直接加载方式
   const directSrc = tryDirectImageLoad(imgSrc);
-  if (typeof directSrc === "string" && directSrc.length > 0) {
+  if (directSrc !== null) {
     logger.info("尝试使用直接URL加载:", directSrc);
     // 设置新的超时定时器
     const newTimerId = window.setTimeout(() => {
@@ -245,7 +216,7 @@ export const handleImageLoad = (
     // 代理URL加载成功，标记代理恢复健康
     if (PROXY_FAILURE_HOSTS.some((host) => imgSrc.includes(host))) {
       const proxyUrl = getOriginFromUrl(imgSrc);
-      if (typeof proxyUrl === "string" && proxyUrl.length > 0) {
+      if (proxyUrl !== null) {
         GitHub.Proxy.markProxyServiceSucceeded(proxyUrl);
       }
     }

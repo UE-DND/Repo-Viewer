@@ -36,7 +36,6 @@ const MarkdownPreview = ({
   // 懒加载状态
   const [shouldRender, setShouldRender] = useState<boolean>(!lazyLoad);
   const markdownRef = useRef<HTMLDivElement>(null);
-  const observerRef = useRef<IntersectionObserver | null>(null);
 
   // 图片加载状态
   const imageStateRef = useRef<ImageLoadingState>(createImageLoadingState());
@@ -48,16 +47,10 @@ const MarkdownPreview = ({
     checkLatexCount(markdownRef, setLatexCount);
   }, []);
 
-  const isLazyLoadEnabled = lazyLoad;
-  const hasReadmeContent = typeof readmeContent === "string" && readmeContent.length > 0;
+  const hasReadmeContent = readmeContent !== null && readmeContent.length > 0;
   // 动态加载 katex 样式
   useEffect(() => {
-    if (
-      shouldRender &&
-      typeof readmeContent === "string" &&
-      readmeContent.length > 0 &&
-      latexCount > 0
-    ) {
+    if (shouldRender && readmeContent !== null && readmeContent.length > 0 && latexCount > 0) {
       loadKatexStyles().catch((error: unknown) => {
         logger.error("加载 KaTeX 样式失败:", error);
       });
@@ -66,18 +59,17 @@ const MarkdownPreview = ({
 
   // 设置IntersectionObserver监听markdown容器
   useEffect(() => {
-    if (!isLazyLoadEnabled || shouldRender) {
+    const container = markdownRef.current;
+    if (!lazyLoad || shouldRender || container === null) {
       return;
     }
 
-    observerRef.current = new IntersectionObserver(
+    const observer = new IntersectionObserver(
       (entries) => {
         if (entries[0]?.isIntersecting === true) {
           setShouldRender(true);
           // 一旦内容开始加载，就停止观察
-          if (observerRef.current !== null && markdownRef.current !== null) {
-            observerRef.current.unobserve(markdownRef.current);
-          }
+          observer.unobserve(container);
         }
       },
       {
@@ -88,16 +80,9 @@ const MarkdownPreview = ({
     );
 
     // 开始观察
-    if (markdownRef.current !== null) {
-      observerRef.current.observe(markdownRef.current);
-    }
-
-    return () => {
-      if (observerRef.current !== null) {
-        observerRef.current.disconnect();
-      }
-    };
-  }, [isLazyLoadEnabled, shouldRender, hasReadmeContent]);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [lazyLoad, shouldRender, hasReadmeContent, loadingReadme]);
 
   // 初始检测LaTeX公式数量
   useEffect(() => {

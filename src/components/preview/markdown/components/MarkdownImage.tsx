@@ -1,12 +1,7 @@
 import React, { useState } from "react";
 import { useStaticSvgImageUrl } from "@/hooks/useStaticSvgImageUrl";
 import type { GitHubContent } from "@/types";
-import {
-  transformImageSrc,
-  handleImageError,
-  handleImageLoad,
-  tryDirectImageLoad,
-} from "../utils/imageUtils";
+import { transformImageSrc, handleImageError, handleImageLoad } from "../utils/imageUtils";
 import type { ImageLoadingState } from "../utils/imageUtils";
 import { ImageErrorDisplay } from "./ImageErrorDisplay";
 
@@ -17,7 +12,7 @@ interface MarkdownImageProps extends Omit<
   React.ImgHTMLAttributes<HTMLImageElement>,
   "src" | "alt" | "style" | "onLoad" | "onError"
 > {
-  src?: string;
+  src: string;
   alt?: string;
   style?: React.CSSProperties | undefined;
   previewingItem: GitHubContent | null;
@@ -39,61 +34,31 @@ export const MarkdownImage: React.FC<MarkdownImageProps> = ({
   repoBranch,
   ...rest
 }) => {
-  const normalizedSrc = typeof src === "string" ? src.trim() : "";
+  const normalizedSrc = src.trim();
   const [isImageLoaded, setIsImageLoaded] = useState(false);
-  const [isImageFailed, setIsImageFailed] = useState(
-    normalizedSrc.length > 0 && imageState.failedImages.has(normalizedSrc),
-  );
+  const [isImageFailed, setIsImageFailed] = useState(imageState.failedImages.has(normalizedSrc));
 
-  const { imgSrc, originalSrc } = transformImageSrc(src, previewingItem, repoBranch);
-  const sanitizedImgSrc = imgSrc.trim();
-  const sanitizedOriginalSrc = originalSrc.trim();
-  const stateKey =
-    sanitizedImgSrc.length > 0
-      ? sanitizedImgSrc
-      : sanitizedOriginalSrc.length > 0
-        ? sanitizedOriginalSrc
-        : originalSrc;
-  const elementIdSource = stateKey.length > 0 ? stateKey : "fallback-placeholder";
-  const imgId = `img-${elementIdSource.replace(/[^a-zA-Z0-9]/g, "-")}`;
-  const image = useStaticSvgImageUrl(stateKey.length > 0 ? stateKey : undefined);
+  const imgSrc = transformImageSrc(src, previewingItem, repoBranch);
+  const stateKey = imgSrc.trim() || normalizedSrc;
+  const image = useStaticSvgImageUrl(stateKey);
 
   const handleRetry = (): void => {
+    imageState.failedImages.delete(normalizedSrc);
+    imageState.failedImages.delete(stateKey);
+    setIsImageLoaded(false);
     setIsImageFailed(false);
     if (image.isStaticSvg) {
       image.retry();
-      return;
-    }
-
-    const trimmedStateKey = stateKey.trim();
-    if (trimmedStateKey.length > 0) {
-      imageState.failedImages.delete(trimmedStateKey);
-    }
-
-    const directSrc = tryDirectImageLoad(imgSrc);
-    if (directSrc !== null && directSrc.trim().length > 0) {
-      const imageElement = document.getElementById(imgId);
-      if (imageElement instanceof HTMLImageElement) {
-        imageElement.src = directSrc;
-      }
-    } else {
-      window.location.reload();
     }
   };
 
   if (isImageFailed || image.failed) {
-    return (
-      <ImageErrorDisplay
-        imgSrc={stateKey.length > 0 ? stateKey : originalSrc}
-        onRetry={handleRetry}
-      />
-    );
+    return <ImageErrorDisplay imgSrc={stateKey} onRetry={handleRetry} />;
   }
 
   return (
     <img
       src={image.src}
-      id={imgId}
       style={{
         maxWidth: "100%",
         height: "auto",
@@ -108,8 +73,6 @@ export const MarkdownImage: React.FC<MarkdownImageProps> = ({
       loading="lazy"
       className={isImageLoaded ? "loaded" : undefined}
       onLoad={(event) => {
-        event.currentTarget.classList.add("loaded");
-        event.currentTarget.style.opacity = "1";
         handleImageLoad(
           image.isStaticSvg ? stateKey : event.currentTarget.src,
           imageState,
@@ -121,13 +84,14 @@ export const MarkdownImage: React.FC<MarkdownImageProps> = ({
           setIsImageFailed(true);
           return;
         }
-        const newSrc = handleImageError(stateKey, originalSrc, imageState, setIsImageFailed);
-        if (newSrc !== null && newSrc.trim().length > 0 && newSrc !== stateKey) {
+        const newSrc = handleImageError(stateKey, src, imageState, setIsImageFailed);
+        if (newSrc !== null && newSrc !== stateKey) {
           event.currentTarget.src = newSrc;
         } else if (newSrc === null) {
           // 代理已切换，用新代理重新转换 URL 并重试
-          const retrySrc = transformImageSrc(src, previewingItem, repoBranch).imgSrc.trim();
-          if (retrySrc.length > 0 && retrySrc !== stateKey) {
+          const retrySrc =
+            transformImageSrc(src, previewingItem, repoBranch).trim() || normalizedSrc;
+          if (retrySrc !== stateKey) {
             event.currentTarget.src = retrySrc;
           }
         }

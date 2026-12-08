@@ -4,13 +4,11 @@ import { GITHUB_REPO_BRANCH } from "../core/Config";
 import { isBundledStaticAssetUrl, staticDataProvider } from "../providers";
 
 function shouldEncodePart(part: string): boolean {
-  return /[\u4e00-\u9fa5]|[^\w.-]/g.test(part);
+  return /[^\w.-]/u.test(part);
 }
 
 function isGithubHost(hostname: string): boolean {
-  return /(^|\.)githubusercontent\.com$|(^|\.)github\.com$|^raw\.githubusercontent\.com$|(^|\.)user-images\.githubusercontent\.com$/u.test(
-    hostname,
-  );
+  return /(^|\.)github(?:usercontent)?\.com$/u.test(hostname);
 }
 
 function applyProxyToUrl(url: string, proxyUrl: string): string {
@@ -25,24 +23,20 @@ function applyProxyToUrl(url: string, proxyUrl: string): string {
     try {
       const decodedUrl = decodeURIComponent(url);
       if (decodedUrl === url) {
-        const needsEncoding = /[\u4e00-\u9fa5]|[^\w./:-]/g.test(url);
+        const needsEncoding = /[^\w./:-]/u.test(url);
         if (needsEncoding) {
           // 先分离 query/hash，只对路径段编码，避免 ? 与 # 被编入路径
           const queryHashIndex = url.search(/[?#]/u);
           const pathUrl = queryHashIndex === -1 ? url : url.slice(0, queryHashIndex);
           const suffix = queryHashIndex === -1 ? "" : url.slice(queryHashIndex);
 
-          const urlParts = pathUrl.split("/");
-          if (urlParts.length >= 3) {
-            const protocol = urlParts[0] ?? "";
-            const domain = urlParts[2] ?? "";
-            if (protocol !== "" && domain !== "") {
-              const pathParts = urlParts
-                .slice(3)
-                .map((part) => (shouldEncodePart(part) ? encodeURIComponent(part) : part));
-              processedUrl = `${protocol}//${domain}/${pathParts.join("/")}${suffix}`;
-              logger.debug("编码后的URL:", processedUrl);
-            }
+          const [protocol, , domain, ...pathParts] = pathUrl.split("/");
+          if (protocol && domain) {
+            const encodedPath = pathParts
+              .map((part) => (shouldEncodePart(part) ? encodeURIComponent(part) : part))
+              .join("/");
+            processedUrl = `${protocol}//${domain}/${encodedPath}${suffix}`;
+            logger.debug("编码后的URL:", processedUrl);
           }
         }
       }
@@ -141,21 +135,12 @@ function transformImageUrl(
 
     if (markdownFilePath.includes("github.com")) {
       const urlMatch = /github\.com\/([^/]+)\/([^/]+)/u.exec(markdownFilePath);
-      if (urlMatch !== null) {
-        const ownerMatch = urlMatch[1];
-        const repoMatch = urlMatch[2];
-        if (
-          ownerMatch !== undefined &&
-          ownerMatch !== "" &&
-          repoMatch !== undefined &&
-          repoMatch !== ""
-        ) {
-          repoOwner = ownerMatch;
-          repoName = repoMatch;
-          logger.debug("从URL提取的仓库信息:", `${repoOwner}/${repoName}`);
-        } else {
-          logger.warn("从URL提取仓库信息失败，缺少仓库信息，使用默认值");
-        }
+      const ownerMatch = urlMatch?.[1];
+      const repoMatch = urlMatch?.[2];
+      if (ownerMatch !== undefined && repoMatch !== undefined) {
+        repoOwner = ownerMatch;
+        repoName = repoMatch;
+        logger.debug("从URL提取的仓库信息:", `${repoOwner}/${repoName}`);
       } else {
         logger.warn("从URL提取仓库信息失败，使用默认值");
       }
