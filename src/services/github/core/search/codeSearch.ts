@@ -75,7 +75,8 @@ interface ServerCodeSearchResponse {
 
 const SNIPPET_MAX_LENGTH = 180;
 
-const resolveEntryName = (filePath: string): string => filePath.split("/").pop() ?? filePath;
+const resolveEntryName = (filePath: string): string =>
+  filePath.slice(filePath.lastIndexOf("/") + 1);
 
 const resolveEntryExtension = (filePath: string): string => {
   const name = resolveEntryName(filePath);
@@ -103,9 +104,6 @@ export async function searchCodeWithApi(
   }
 
   const { repoOwner, repoName } = getGithubConfig();
-  if (repoOwner.trim() === "" || repoName.trim() === "") {
-    throw new Error("仓库配置缺失");
-  }
 
   const keyword = options.keyword.trim();
   if (keyword.length === 0) {

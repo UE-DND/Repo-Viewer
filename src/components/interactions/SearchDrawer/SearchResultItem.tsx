@@ -8,7 +8,7 @@
 import { Box, IconButton, ListItem, ListItemButton, ListItemText, Tooltip } from "@mui/material";
 import { GitHub as GitHubIcon } from "@mui/icons-material";
 import { g3BorderRadius, G3_PRESETS } from "@/theme/g3Curves";
-import { highlightKeyword, highlightKeywords, resolveItemHtmlUrl } from "./utils";
+import { highlightKeyword, highlightKeywords } from "./utils";
 import type { RepoSearchItem } from "@/hooks/github/useRepoSearch";
 import { useI18n } from "@/contexts/I18nContext";
 import React from "react";
@@ -83,15 +83,12 @@ export const SearchResultItem: React.FC<SearchResultItemProps> = ({
     highlightKeyword(item.path, keyword, keywordLower),
     "path",
   );
-  const githubUrl = resolveItemHtmlUrl(item);
+  const githubUrl = item.source === "code-search" ? item.htmlUrl : item.html_url;
 
-  const snippet =
-    "snippet" in item && typeof (item as { snippet?: unknown }).snippet === "string"
-      ? (item as { snippet?: string }).snippet
-      : undefined;
+  const snippet = item.source === "code-search" ? item.snippet : undefined;
   const snippetParts =
     snippet !== undefined && snippet.length > 0
-      ? withStableHighlightKeys(highlightKeywords(snippet, keyword, highlightRegex), "snippet")
+      ? withStableHighlightKeys(highlightKeywords(snippet, highlightRegex), "snippet")
       : null;
 
   const listItemProps = {

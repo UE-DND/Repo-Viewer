@@ -62,10 +62,6 @@ export const getHighlightRegex = (keyword: string): RegExp | null => {
     .map(escapeRegExp);
 
   const pattern = uniqueTokens.join("|");
-  if (pattern.length === 0) {
-    return null;
-  }
-
   const cached = highlightRegexCache.get(pattern);
   if (cached !== undefined) {
     return cached;
@@ -90,10 +86,8 @@ export const getHighlightRegex = (keyword: string): RegExp | null => {
  */
 export const highlightKeywords = (
   text: string,
-  keyword: string,
-  regexOverride?: RegExp | null,
+  regex: RegExp | null,
 ): { text: string; highlight: boolean }[] => {
-  const regex = regexOverride ?? getHighlightRegex(keyword);
   if (regex === null) {
     return [{ text, highlight: false }];
   }
@@ -119,20 +113,4 @@ export const highlightKeywords = (
   }
 
   return parts;
-};
-
-/**
- * 解析搜索结果项的 GitHub URL
- */
-export const resolveItemHtmlUrl = (item: {
-  htmlUrl?: string;
-  html_url?: string;
-}): string | undefined => {
-  if (typeof item.htmlUrl === "string") {
-    return item.htmlUrl;
-  }
-  if (typeof item.html_url === "string") {
-    return item.html_url;
-  }
-  return undefined;
 };
