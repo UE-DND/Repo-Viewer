@@ -130,8 +130,7 @@ export function useReadmeContent(
         if (abortController.signal.aborted || isAbortError(e)) {
           return;
         }
-        handleError(e, "useReadmeContent.loadReadmeContent", { silent: true });
-        logger.error(`加载 README 失败: ${e instanceof Error ? e.message : "未知错误"}`);
+        handleError(e, "useReadmeContent.loadReadmeContent");
         setFetchState((prev) => ({
           key: targetReadmeKey,
           branch: currentBranch,

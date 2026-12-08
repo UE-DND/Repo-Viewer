@@ -85,17 +85,11 @@ const EmptyState: React.FC<EmptyStateProps> = ({
   const config = emptyStateConfigs[type];
   const IconComponent = config.icon;
 
-  const actionHandler = typeof onAction === "function" ? onAction : undefined;
-  const shouldRenderAction = showAction && actionHandler !== undefined;
+  const shouldRenderAction = showAction && onAction !== undefined;
 
   // 获取最终的文本内容
-  const normalize = (value: string | undefined, fallback: string): string => {
-    if (value === undefined) {
-      return fallback;
-    }
-    const trimmed = value.trim();
-    return trimmed.length > 0 ? value : fallback;
-  };
+  const normalize = (value: string | undefined, fallback: string): string =>
+    value?.trim() ? value : fallback;
 
   const finalTitle = normalize(title, config.title);
   const finalDescription = normalize(description, config.description);
@@ -209,7 +203,7 @@ const EmptyState: React.FC<EmptyStateProps> = ({
             variant="contained"
             size={buttonSize}
             startIcon={<RefreshIcon />}
-            onClick={actionHandler}
+            onClick={onAction}
             sx={buttonStyles}
           >
             {finalActionText}

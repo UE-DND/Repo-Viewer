@@ -5,23 +5,12 @@ import type {
   GitHubError,
   ComponentError,
   ErrorContext,
-  ErrorHandlerConfig,
 } from "@/types/errors";
 import { ErrorLevel, ErrorCategory } from "@/types/errors";
-import { configManager, getLoggingConfig } from "@/config";
 import { logger } from "@/utils/logging/logger";
 
 class ErrorManagerClass {
   private sessionId = `${Date.now().toString()}-${Math.random().toString(36).substring(2, 11)}`;
-  private config: ErrorHandlerConfig = {
-    enableConsoleLogging: getLoggingConfig().level !== "silent",
-  };
-
-  constructor() {
-    configManager.onConfigChange((next) => {
-      this.config.enableConsoleLogging = next.logging.level !== "silent";
-    });
-  }
 
   private getBaseContext(): ErrorContext {
     return {
@@ -64,9 +53,6 @@ class ErrorManagerClass {
   }
 
   private logError(error: AppError): void {
-    if (!this.config.enableConsoleLogging) {
-      return;
-    }
     const message = `[${error.category}] ${error.code}: ${error.message}`;
     switch (error.level) {
       case ErrorLevel.CRITICAL:
@@ -82,30 +68,21 @@ class ErrorManagerClass {
     }
   }
 
-  private isAppError(error: unknown): error is AppError {
-    return (
-      error !== null &&
-      typeof error === "object" &&
-      "code" in error &&
-      "category" in error &&
-      "level" in error
-    );
-  }
-
   public captureError(error: Error | AppError, context?: ErrorContext): AppError {
-    const appError: AppError = this.isAppError(error)
-      ? error
-      : (this.createBaseError(
-          error.name.length > 0 ? error.name : "UnknownError",
-          error.message.length > 0 ? error.message : "未知错误",
-          ErrorLevel.ERROR,
-          ErrorCategory.SYSTEM,
-          {
-            ...context,
-            stack: error.stack,
-            originalError: error.constructor.name,
-          },
-        ) as AppError);
+    const appError =
+      error instanceof Error
+        ? this.createBaseError(
+            error.name.length > 0 ? error.name : "UnknownError",
+            error.message.length > 0 ? error.message : "未知错误",
+            ErrorLevel.ERROR,
+            ErrorCategory.SYSTEM,
+            {
+              ...context,
+              stack: error.stack,
+              originalError: error.constructor.name,
+            },
+          )
+        : error;
 
     this.logError(appError);
     return appError;

@@ -6,11 +6,9 @@ import EmptyState, { type EmptyStateType } from "./EmptyState";
  */
 interface ErrorDisplayProps {
   errorMessage: string;
-  onRetry?: () => void;
+  onRetry: () => void;
   isSmallScreen: boolean;
 }
-
-const defaultRetry: () => void = () => undefined;
 
 /**
  * 错误显示组件
@@ -29,13 +27,11 @@ const ErrorDisplay = ({
     return "general-error";
   };
 
-  const handleRetry = onRetry ?? defaultRetry;
-
   return (
     <EmptyState
       type={getErrorType()}
       description={errorMessage}
-      onAction={handleRetry}
+      onAction={onRetry}
       isSmallScreen={isSmallScreen}
     />
   );

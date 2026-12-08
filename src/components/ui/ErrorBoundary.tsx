@@ -2,7 +2,7 @@
  * 全局错误边界组件
  *
  * 捕获React组件树中的JavaScript错误并提供优雅的降级UI。
- * 支持三个层级的错误边界：页面级、功能级和组件级。
+ * 支持页面级和功能级错误边界。
  *
  * @module ErrorBoundary
  * @see {@link ErrorManager} 错误管理器
@@ -37,41 +37,37 @@ import { isDebugMode } from "@/config";
 import { useI18n } from "@/contexts/I18nContext";
 import { buildAppPath } from "@/utils/routing/basePath";
 
-type ErrorInfo = React.ErrorInfo;
+type ErrorBoundaryLevel = "page" | "feature";
 
 interface ErrorBoundaryState {
-  hasError: boolean;
   error: Error | null;
-  errorInfo: ErrorInfo | null;
+  errorInfo: React.ErrorInfo | null;
   showDetails: boolean;
   retryCount: number;
 }
 
-export interface ErrorBoundaryProps {
+interface ErrorBoundaryProps {
   children: React.ReactNode;
-  fallback?: React.ComponentType<ErrorFallbackProps>;
-  onError?: (error: Error, errorInfo: ErrorInfo) => void;
-  resetOnPropsChange?: boolean;
-  resetKeys?: (string | number)[];
-  level?: "page" | "component" | "feature";
-  componentName?: string;
+  level: ErrorBoundaryLevel;
+  componentName: string;
 }
 
-export interface ErrorFallbackProps {
+interface ErrorFallbackProps {
   error: Error;
-  errorInfo: ErrorInfo;
+  errorInfo: React.ErrorInfo | null;
   resetError: () => void;
   retryCount: number;
-  level: "page" | "component" | "feature";
+  level: ErrorBoundaryLevel;
+  toggleDetails: () => void;
+  showDetails: boolean;
+  reloadPage: () => void;
+  goHome: () => void;
 }
 
 class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundaryState> {
-  private resetTimeoutId: number | null = null;
-
   constructor(props: ErrorBoundaryProps) {
     super(props);
     this.state = {
-      hasError: false,
       error: null,
       errorInfo: null,
       showDetails: false,
@@ -80,14 +76,11 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
   }
 
   static getDerivedStateFromError(error: Error): Partial<ErrorBoundaryState> {
-    return {
-      hasError: true,
-      error,
-    };
+    return { error };
   }
 
   override componentDidCatch(error: Error, errorInfo: React.ErrorInfo): void {
-    const { onError, componentName = "Unknown" } = this.props;
+    const { componentName } = this.props;
 
     // 创建组件错误并交给ErrorManager处理
     const componentError = ErrorManager.createComponentError(
@@ -104,50 +97,19 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
     ErrorManager.captureError(componentError);
 
     // 更新状态
-    this.setState({
+    this.setState((state) => ({
       errorInfo,
-      retryCount: this.state.retryCount + 1,
-    });
-
-    // 调用自定义错误处理器
-    onError?.(error, errorInfo);
-  }
-
-  override componentDidUpdate(prevProps: ErrorBoundaryProps): void {
-    const { resetOnPropsChange, resetKeys } = this.props;
-    const { hasError } = this.state;
-
-    // 当指定的props发生变化时重置错误状态
-    if (
-      hasError &&
-      resetOnPropsChange === true &&
-      Array.isArray(resetKeys) &&
-      Array.isArray(prevProps.resetKeys)
-    ) {
-      const hasResetKeyChanged = resetKeys.some((key, idx) => prevProps.resetKeys?.[idx] !== key);
-
-      if (hasResetKeyChanged) {
-        this.resetError();
-      }
-    }
+      retryCount: state.retryCount + 1,
+    }));
   }
 
   resetError = (): void => {
-    // 清除重置定时器
-    if (this.resetTimeoutId !== null) {
-      window.clearTimeout(this.resetTimeoutId);
-      this.resetTimeoutId = null;
-    }
-
     this.setState({
-      hasError: false,
       error: null,
       errorInfo: null,
       showDetails: false,
     });
   };
-
-  // 延迟重置，给用户时间看到错误信息
 
   toggleDetails = (): void => {
     this.setState((prevState) => ({
@@ -164,54 +126,30 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
   };
 
   override render(): React.ReactNode {
-    const { hasError, error, errorInfo, showDetails, retryCount } = this.state;
-    const { children, fallback: CustomFallback, level = "component" } = this.props;
+    const { error, errorInfo, showDetails, retryCount } = this.state;
+    const { children, level } = this.props;
 
-    if (hasError && error !== null) {
-      const resolvedErrorInfo: ErrorInfo = errorInfo ?? { componentStack: "" };
-
-      // 使用自定义fallback组件
-      if (typeof CustomFallback === "function") {
-        return (
-          <CustomFallback
-            error={error}
-            errorInfo={resolvedErrorInfo}
-            resetError={this.resetError}
-            retryCount={retryCount}
-            level={level}
-          />
-        );
-      }
-
-      // 默认错误UI
-      return (
-        <DefaultErrorFallback
-          error={error}
-          errorInfo={resolvedErrorInfo}
-          resetError={this.resetError}
-          retryCount={retryCount}
-          level={level}
-          toggleDetails={this.toggleDetails}
-          showDetails={showDetails}
-          reloadPage={this.reloadPage}
-          goHome={this.goHome}
-        />
-      );
+    if (error === null) {
+      return children;
     }
 
-    return children;
+    return (
+      <ErrorFallback
+        error={error}
+        errorInfo={errorInfo}
+        resetError={this.resetError}
+        retryCount={retryCount}
+        level={level}
+        toggleDetails={this.toggleDetails}
+        showDetails={showDetails}
+        reloadPage={this.reloadPage}
+        goHome={this.goHome}
+      />
+    );
   }
 }
 
-// 默认错误回退组件
-const DefaultErrorFallback: React.FC<
-  ErrorFallbackProps & {
-    toggleDetails: () => void;
-    showDetails: boolean;
-    reloadPage: () => void;
-    goHome: () => void;
-  }
-> = ({
+const ErrorFallback: React.FC<ErrorFallbackProps> = ({
   error,
   errorInfo,
   resetError,
@@ -226,16 +164,7 @@ const DefaultErrorFallback: React.FC<
   const isDev = isDebugMode();
   const { t } = useI18n();
 
-  const getErrorTitle = (): string => {
-    switch (level) {
-      case "page":
-        return t("error.boundary.title.page");
-      case "feature":
-        return t("error.boundary.title.feature");
-      default:
-        return t("error.boundary.title.component");
-    }
-  };
+  const title = t(isPageLevel ? "error.boundary.title.page" : "error.boundary.title.feature");
 
   const getErrorMessage = (): string => {
     if (retryCount > 3) {
@@ -276,7 +205,7 @@ const DefaultErrorFallback: React.FC<
                 }}
               />
               <Typography variant={isPageLevel ? "h4" : "h6"} gutterBottom>
-                {getErrorTitle()}
+                {title}
               </Typography>
             </Box>
 
@@ -350,7 +279,7 @@ const DefaultErrorFallback: React.FC<
                       </Box>
                     </Alert>
 
-                    {errorInfo.componentStack !== "" && (
+                    {errorInfo?.componentStack && (
                       <Alert severity="info" sx={{ mt: 1 }}>
                         <AlertTitle>组件堆栈</AlertTitle>
                         <Box
@@ -382,7 +311,7 @@ const DefaultErrorFallback: React.FC<
 
 // 页面级错误边界
 export const PageErrorBoundary: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <ErrorBoundary level="page" componentName="PageLevel" resetOnPropsChange={true}>
+  <ErrorBoundary level="page" componentName="PageLevel">
     {children}
   </ErrorBoundary>
 );
@@ -392,7 +321,7 @@ export const FeatureErrorBoundary: React.FC<{
   children: React.ReactNode;
   featureName: string;
 }> = ({ children, featureName }) => (
-  <ErrorBoundary level="feature" componentName={featureName} resetOnPropsChange={true}>
+  <ErrorBoundary level="feature" componentName={featureName}>
     {children}
   </ErrorBoundary>
 );

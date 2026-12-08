@@ -12,4 +12,3 @@ export {
   isDebugMode,
   getRuntimeConfig,
 } from "./utils/config-accessors";
-export { configManager } from "./core/ConfigManager";

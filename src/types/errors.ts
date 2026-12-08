@@ -52,7 +52,3 @@ export interface ErrorContext {
   action?: string;
   metadata?: Record<string, unknown>;
 }
-
-export interface ErrorHandlerConfig {
-  enableConsoleLogging: boolean;
-}

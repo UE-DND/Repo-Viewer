@@ -1,21 +1,20 @@
 import type { ErrorManager } from "./ErrorManager";
 
-let errorThrottleTimer: ReturnType<typeof setTimeout> | null = null;
-let errorThrottled = false;
 const ERROR_THROTTLE_MS = 1000;
 
-let promiseRejectionThrottleTimer: ReturnType<typeof setTimeout> | null = null;
-let promiseRejectionThrottled = false;
-const PROMISE_REJECTION_THROTTLE_MS = 1000;
-
 export function setupGlobalErrorHandlers(errorManager: typeof ErrorManager): void {
+  let errorThrottled = false;
   window.addEventListener("error", (event) => {
     if (errorThrottled) {
       return;
     }
     errorThrottled = true;
+    setTimeout(() => {
+      errorThrottled = false;
+    }, ERROR_THROTTLE_MS);
 
-    const error = event.error instanceof Error ? event.error : new Error(String(event.error));
+    const reason: unknown = event.error;
+    const error = reason instanceof Error ? reason : new Error(String(reason));
     errorManager.captureError(error, {
       component: "window",
       action: "global_error",
@@ -25,34 +24,23 @@ export function setupGlobalErrorHandlers(errorManager: typeof ErrorManager): voi
         colno: event.colno,
       },
     });
-
-    if (errorThrottleTimer !== null) {
-      clearTimeout(errorThrottleTimer);
-    }
-    errorThrottleTimer = setTimeout(() => {
-      errorThrottled = false;
-      errorThrottleTimer = null;
-    }, ERROR_THROTTLE_MS);
   });
 
+  let promiseRejectionThrottled = false;
   window.addEventListener("unhandledrejection", (event) => {
     if (promiseRejectionThrottled) {
       return;
     }
     promiseRejectionThrottled = true;
+    setTimeout(() => {
+      promiseRejectionThrottled = false;
+    }, ERROR_THROTTLE_MS);
 
-    const errorMessage = typeof event.reason === "string" ? event.reason : String(event.reason);
-    errorManager.captureError(new Error(errorMessage), {
+    const reason: unknown = event.reason;
+    const error = reason instanceof Error ? reason : new Error(String(reason));
+    errorManager.captureError(error, {
       component: "window",
       action: "unhandled_promise_rejection",
     });
-
-    if (promiseRejectionThrottleTimer !== null) {
-      clearTimeout(promiseRejectionThrottleTimer);
-    }
-    promiseRejectionThrottleTimer = setTimeout(() => {
-      promiseRejectionThrottled = false;
-      promiseRejectionThrottleTimer = null;
-    }, PROMISE_REJECTION_THROTTLE_MS);
   });
 }

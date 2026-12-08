@@ -82,18 +82,6 @@ export class ConfigLoader {
 
   public getBooleanFlag(env: EnvSource, key: string): boolean {
     const value = env[key];
-    if (typeof value === "boolean") {
-      return value;
-    }
-    if (typeof value === "string") {
-      const normalized = value.trim().toLowerCase();
-      if (normalized === "true") {
-        return true;
-      }
-      if (normalized === "false") {
-        return false;
-      }
-    }
-    return false;
+    return value === true || (typeof value === "string" && value.trim().toLowerCase() === "true");
   }
 }
