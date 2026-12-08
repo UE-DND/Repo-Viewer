@@ -1,6 +1,3 @@
-export const DEFAULT_STATIC_MAX_FILE_SIZE = 2 * 1024 * 1024;
-export const DEFAULT_MAX_TEXT_PREVIEW_SIZE = 10 * 1024 * 1024;
-
 export interface GitLfsPointerInfo {
   oid: string;
   size: number;
@@ -9,17 +6,6 @@ export interface GitLfsPointerInfo {
 const SAFE_BRANCH_KEY_REGEX = /^[a-z0-9._-]{1,48}$/u;
 const LFS_VERSION_HEADER = "version https://git-lfs.github.com/spec/v1";
 export const LFS_MAX_POINTER_BYTES = 1024;
-
-const BYTE_UNIT_MULTIPLIERS: Record<string, number> = {
-  "": 1,
-  b: 1,
-  kb: 1024,
-  kib: 1024,
-  mb: 1024 * 1024,
-  mib: 1024 * 1024,
-  gb: 1024 * 1024 * 1024,
-  gib: 1024 * 1024 * 1024,
-};
 
 const HARD_DENIED_SEGMENTS = new Set([".git", ".svn", ".hg", "node_modules", "dist", ".vite"]);
 
@@ -59,12 +45,7 @@ function shortHexHash(input: string): string {
  */
 export function toSafeBranchKey(branch: string): string {
   const trimmed = branch.trim();
-  if (
-    trimmed.length > 0 &&
-    trimmed !== "." &&
-    trimmed !== ".." &&
-    SAFE_BRANCH_KEY_REGEX.test(trimmed)
-  ) {
+  if (trimmed !== "." && trimmed !== ".." && SAFE_BRANCH_KEY_REGEX.test(trimmed)) {
     return trimmed;
   }
 
@@ -76,49 +57,6 @@ export function toSafeBranchKey(branch: string): string {
   const prefix =
     sanitized.length > 0 && sanitized !== "." && sanitized !== ".." ? sanitized : "branch";
   return `${prefix}~${shortHexHash(trimmed)}`;
-}
-
-/**
- * Parses a human-readable byte size (e.g. `2MB`, `512KB`, `0`) into bytes.
- */
-export function parseByteSize(
-  value: string | undefined,
-  fallback: number,
-  options?: { min?: number },
-): number {
-  const min = options?.min ?? 0;
-  if (typeof value !== "string") {
-    return fallback;
-  }
-
-  const trimmed = value.trim().toLowerCase();
-  if (trimmed.length === 0) {
-    return fallback;
-  }
-
-  const match = /^(\d+(?:\.\d+)?)\s*(b|kb|kib|mb|mib|gb|gib)?$/u.exec(trimmed);
-  if (match === null) {
-    return fallback;
-  }
-
-  const numStr = match[1];
-  const unit = match[2] ?? "";
-  const multiplier = BYTE_UNIT_MULTIPLIERS[unit];
-  if (numStr === undefined || multiplier === undefined) {
-    return fallback;
-  }
-
-  const parsed = Number.parseFloat(numStr);
-  if (!Number.isFinite(parsed)) {
-    return fallback;
-  }
-
-  const bytes = Math.floor(parsed * multiplier);
-  if (!Number.isFinite(bytes) || bytes < min) {
-    return fallback;
-  }
-
-  return bytes;
 }
 
 /**
@@ -197,10 +135,7 @@ function globToRegExp(pattern: string): RegExp {
   let index = 0;
 
   while (index < pattern.length) {
-    const char = pattern[index];
-    if (char === undefined) {
-      break;
-    }
+    const char = pattern.charAt(index);
 
     if (char === "*") {
       if (pattern[index + 1] === "*") {
@@ -260,7 +195,7 @@ export function shouldExcludeStaticPath(
   }
 
   const segments = normalized.split("/");
-  if (segments.some((segment) => segment === "" || segment === "." || segment === "..")) {
+  if (segments.some((segment) => segment === "." || segment === "..")) {
     return true;
   }
 
@@ -278,7 +213,7 @@ export function shouldExcludeStaticPath(
     return true;
   }
 
-  const basename = lowerSegments[lowerSegments.length - 1] ?? "";
+  const basename = lowerPath.slice(lowerPath.lastIndexOf("/") + 1);
   if (HARD_DENIED_BASENAMES.has(basename)) {
     return true;
   }

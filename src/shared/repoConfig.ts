@@ -154,11 +154,6 @@ export const normalizeEnvValue = (value: unknown): string | undefined => {
 
 export const normalizeBaseUrl = (value: string | undefined): string => {
   const trimmed = value?.trim() ?? "";
-
-  if (trimmed === "" || trimmed === "/") {
-    return "/";
-  }
-
   const withLeadingSlash = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
   return withLeadingSlash.endsWith("/") ? withLeadingSlash : `${withLeadingSlash}/`;
 };
@@ -216,12 +211,7 @@ export const normalizeExtensionList = (items: readonly string[]): string[] =>
   );
 
 export const parseProxyUrls = (raw: string): string[] => {
-  const trimmed = raw.trim();
-  if (trimmed.length === 0 || DISABLED_PROXY_VALUES.has(trimmed.toLowerCase())) {
-    return [];
-  }
-
-  return trimmed
+  return raw
     .split(",")
     .map((item) => item.trim())
     .filter((item) => item.length > 0 && !DISABLED_PROXY_VALUES.has(item.toLowerCase()));
@@ -246,28 +236,18 @@ export const parseByteSizeValue = (
   }
 
   const trimmed = value.trim().toLowerCase();
-  if (trimmed.length === 0) {
-    return fallback;
-  }
-
   const match = /^(\d+(?:\.\d+)?)\s*(b|kb|kib|mb|mib|gb|gib)?$/u.exec(trimmed);
   if (match === null) {
     return fallback;
   }
 
-  const numStr = match[1];
   const unit = match[2] ?? "";
   const multiplier = BYTE_UNIT_MULTIPLIERS[unit];
-  if (numStr === undefined || multiplier === undefined) {
+  if (multiplier === undefined) {
     return fallback;
   }
 
-  const parsed = Number.parseFloat(numStr);
-  if (!Number.isFinite(parsed)) {
-    return fallback;
-  }
-
-  const bytes = Math.floor(parsed * multiplier);
+  const bytes = Math.floor(Number.parseFloat(trimmed) * multiplier);
   if (!Number.isFinite(bytes) || bytes < min) {
     return fallback;
   }
@@ -298,19 +278,15 @@ export const parseRepoSpec = (raw: string | undefined): ParsedRepoSpec | null =>
     branch = rawBranch;
   }
 
-  if (/^https?:\/\/github\.com\//iu.test(candidate)) {
-    candidate = candidate.replace(/^https?:\/\/github\.com\//iu, "");
-  }
-
-  candidate = candidate.replace(/^\/+|\/+$/gu, "").replace(/\.git$/iu, "");
-  const segments = candidate.split("/");
-  if (segments.length !== 2) {
-    return null;
-  }
-
-  const owner = segments[0]?.trim() ?? "";
-  const name = segments[1]?.trim() ?? "";
+  const [rawOwner = "", rawName = "", extra] = candidate
+    .replace(/^https?:\/\/github\.com\//iu, "")
+    .replace(/^\/+|\/+$/gu, "")
+    .replace(/\.git$/iu, "")
+    .split("/");
+  const owner = rawOwner.trim();
+  const name = rawName.trim();
   if (
+    extra !== undefined ||
     owner.length === 0 ||
     name.length === 0 ||
     owner === "." ||
@@ -344,14 +320,7 @@ export const parseTokenList = (raw: string | undefined): string[] => {
     return [];
   }
 
-  return Array.from(
-    new Set(
-      normalized
-        .split(/[\s,]+/u)
-        .map((item) => item.trim())
-        .filter((item) => isValidTokenValue(item)),
-    ),
-  );
+  return [...new Set(normalized.split(/[\s,]+/u).filter(isValidTokenValue))];
 };
 
 /**

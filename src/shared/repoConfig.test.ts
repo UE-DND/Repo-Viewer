@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   CONFIG_DEFAULTS,
   normalizeBaseUrl,
+  parseByteSizeValue,
   parseLogLevel,
   parseRepoSpec,
   parseStaticSource,
@@ -10,6 +11,18 @@ import {
   resolveStaticBuildConfig,
   validateRepoViewerFileConfig,
 } from "./repoConfig";
+
+describe("parseByteSizeValue", () => {
+  it("parses byte units and falls back on invalid inputs", () => {
+    expect(parseByteSizeValue("0", 1024)).toBe(0);
+    expect(parseByteSizeValue("2MB", 0)).toBe(2 * 1024 * 1024);
+    expect(parseByteSizeValue("512 kb", 0)).toBe(512 * 1024);
+    expect(parseByteSizeValue("1.5GiB", 0)).toBe(Math.floor(1.5 * 1024 * 1024 * 1024));
+    expect(parseByteSizeValue("-5", 100)).toBe(100);
+    expect(parseByteSizeValue("0", 100, { min: 1 })).toBe(100);
+    expect(parseByteSizeValue("invalid", 2048)).toBe(2048);
+  });
+});
 
 describe("parseRepoSpec", () => {
   it("parses owner/repo and owner/repo@branch specs", () => {

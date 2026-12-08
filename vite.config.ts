@@ -4,11 +4,7 @@ import babel from "@rolldown/plugin-babel";
 import * as path from "path";
 import { fileURLToPath } from "url";
 import { ROLLDOWN_OUTPUT_OPTIONS } from "./config/vite/build";
-import {
-  applyDevServerProcessEnv,
-  getPackageVersion,
-  loadRepoViewerConfigFile,
-} from "./config/vite/env";
+import { applyDevServerProcessEnv, loadRepoViewerConfigFile } from "./config/vite/env";
 import { createViteLogger } from "./config/vite/logger";
 import {
   createBuildArtifactsPlugin,
@@ -18,6 +14,7 @@ import {
   createVercelApiHandlerPlugin,
 } from "./config/vite/plugins";
 import { normalizeBaseUrl, resolvePublicAppConfig } from "./src/shared/repoConfig";
+import packageJson from "./package.json";
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
 
@@ -151,7 +148,7 @@ export default defineConfig(({ command, mode }) => {
       exclude: ["katex"],
     },
     define: {
-      __APP_VERSION__: JSON.stringify(getPackageVersion(rootDir)),
+      __APP_VERSION__: JSON.stringify(packageJson.version),
       ...(!isTestMode ? { __REPO_VIEWER_CONFIG__: JSON.stringify(publicConfig) } : {}),
     },
   };

@@ -135,8 +135,6 @@ async function run(): Promise<void> {
   } else {
     const matchesOrigin =
       localGitInfo !== null &&
-      localGitInfo.owner !== "" &&
-      localGitInfo.name !== "" &&
       localGitInfo.owner.toLowerCase() === owner.toLowerCase() &&
       localGitInfo.name.toLowerCase() === repo.toLowerCase();
 
@@ -144,14 +142,12 @@ async function run(): Promise<void> {
       hasGitDir && (matchesOrigin || configuredRepo === null) ? "local-git" : "remote-tarball";
   }
 
-  const configuredBranch = configuredRepo?.branch ?? "";
   const branch =
-    configuredBranch !== ""
-      ? configuredBranch
-      : targetSource === "remote-tarball"
-        ? await readRemoteDefaultBranch(owner, repo, tokens)
-        : (targetSource === "local-dir" ? localGitInfo?.checkoutBranch : localGitInfo?.branch) ||
-          "main";
+    configuredRepo?.branch ??
+    (targetSource === "remote-tarball"
+      ? await readRemoteDefaultBranch(owner, repo, tokens)
+      : (targetSource === "local-dir" ? localGitInfo?.checkoutBranch : localGitInfo?.branch) ||
+        "main");
   if (
     targetSource === "local-dir" &&
     localGitInfo !== null &&

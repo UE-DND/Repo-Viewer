@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import {
-  parseByteSize,
-  parseGitLfsPointer,
-  shouldExcludeStaticPath,
-  toSafeBranchKey,
-} from "./staticSnapshot";
+import { parseGitLfsPointer, shouldExcludeStaticPath, toSafeBranchKey } from "./staticSnapshot";
 
 describe("toSafeBranchKey", () => {
   it("keeps simple branch names unchanged", () => {
@@ -28,18 +23,6 @@ describe("toSafeBranchKey", () => {
     expect(toSafeBranchKey("Docs").toLowerCase()).not.toBe(toSafeBranchKey("docs"));
     const escaped = toSafeBranchKey("feature/docs");
     expect(toSafeBranchKey(escaped)).not.toBe(escaped);
-  });
-});
-
-describe("parseByteSize", () => {
-  it("parses byte units and falls back on invalid inputs", () => {
-    expect(parseByteSize("0", 1024)).toBe(0);
-    expect(parseByteSize("2MB", 0)).toBe(2 * 1024 * 1024);
-    expect(parseByteSize("512 kb", 0)).toBe(512 * 1024);
-    expect(parseByteSize("1.5GiB", 0)).toBe(Math.floor(1.5 * 1024 * 1024 * 1024));
-    expect(parseByteSize("-5", 100)).toBe(100);
-    expect(parseByteSize("0", 100, { min: 1 })).toBe(100);
-    expect(parseByteSize("invalid", 2048)).toBe(2048);
   });
 });
 

@@ -106,10 +106,6 @@ export const createBuildArtifactsPlugin = (
   let buildEnv = process.env;
 
   const ensureBuildArtifacts = (): Promise<void> => {
-    if (process.env.VITEST === "true") {
-      return Promise.resolve();
-    }
-
     artifactTask ??= generateBuildArtifacts(rootDir, logger, dataMode, buildEnv);
     return artifactTask;
   };
@@ -134,7 +130,7 @@ export const createStaticHostingPlugin = (
   baseUrl: string,
   siteTitle: string,
 ): Plugin => {
-  let outDir = path.resolve(rootDir, "dist");
+  let outDir: string;
 
   return {
     name: "static-hosting-artifacts",
@@ -222,9 +218,7 @@ const createGithubApiMiddleware =
         `${viteLogColors.gray}${decodeURIComponent(requestUrl)}${viteLogColors.reset}`,
       );
 
-      const module = (await import("../../api/github")) as {
-        default: (req: VercelRequest, res: VercelResponse) => Promise<void>;
-      };
+      const { default: handler } = await import("../../api/github");
 
       const vercelReq = {
         query: parseQueryParams(requestUrl),
@@ -233,7 +227,7 @@ const createGithubApiMiddleware =
         method: req.method,
       } as unknown as VercelRequest;
 
-      await module.default(vercelReq, createVercelResponseShim(res));
+      await handler(vercelReq, createVercelResponseShim(res));
       logger.log(`${viteLogColors.green}API request completed${viteLogColors.reset}`);
     } catch (error) {
       logger.error(`${viteLogColors.red}API handler error:${viteLogColors.reset}`, error);

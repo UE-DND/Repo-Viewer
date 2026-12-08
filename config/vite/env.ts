@@ -45,14 +45,3 @@ export const applyDevServerProcessEnv = (env: Record<string, string | undefined>
     }
   }
 };
-
-export const getPackageVersion = (rootDir: string): string => {
-  try {
-    const packagePath = path.resolve(rootDir, "package.json");
-    const packageJson = JSON.parse(readFileSync(packagePath, "utf-8")) as { version?: unknown };
-    return typeof packageJson.version === "string" ? packageJson.version : "1.0.0";
-  } catch (error) {
-    console.warn("Failed to read package.json version:", error);
-    return "1.0.0";
-  }
-};
