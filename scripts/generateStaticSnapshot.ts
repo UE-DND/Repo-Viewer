@@ -42,10 +42,7 @@ function synthesizeDirectoryEntries(
   for (const fileEntry of fileEntries) {
     const segments = fileEntry.path.split("/");
     for (let i = 1; i < segments.length; i += 1) {
-      const dirPath = segments.slice(0, i).join("/");
-      if (dirPath.length > 0) {
-        dirSet.add(dirPath);
-      }
+      dirSet.add(segments.slice(0, i).join("/"));
     }
   }
 

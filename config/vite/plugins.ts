@@ -1,5 +1,5 @@
 import { spawn } from "child_process";
-import { existsSync, rmSync, writeFileSync } from "fs";
+import { rmSync, writeFileSync } from "fs";
 import type * as http from "http";
 import * as path from "path";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
@@ -138,11 +138,7 @@ export const createStaticHostingPlugin = (
     configResolved(resolvedConfig) {
       outDir = path.resolve(rootDir, resolvedConfig.build.outDir);
     },
-    closeBundle() {
-      if (!existsSync(outDir)) {
-        return;
-      }
-
+    writeBundle() {
       writeFileSync(path.join(outDir, "404.html"), generate404Html(baseUrl, siteTitle), "utf-8");
       writeFileSync(path.join(outDir, ".nojekyll"), "", "utf-8");
     },

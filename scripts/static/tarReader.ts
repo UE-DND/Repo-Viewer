@@ -101,22 +101,31 @@ function readTarString(block: Buffer, start: number, end: number): string {
 
 function parseTarNumber(block: Buffer, start: number, end: number): number {
   const first = block[start];
-  if (first !== undefined && (first & 0x80) !== 0) {
+  if ((first & 0x80) !== 0) {
     // GNU base-256 unsigned size encoding
     let value = BigInt(first & 0x7f);
     for (let i = start + 1; i < end; i += 1) {
-      const byte = block[i] ?? 0;
-      value = (value << 8n) | BigInt(byte);
+      value = (value << 8n) | BigInt(block[i]);
     }
-    return Number(value);
+    const numeric = Number(value);
+    if (!Number.isSafeInteger(numeric)) {
+      throw new Error("Tar base-256 size exceeds safe integer range");
+    }
+    return numeric;
   }
 
   const raw = readTarString(block, start, end).trim();
   if (raw.length === 0) {
     return 0;
   }
+  if (!/^[0-7]+$/u.test(raw)) {
+    throw new Error(`Invalid tar octal number: ${raw}`);
+  }
   const parsed = Number.parseInt(raw, 8);
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+  if (!Number.isSafeInteger(parsed)) {
+    throw new Error(`Tar octal number exceeds safe integer range: ${raw}`);
+  }
+  return parsed;
 }
 
 function parsePaxRecords(payload: Buffer): Record<string, string> {
@@ -173,14 +182,20 @@ export async function parseTarStream(
     const headerPrefix = readTarString(header, 345, 500);
     const rawPath = headerPrefix.length > 0 ? `${headerPrefix}/${headerName}` : headerName;
     const headerSize = parseTarNumber(header, 124, 136);
-    const typeFlagByte = header[156] ?? 0;
+    const typeFlagByte = header[156];
     const typeFlag = typeFlagByte === 0 ? "0" : String.fromCharCode(typeFlagByte);
 
     const paxSizeRaw = nextPaxAttrs?.["size"];
-    const entrySize =
-      paxSizeRaw !== undefined && /^\d+$/u.test(paxSizeRaw)
-        ? Number.parseInt(paxSizeRaw, 10)
-        : headerSize;
+    let entrySize = headerSize;
+    if (paxSizeRaw !== undefined) {
+      if (!/^\d+$/u.test(paxSizeRaw)) {
+        throw new Error(`Invalid PAX entry size: ${paxSizeRaw}`);
+      }
+      entrySize = Number.parseInt(paxSizeRaw, 10);
+      if (!Number.isSafeInteger(entrySize)) {
+        throw new Error(`PAX entry size exceeds safe integer range: ${paxSizeRaw}`);
+      }
+    }
     const padding = (TAR_BLOCK_SIZE - (entrySize % TAR_BLOCK_SIZE)) % TAR_BLOCK_SIZE;
 
     if (typeFlag === "g") {
@@ -252,7 +267,7 @@ export async function parseTarStream(
       await reader.streamBytes(entrySize, (chunk) => {
         shaHash.update(chunk);
         if (shouldBuffer) {
-          bufferedChunks.push(Buffer.from(chunk));
+          bufferedChunks.push(chunk);
         }
       });
     }

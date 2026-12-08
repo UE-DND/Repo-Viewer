@@ -96,8 +96,11 @@ function isLegacySnapshotDirectory(dir: string, mount: string): boolean {
         );
       })
     );
-  } catch {
-    return false;
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      return false;
+    }
+    throw error;
   }
 }
 

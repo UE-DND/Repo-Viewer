@@ -265,17 +265,17 @@ function computeBufferGitBlobSha(content: Buffer): string {
 function parseGitHubRemoteUrl(remoteUrl: string): { owner: string; name: string } | null {
   const trimmed = remoteUrl.trim();
   const httpsMatch = /^https?:\/\/[^/]+\/([^/]+)\/([^/]+?)(?:\.git)?\/?$/iu.exec(trimmed);
-  if (httpsMatch !== null && httpsMatch[1] !== undefined && httpsMatch[2] !== undefined) {
+  if (httpsMatch !== null) {
     return { owner: httpsMatch[1], name: httpsMatch[2] };
   }
 
   const sshMatch = /^git@[^:]+:([^/]+)\/([^/]+?)(?:\.git)?$/iu.exec(trimmed);
-  if (sshMatch !== null && sshMatch[1] !== undefined && sshMatch[2] !== undefined) {
+  if (sshMatch !== null) {
     return { owner: sshMatch[1], name: sshMatch[2] };
   }
 
   const sshProtoMatch = /^ssh:\/\/[^/]+\/([^/]+)\/([^/]+?)(?:\.git)?\/?$/iu.exec(trimmed);
-  if (sshProtoMatch !== null && sshProtoMatch[1] !== undefined && sshProtoMatch[2] !== undefined) {
+  if (sshProtoMatch !== null) {
     return { owner: sshProtoMatch[1], name: sshProtoMatch[2] };
   }
 
@@ -290,13 +290,28 @@ async function runGitCommand(cwd: string, args: string[]): Promise<string> {
   return stdout.trim();
 }
 
-export async function isGitRepository(dir: string): Promise<boolean> {
+const isOptionalGitUnavailable = (error: unknown): boolean => {
+  const nodeError = error as NodeJS.ErrnoException;
+  return typeof nodeError.code === "number" || nodeError.code === "ENOENT";
+};
+
+async function runOptionalGitCommand(cwd: string, args: string[]): Promise<string | null> {
   try {
-    const result = await runGitCommand(dir, ["rev-parse", "--show-toplevel"]);
-    return (await fs.promises.realpath(result)) === (await fs.promises.realpath(dir));
-  } catch {
+    return await runGitCommand(cwd, args);
+  } catch (error) {
+    if (isOptionalGitUnavailable(error)) {
+      return null;
+    }
+    throw error;
+  }
+}
+
+export async function isGitRepository(dir: string): Promise<boolean> {
+  const result = await runOptionalGitCommand(dir, ["rev-parse", "--show-toplevel"]);
+  if (result === null) {
     return false;
   }
+  return (await fs.promises.realpath(result)) === (await fs.promises.realpath(dir));
 }
 
 export async function inferGitRepoInfo(dir: string): Promise<InferredGitRepoInfo | null> {
@@ -306,33 +321,23 @@ export async function inferGitRepoInfo(dir: string): Promise<InferredGitRepoInfo
 
   let owner = "";
   let name = "";
-  try {
-    const remoteUrl = await runGitCommand(dir, ["remote", "get-url", "origin"]);
+  const remoteUrl = await runOptionalGitCommand(dir, ["remote", "get-url", "origin"]);
+  if (remoteUrl !== null) {
     const parsed = parseGitHubRemoteUrl(remoteUrl);
     if (parsed !== null) {
       owner = parsed.owner;
       name = parsed.name;
     }
-  } catch {
-    // origin remote optional
   }
 
-  let checkoutBranch = "";
-  try {
-    checkoutBranch = await runGitCommand(dir, ["symbolic-ref", "--short", "HEAD"]);
-  } catch {
-    // Detached checkout.
-  }
+  const checkoutBranch =
+    (await runOptionalGitCommand(dir, ["symbolic-ref", "--short", "HEAD"])) ?? "";
 
   let branch = checkoutBranch;
-  try {
-    const prefix = "refs/remotes/origin/";
-    const remoteHead = await runGitCommand(dir, ["symbolic-ref", "refs/remotes/origin/HEAD"]);
-    if (remoteHead.startsWith(prefix)) {
-      branch = remoteHead.slice(prefix.length);
-    }
-  } catch {
-    // A cloned repository can lack origin/HEAD.
+  const prefix = "refs/remotes/origin/";
+  const remoteHead = await runOptionalGitCommand(dir, ["symbolic-ref", "refs/remotes/origin/HEAD"]);
+  if (remoteHead !== null && remoteHead.startsWith(prefix)) {
+    branch = remoteHead.slice(prefix.length);
   }
   return { owner, name, branch, checkoutBranch };
 }
@@ -346,13 +351,9 @@ async function resolveGitCommitSha(dir: string, branch: string): Promise<string>
   ];
 
   for (const ref of candidates) {
-    try {
-      const sha = await runGitCommand(dir, ["rev-parse", "--verify", ref]);
-      if (/^[0-9a-f]{40}$/iu.test(sha)) {
-        return sha.toLowerCase();
-      }
-    } catch {
-      // try next ref candidate
+    const sha = await runOptionalGitCommand(dir, ["rev-parse", "--verify", ref]);
+    if (sha !== null && /^[0-9a-f]{40}$/iu.test(sha)) {
+      return sha.toLowerCase();
     }
   }
 
@@ -381,23 +382,25 @@ async function listGitTreeBlobs(dir: string, commitSha: string): Promise<GitTree
 
     const tabIdx = record.indexOf("\t");
     if (tabIdx === -1) {
-      continue;
+      throw new Error(`Unexpected git ls-tree record: ${record}`);
     }
 
     const meta = record.slice(0, tabIdx).trim();
     const entryPath = record.slice(tabIdx + 1);
     const parts = meta.split(/\s+/u);
-    const mode = parts[0] ?? "";
-    const type = parts[1] ?? "";
-    const sha = parts[2] ?? "";
-    const sizeStr = parts[3] ?? "-";
+    if (parts.length < 4) {
+      throw new Error(`Unexpected git ls-tree metadata: ${meta}`);
+    }
+    const [mode, type, sha, sizeStr] = parts;
 
     if (type !== "blob" || mode === "120000") {
       continue;
     }
+    if (!/^\d+$/u.test(sizeStr)) {
+      throw new Error(`Invalid git ls-tree blob size "${sizeStr}" for ${entryPath}`);
+    }
 
-    const size = /^\d+$/u.test(sizeStr) ? Number.parseInt(sizeStr, 10) : 0;
-    blobs.push({ sha, size, path: entryPath });
+    blobs.push({ sha, size: Number.parseInt(sizeStr, 10), path: entryPath });
   }
 
   return blobs;
@@ -451,8 +454,7 @@ async function readGitBlobsBatch(
   let candidateIndex = 0;
   let expectingSize: number | null = null;
 
-  for await (const rawChunk of child.stdout) {
-    const chunk = Buffer.isBuffer(rawChunk) ? rawChunk : Buffer.from(rawChunk);
+  for await (const chunk of child.stdout as AsyncIterable<Buffer>) {
     buffer = buffer.length === 0 ? chunk : Buffer.concat([buffer, chunk]);
 
     while (candidateIndex < candidates.length) {
@@ -485,10 +487,7 @@ async function readGitBlobsBatch(
       const currentCandidate = candidates[candidateIndex];
       candidateIndex += 1;
       expectingSize = null;
-
-      if (currentCandidate !== undefined) {
-        await onBlob(currentCandidate, content);
-      }
+      await onBlob(currentCandidate, content);
     }
   }
 
@@ -563,8 +562,8 @@ export async function readLocalDirectoryBranch(
       }
 
       const realFilePath = await fs.promises.realpath(fullPath);
-      if (!realFilePath.startsWith(`${resolvedRoot}${path.sep}`) && realFilePath !== resolvedRoot) {
-        continue;
+      if (!realFilePath.startsWith(`${resolvedRoot}${path.sep}`)) {
+        throw new Error(`Path escapes source directory: ${fullPath}`);
       }
 
       const stat = await fs.promises.stat(realFilePath);
