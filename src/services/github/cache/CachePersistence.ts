@@ -307,25 +307,19 @@ export function loadAllFromIndexedDB(
  *
  * @param config - 缓存配置
  * @param key - 缓存键
- * @returns Promise，解析为缓存项元数据或undefined
+ * @returns 缓存项元数据或 undefined
  */
 export function loadItemFromLocalStorage(
   config: CacheConfig,
   key: string,
-): Promise<CacheItemMeta | undefined> {
-  return new Promise((resolve) => {
-    try {
-      const item = localStorage.getItem(`${config.storageKey}_${key}`);
-      if (item !== null) {
-        resolve(JSON.parse(item) as CacheItemMeta);
-      } else {
-        resolve(undefined);
-      }
-    } catch (error) {
-      logger.warn("从localStorage加载缓存项失败", error);
-      resolve(undefined);
-    }
-  });
+): CacheItemMeta | undefined {
+  try {
+    const item = localStorage.getItem(`${config.storageKey}_${key}`);
+    return item === null ? undefined : (JSON.parse(item) as CacheItemMeta);
+  } catch (error) {
+    logger.warn("从localStorage加载缓存项失败", error);
+    return undefined;
+  }
 }
 
 /**
@@ -334,22 +328,17 @@ export function loadItemFromLocalStorage(
  * @param config - 缓存配置
  * @param key - 缓存键
  * @param item - 缓存项元数据
- * @returns Promise，保存完成后解析
  */
 export function saveItemToLocalStorage(
   config: CacheConfig,
   key: string,
   item: CacheItemMeta,
-): Promise<void> {
-  return new Promise((resolve) => {
-    try {
-      localStorage.setItem(`${config.storageKey}_${key}`, JSON.stringify(item));
-      resolve();
-    } catch (error) {
-      logger.warn("保存缓存项到localStorage失败", error);
-      resolve();
-    }
-  });
+): void {
+  try {
+    localStorage.setItem(`${config.storageKey}_${key}`, JSON.stringify(item));
+  } catch (error) {
+    logger.warn("保存缓存项到localStorage失败", error);
+  }
 }
 
 /**
@@ -357,43 +346,33 @@ export function saveItemToLocalStorage(
  *
  * @param config - 缓存配置
  * @param key - 缓存键
- * @returns Promise，删除完成后解析
  */
-export function deleteItemFromLocalStorage(config: CacheConfig, key: string): Promise<void> {
-  return new Promise((resolve) => {
-    try {
-      localStorage.removeItem(`${config.storageKey}_${key}`);
-      resolve();
-    } catch (error) {
-      logger.warn("从localStorage删除缓存项失败", error);
-      resolve();
-    }
-  });
+export function deleteItemFromLocalStorage(config: CacheConfig, key: string): void {
+  try {
+    localStorage.removeItem(`${config.storageKey}_${key}`);
+  } catch (error) {
+    logger.warn("从localStorage删除缓存项失败", error);
+  }
 }
 
 /**
  * 清空LocalStorage中的所有缓存
  *
  * @param config - 缓存配置
- * @returns Promise，清空完成后解析
  */
-export function clearLocalStorage(config: CacheConfig): Promise<void> {
-  return new Promise((resolve) => {
-    try {
-      const keysToRemove: string[] = [];
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (key?.startsWith(`${config.storageKey}_`) === true) {
-          keysToRemove.push(key);
-        }
+export function clearLocalStorage(config: CacheConfig): void {
+  try {
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key?.startsWith(`${config.storageKey}_`) === true) {
+        keysToRemove.push(key);
       }
-      keysToRemove.forEach((key) => {
-        localStorage.removeItem(key);
-      });
-      resolve();
-    } catch (error) {
-      logger.warn("清除localStorage失败", error);
-      resolve();
     }
-  });
+    keysToRemove.forEach((key) => {
+      localStorage.removeItem(key);
+    });
+  } catch (error) {
+    logger.warn("清除localStorage失败", error);
+  }
 }

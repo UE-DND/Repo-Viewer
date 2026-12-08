@@ -26,28 +26,13 @@ class CacheManagerImpl {
   }
 
   private async initializeImpl(): Promise<void> {
-    try {
-      const [contentCache, fileCache] = await Promise.all([
-        (async () => {
-          const cache = new AdvancedCache<string, unknown>(CONTENT_CACHE_CONFIG);
-          await cache.initializePersistence();
-          return cache;
-        })(),
-        (async () => {
-          const cache = new AdvancedCache<string, string>(FILE_CACHE_CONFIG);
-          await cache.initializePersistence();
-          return cache;
-        })(),
-      ]);
+    const contentCache = new AdvancedCache<string, unknown>(CONTENT_CACHE_CONFIG);
+    const fileCache = new AdvancedCache<string, string>(FILE_CACHE_CONFIG);
+    await Promise.all([contentCache.initializePersistence(), fileCache.initializePersistence()]);
 
-      this.contentCache = contentCache;
-      this.fileCache = fileCache;
-      this.initialized = true;
-      logger.info("缓存管理器初始化完成");
-    } catch (error) {
-      logger.error("缓存管理器初始化失败", error);
-      throw error;
-    }
+    this.contentCache = contentCache;
+    this.fileCache = fileCache;
+    this.initialized = true;
   }
 
   public getContentCache(): AdvancedCache<string, unknown> {

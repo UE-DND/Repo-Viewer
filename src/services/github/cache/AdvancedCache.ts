@@ -74,11 +74,11 @@ export class AdvancedCache<K extends string, V> {
             retryError,
           );
           this.config.useIndexedDB = false;
-          await this.loadFromLocalStorage();
+          this.loadFromLocalStorage();
         }
       }
     } else if (typeof localStorage !== "undefined") {
-      await this.loadFromLocalStorage();
+      this.loadFromLocalStorage();
     }
   }
 
@@ -272,15 +272,10 @@ export class AdvancedCache<K extends string, V> {
       const interval = getCleanupInterval();
       setTimeout(() => {
         this.performPeriodicCleanup()
-          .then(() => {
-            // 清理完成后，根据新的缓存大小重新安排下次清理
-            scheduleNextCleanup();
-          })
           .catch((error: unknown) => {
             logger.warn("定期清理失败", error);
-            // 失败后仍然继续安排下次清理
-            scheduleNextCleanup();
-          });
+          })
+          .finally(scheduleNextCleanup);
       }, interval);
     };
 
@@ -391,24 +386,7 @@ export class AdvancedCache<K extends string, V> {
     }
   }
 
-  private loadItemFromLocalStorage(key: string): Promise<CacheItemMeta | undefined> {
-    return new Promise((resolve) => {
-      try {
-        const item = localStorage.getItem(`${this.config.storageKey}_${key}`);
-        if (item !== null) {
-          const parsed = JSON.parse(item) as CacheItemMeta;
-          resolve(parsed);
-        } else {
-          resolve(undefined);
-        }
-      } catch (error: unknown) {
-        logger.warn("从localStorage加载缓存项失败", error);
-        resolve(undefined);
-      }
-    });
-  }
-
-  private async loadFromLocalStorage(): Promise<void> {
+  private loadFromLocalStorage(): void {
     try {
       const keys: string[] = [];
       for (let i = 0; i < localStorage.length; i++) {
@@ -420,7 +398,7 @@ export class AdvancedCache<K extends string, V> {
 
       let loadedCount = 0;
       for (const key of keys) {
-        const item = await this.loadItemFromLocalStorage(key);
+        const item = loadItemFromLocalStorage(this.config, key);
         if (item !== undefined) {
           const now = Date.now();
           const ttl = calculateTTL(this.config, item);
