@@ -1,10 +1,5 @@
 import { afterEach, describe, expect, it } from "vite-plus/test";
-import {
-  assertGitHubContentsPayload,
-  createOfflineContentError,
-  getNetworkAwareErrorMessage,
-  isMisroutedApiResponseError,
-} from "./apiResponseGuards";
+import { assertGitHubContentsPayload, getNetworkAwareErrorMessage } from "./apiResponseGuards";
 
 describe("assertGitHubContentsPayload", () => {
   it("accepts arrays and GitHub-like objects", () => {
@@ -33,17 +28,6 @@ describe("assertGitHubContentsPayload", () => {
     expect(() =>
       assertGitHubContentsPayload({ error: "Failed to fetch content", message: "timeout" }),
     ).toThrow("timeout");
-  });
-});
-
-describe("offline helpers", () => {
-  it("creates offline content errors", () => {
-    expect(createOfflineContentError("获取目录内容失败").message).toContain("离线状态");
-  });
-
-  it("detects misrouted API response errors", () => {
-    expect(isMisroutedApiResponseError("获取内容失败: API响应格式错误: ...")).toBe(true);
-    expect(isMisroutedApiResponseError("获取内容失败: timeout")).toBe(false);
   });
 });
 

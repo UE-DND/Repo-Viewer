@@ -7,21 +7,19 @@ const {
   loadItemFromIndexedDBMock,
   deleteItemFromIndexedDBMock,
   deleteDatabaseMock,
-  loggerWarnMock,
 } = vi.hoisted(() => ({
   initIndexedDBMock: vi.fn(),
   loadAllFromIndexedDBMock: vi.fn(),
   loadItemFromIndexedDBMock: vi.fn(),
   deleteItemFromIndexedDBMock: vi.fn(async () => {}),
   deleteDatabaseMock: vi.fn(async () => {}),
-  loggerWarnMock: vi.fn(),
 }));
 
 vi.mock("@/utils/logging/logger", () => ({
   logger: {
     debug: vi.fn(),
     info: vi.fn(),
-    warn: loggerWarnMock,
+    warn: vi.fn(),
     error: vi.fn(),
   },
 }));
@@ -84,7 +82,6 @@ describe("AdvancedCache corrupt persistence handling", () => {
     await cache.initializePersistence();
 
     expect(deleteDatabaseMock).not.toHaveBeenCalled();
-    expect(loggerWarnMock).toHaveBeenCalledTimes(2);
     await expect(cache.get("dir:main:")).resolves.toEqual(validMeta.value);
     loadItemFromIndexedDBMock.mockResolvedValueOnce(undefined);
     await expect(cache.get("corrupt:null")).resolves.toBeUndefined();

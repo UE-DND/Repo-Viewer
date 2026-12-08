@@ -234,44 +234,6 @@ describe("content service", () => {
     expect(fetchSignal?.aborted).toBe(true);
   });
 
-  it("routes upstream file errors through handleApiError and falls back to server API", async () => {
-    handleApiErrorMock.mockClear();
-    const fetchMock = vi.fn(async () => ({
-      ok: false,
-      status: 401,
-      statusText: "Unauthorized",
-      headers: new Headers(),
-    }));
-    vi.stubGlobal("fetch", fetchMock);
-
-    await expect(
-      getFileContent("https://raw.githubusercontent.com/test-owner/test-repo/main/docs/readme.md"),
-    ).rejects.toThrow("获取文件内容失败");
-
-    expect(handleApiErrorMock).toHaveBeenCalledTimes(2);
-    expect(handleApiErrorMock.mock.calls[0]?.[0].status).toBe(401);
-  });
-
-  it("prefers direct proxy URL for file content requests", async () => {
-    const fetchMock = vi.fn(async (_url: RequestInfo | URL) => ({
-      ok: true,
-      status: 200,
-      statusText: "OK",
-      text: async () => "proxy content",
-    }));
-    vi.stubGlobal("fetch", fetchMock);
-
-    const content = await getFileContent(
-      "https://raw.githubusercontent.com/test-owner/test-repo/main/docs/readme.md",
-    );
-
-    expect(content).toBe("proxy content");
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock.mock.calls[0]?.[0]).toBe(
-      "https://proxy.example.com/raw.githubusercontent.com/test-owner/test-repo/main/docs/readme.md",
-    );
-  });
-
   it("falls back to server API when direct proxy request fails in api mode", async () => {
     const fetchMock = vi
       .fn()

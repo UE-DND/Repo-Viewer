@@ -5,8 +5,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("SmartCache bug verification", () => {
-  it("fails to evict items when cache size is small because Math.floor(size * ratio) evaluates to 0", () => {
+describe("SmartCache", () => {
+  it("evicts at least one item during cleanup even on small caches", () => {
     // Small cache: maxSize = 4, cleanupThreshold = 0.75 (threshold = 3), cleanupRatio = 0.2
     const cache = new SmartCache<string, number>({
       maxSize: 4,
@@ -20,8 +20,7 @@ describe("SmartCache bug verification", () => {
     // Setting 4th item triggers cleanup when size (3) >= maxSize * threshold (3)
     cache.set("d", 4);
 
-    // Because Math.floor(3 * 0.2) = 0, no items were evicted before adding "d".
-    // Size becomes 4 instead of evicting at least 1 item.
+    // Cleanup evicts at least 1 entry even when Math.floor(size * ratio) === 0.
     expect(cache.size).toBeLessThan(4);
   });
 

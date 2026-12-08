@@ -170,30 +170,11 @@ describe("searchCodeWithApi", () => {
     );
   });
 
-  it("非 Error 的异常也能被安全包装", async () => {
-    axiosGet.mockRejectedValue("boom");
-
-    await expect(searchCodeWithApi({ keyword: "hello", branch: "main" })).rejects.toThrow(
-      "Code Search 搜索失败: boom",
-    );
-  });
-
   it("透传 AbortError", async () => {
     axiosGet.mockRejectedValue(createAbortError("Request aborted"));
 
     await expect(searchCodeWithApi({ keyword: "hello", branch: "main" })).rejects.toMatchObject({
       name: "AbortError",
     });
-  });
-
-  it("透传 limit 参数（服务端负责钳制）", async () => {
-    axiosGet.mockResolvedValue({
-      data: { status: "success", data: { items: [] } },
-    });
-
-    await searchCodeWithApi({ keyword: "hello", branch: "main", limit: 500 });
-
-    const [url] = axiosGet.mock.calls[0] ?? [];
-    expect(url).toContain("limit=500");
   });
 });

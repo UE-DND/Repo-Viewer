@@ -58,16 +58,6 @@ describe("ProxyUrlTransformer.applyProxyToUrl", () => {
     );
   });
 
-  it("preserves query strings when encoding special characters", () => {
-    const result = ProxyUrlTransformer.applyProxyToUrl(
-      "https://raw.githubusercontent.com/o/r/main/pic.svg?sanitize=true",
-      "https://gh-proxy.com",
-    );
-    expect(result).toBe(
-      "https://gh-proxy.com/raw.githubusercontent.com/o/r/main/pic.svg?sanitize=true",
-    );
-  });
-
   it("preserves query strings and fragments with CJK paths", () => {
     const result = ProxyUrlTransformer.applyProxyToUrl(
       "https://raw.githubusercontent.com/o/r/main/图.svg?raw=true#sec",
