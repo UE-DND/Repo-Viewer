@@ -24,8 +24,5 @@ export function normalizeDirectoryPath(path: string): string {
  * @remarks 去掉开头的多余斜杠，保留空字符串表示根目录文件。
  */
 export function normalizeFilePath(path: string): string {
-  if (path === "") {
-    return "";
-  }
   return path.replace(/^\/+/u, "");
 }

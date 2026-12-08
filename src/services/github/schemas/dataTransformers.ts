@@ -43,7 +43,7 @@ export function filterAndNormalizeGitHubContents(
   contents: GitHubContent[],
   options: {
     excludeHidden?: boolean;
-    excludeFiles?: string[];
+    excludeFiles?: readonly string[];
   } = {},
 ): GitHubContent[] {
   const { excludeHidden = true, excludeFiles = [] } = options;

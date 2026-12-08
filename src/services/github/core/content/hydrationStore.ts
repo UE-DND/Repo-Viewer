@@ -61,8 +61,8 @@ let allowReadmeHydration = false;
 const makeDirectoryStoreKey = (branch: string, path: string): DirectoryStoreKey =>
   `${branch}::dir::${normalizeDirectoryPath(path)}`;
 
-const makeFileStoreKey = (branch: string, path: string): FileStoreKey =>
-  `${branch}::file::${normalizeFilePath(path)}`;
+const makeFileStoreKey = (branch: string, normalizedPath: string): FileStoreKey =>
+  `${branch}::file::${normalizedPath}`;
 
 const isHydrationActiveForBranch = (branch: string): boolean =>
   initialHydrationMeta?.branch === branch;
@@ -73,17 +73,8 @@ const isReadmePath = (filePath: string): boolean => {
 };
 
 const stripSearchAndHash = (value: string): string => {
-  if (value.startsWith("http://") || value.startsWith("https://")) {
-    try {
-      const parsed = new URL(value);
-      parsed.search = "";
-      parsed.hash = "";
-      return parsed.toString();
-    } catch {
-      return value.split(/[?#]/u)[0] ?? value;
-    }
-  }
-  return value.split(/[?#]/u)[0] ?? value;
+  const index = value.search(/[?#]/u);
+  return index === -1 ? value : value.slice(0, index);
 };
 
 /**
@@ -143,41 +134,20 @@ const extractPathFromFileUrl = (fileUrl: string): string | null => {
 /**
  * 解码首屏注水的文件内容，主要处理 Base64 编码场景。
  */
-/**
- * 解码首屏注水的文件内容，主要处理 Base64 编码场景。
- *
- * @param entry - 首屏注水文件条目
- * @returns 解码后的文件文本内容
- */
-const decodeInitialFileContent = (entry: InitialContentFileEntry): string => {
+const decodeInitialFileContent = (entry: InitialContentFileEntry): string | null => {
   if (entry.encoding === "base64") {
     try {
-      if (typeof window !== "undefined" && typeof window.atob === "function") {
-        const binaryString = window.atob(entry.content);
-        const bytes = Uint8Array.from(binaryString, (char) => char.charCodeAt(0));
-        const decoder = new TextDecoder();
-        return decoder.decode(bytes);
-      }
+      const binaryString = atob(entry.content);
+      const bytes = Uint8Array.from(binaryString, (char) => char.charCodeAt(0));
+      return new TextDecoder().decode(bytes);
     } catch (unknownError) {
-      const cause = unknownError instanceof Error ? unknownError : new Error(String(unknownError));
-      logger.warn("ContentHydration: Base64 解码失败，已回退为原始字符串", cause);
+      logger.warn("ContentHydration: Base64 解码失败，已跳过条目", entry.path, unknownError);
+      return null;
     }
   }
 
   return entry.content;
 };
-
-/**
- * 克隆内容项，避免副作用污染原数据（例如 schema 共享引用）。
- *
- * @param contents - GitHub 内容数组
- * @returns 深拷贝后的内容数组
- */
-const cloneGitHubContents = (contents: GitHubContent[]): GitHubContent[] =>
-  contents.map((item) => ({
-    ...item,
-    ...(item._links !== undefined ? { _links: { ...item._links } } : {}),
-  }));
 
 /**
  * 在所有注水数据被消费后，清理元数据状态。
@@ -204,12 +174,10 @@ const cleanupInitialHydrationStateIfEmpty = (): void => {
  * @returns void
  */
 const registerHydrationDirectory = (branch: string, entry: InitialContentDirectoryEntry): void => {
-  const normalizedPath = entry.path;
-  const key = makeDirectoryStoreKey(branch, normalizedPath);
-  const cloned = cloneGitHubContents(entry.contents);
-  const sanitized = filterAndNormalizeGitHubContents(cloned, {
+  const key = makeDirectoryStoreKey(branch, entry.path);
+  const sanitized = filterAndNormalizeGitHubContents(entry.contents, {
     excludeHidden: true,
-    excludeFiles: [...INITIAL_CONTENT_EXCLUDE_FILES],
+    excludeFiles: INITIAL_CONTENT_EXCLUDE_FILES,
   });
   initialDirectoryStore.set(key, sanitized);
 };
@@ -227,8 +195,13 @@ const registerHydrationFile = (branch: string, entry: InitialContentFileEntry): 
     return;
   }
 
+  const decodedContent = decodeInitialFileContent(entry);
+  if (decodedContent === null) {
+    return;
+  }
+
   const key = makeFileStoreKey(branch, normalizedPath);
-  initialFileStore.set(key, decodeInitialFileContent(entry));
+  initialFileStore.set(key, decodedContent);
 };
 
 /**
@@ -313,46 +286,37 @@ export function hydrateInitialContent(
     return;
   }
 
-  try {
-    initialDirectoryStore.clear();
-    initialFileStore.clear();
+  initialDirectoryStore.clear();
+  initialFileStore.clear();
 
-    const branch = payload.branch;
-    const repoOwner = payload.repo.owner;
-    const repoName = payload.repo.name;
-    allowReadmeHydration = payload.metadata?.["allowReadmeHydration"] === true;
+  const branch = payload.branch;
+  const repoOwner = payload.repo.owner;
+  const repoName = payload.repo.name;
+  allowReadmeHydration = payload.metadata?.["allowReadmeHydration"] === true;
 
-    initialHydrationMeta = {
-      branch,
-      repoOwner,
-      repoName,
-    };
+  initialHydrationMeta = {
+    branch,
+    repoOwner,
+    repoName,
+  };
 
-    payload.directories.forEach((directory) => {
-      registerHydrationDirectory(branch, directory);
-    });
+  payload.directories.forEach((directory) => {
+    registerHydrationDirectory(branch, directory);
+  });
 
-    payload.files.forEach((file) => {
-      registerHydrationFile(branch, file);
-    });
+  payload.files.forEach((file) => {
+    registerHydrationFile(branch, file);
+  });
 
-    if (initialDirectoryStore.size === 0 && initialFileStore.size === 0) {
-      initialHydrationMeta = null;
-      allowReadmeHydration = false;
-      return;
-    }
-
-    logger.debug("ContentHydration: 首屏注水数据已载入", {
-      branch,
-      directories: initialDirectoryStore.size,
-      files: initialFileStore.size,
-    });
-  } catch (unknownError) {
-    const cause = unknownError instanceof Error ? unknownError : new Error(String(unknownError));
-    logger.warn("ContentHydration: 首屏注水数据处理失败", cause);
-    initialDirectoryStore.clear();
-    initialFileStore.clear();
+  if (initialDirectoryStore.size === 0 && initialFileStore.size === 0) {
     initialHydrationMeta = null;
     allowReadmeHydration = false;
+    return;
   }
+
+  logger.debug("ContentHydration: 首屏注水数据已载入", {
+    branch,
+    directories: initialDirectoryStore.size,
+    files: initialFileStore.size,
+  });
 }

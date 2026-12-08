@@ -16,10 +16,6 @@ interface ReadmeFetchState {
 }
 
 const appendCacheBuster = (url: string, value: string): string => {
-  if (value.trim().length === 0) {
-    return url;
-  }
-
   const separator = url.includes("?") ? "&" : "?";
   return `${url}${separator}v=${encodeURIComponent(value)}`;
 };
@@ -65,7 +61,7 @@ export function useReadmeContent(
   const readmeDownloadUrl = readmeItem?.download_url ?? null;
   const readmeStorage = readmeItem?.staticStorage;
   const targetReadmeKey =
-    readmeItem !== undefined && readmePath.trim() !== ""
+    readmeItem !== undefined
       ? `${currentBranch}:${readmePath}:${readmeSha}:${readmeDownloadUrl ?? ""}`
       : null;
 
@@ -148,7 +144,7 @@ export function useReadmeContent(
     targetReadmeKey,
   ]);
 
-  if (readmeItem === undefined || targetReadmeKey === null) {
+  if (readmeItem === undefined) {
     return null;
   }
 

@@ -112,29 +112,24 @@ const encodePathSegments = (input: string): string =>
     .map((segment) => encodeURIComponent(segment))
     .join("/");
 
-function isNamedEntry(
-  value: unknown,
-): value is Record<string, unknown> & { name: string; type: string } {
+function isDirectoryEntry(value: unknown): value is {
+  name: string;
+  type: string;
+  path: string;
+  sha: string;
+  download_url?: unknown;
+} {
   if (typeof value !== "object" || value === null) {
     return false;
   }
+  const record = value as Record<string, unknown>;
   return (
-    "name" in value &&
-    typeof value.name === "string" &&
-    "type" in value &&
-    typeof value.type === "string"
+    typeof record["name"] === "string" &&
+    typeof record["type"] === "string" &&
+    typeof record["path"] === "string" &&
+    typeof record["sha"] === "string"
   );
 }
-
-const readString = (record: Record<string, unknown>, key: string): string => {
-  const value = record[key];
-  return typeof value === "string" ? value : "";
-};
-
-const readOptionalString = (record: Record<string, unknown>, key: string): string | null => {
-  const value = record[key];
-  return typeof value === "string" ? value : null;
-};
 
 const serializeJson = (
   value: JsonValue | InitialContentHydrationPayload | InitialContentManifest,
@@ -188,57 +183,67 @@ const run = async (): Promise<void> => {
     return;
   }
 
+  const contentsUrl = `https://api.github.com/repos/${owner}/${repo}/contents?ref=${encodeURIComponent(branch)}`;
+  let contents: unknown;
   try {
-    const contentsUrl = `https://api.github.com/repos/${owner}/${repo}/contents?ref=${encodeURIComponent(branch)}`;
-    const contents = await fetchJson<unknown>(contentsUrl);
+    contents = await fetchJson<unknown>(contentsUrl);
+  } catch (error) {
+    console.warn("[hydration] GitHub API fetch failed, writing null payload.", error);
+    await writeOutput(null);
+    return;
+  }
 
-    if (!Array.isArray(contents)) {
-      console.warn("[hydration] Unexpected contents response, writing null payload.");
-      await writeOutput(null);
-      return;
-    }
-
-    const { features } = resolvePublicAppConfig({ env: process.env, fileConfig });
-    const readmeItem = findDirectoryReadme(
-      contents.filter(isNamedEntry),
-      features.homepageFilter.allowedFileTypes,
+  if (!Array.isArray(contents)) {
+    console.warn(
+      "[hydration] Unexpected non-array contents response from GitHub API, writing null payload.",
     );
+    await writeOutput(null);
+    return;
+  }
 
-    let readmeContent: string | null = null;
-    let readmePath = "";
-    let readmeSha = "";
-    let readmeDownloadUrl: string | null = null;
+  const { features } = resolvePublicAppConfig({ env: process.env, fileConfig });
+  const readmeItem = findDirectoryReadme(
+    contents.filter(isDirectoryEntry),
+    features.homepageFilter.allowedFileTypes,
+  );
 
-    if (readmeItem) {
-      readmePath = readString(readmeItem, "path");
-      readmeSha = readString(readmeItem, "sha");
-      readmeDownloadUrl = readOptionalString(readmeItem, "download_url");
+  let readmeContent: string | null = null;
+  let readmePath = "";
+  let readmeSha = "";
+  let readmeDownloadUrl: string | null = null;
 
-      if (readmePath.length > 0) {
-        const readmeApiUrl = `https://api.github.com/repos/${owner}/${repo}/contents/${encodePathSegments(readmePath)}?ref=${encodeURIComponent(branch)}`;
-        try {
-          readmeContent = await fetchText(readmeApiUrl);
-        } catch (error) {
-          console.warn("[hydration] README fetch failed, skipping.", error);
-        }
+  if (readmeItem !== undefined) {
+    readmePath = readmeItem.path;
+    readmeSha = readmeItem.sha;
+    readmeDownloadUrl =
+      typeof readmeItem.download_url === "string" ? readmeItem.download_url : null;
+
+    if (readmePath.length > 0) {
+      const readmeApiUrl = `https://api.github.com/repos/${owner}/${repo}/contents/${encodePathSegments(readmePath)}?ref=${encodeURIComponent(branch)}`;
+      try {
+        readmeContent = await fetchText(readmeApiUrl);
+      } catch (error) {
+        console.warn("[hydration] README fetch failed, skipping.", error);
       }
     }
+  }
 
-    const payload: InitialContentHydrationPayload = {
-      version: 1,
-      generatedAt: "",
-      branch,
-      repo: {
-        owner,
-        name: repo,
+  const payload: InitialContentHydrationPayload = {
+    version: 1,
+    generatedAt: "",
+    branch,
+    repo: {
+      owner,
+      name: repo,
+    },
+    directories: [
+      {
+        path: "",
+        contents: contents as JsonValue[],
       },
-      directories: [
-        {
-          path: "",
-          contents: contents as JsonValue[],
-        },
-      ],
-      files: readmeContent
+    ],
+    files:
+      readmeContent !== null
         ? [
             {
               path: readmePath,
@@ -249,19 +254,18 @@ const run = async (): Promise<void> => {
             },
           ]
         : [],
-      metadata: {
-        allowReadmeHydration: true,
-        readmePath,
-        readmeSha,
-      },
-    };
+    metadata: {
+      allowReadmeHydration: true,
+      readmePath,
+      readmeSha,
+    },
+  };
 
-    await writeOutput(payload);
-    console.log("[hydration] Initial content generated.");
-  } catch (error) {
-    console.warn("[hydration] Generation failed, writing null payload.", error);
-    await writeOutput(null);
-  }
+  await writeOutput(payload);
+  console.log("[hydration] Initial content generated.");
 };
 
-void run();
+run().catch((error: unknown) => {
+  console.error("[hydration] Generation failed:", error);
+  process.exit(1);
+});
