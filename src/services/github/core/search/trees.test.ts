@@ -99,6 +99,52 @@ describe("getBranchTree", () => {
     ).toHaveLength(2);
   });
 
+  it("propagates an unsignaled tree request failure and allows a retry", async () => {
+    const error = new Error("Tree temporarily unavailable");
+    const tree = [{ path: "src/main.ts", type: "blob", sha: "blob-1" }];
+    const fetchTree = vi
+      .fn()
+      .mockRejectedValueOnce(error)
+      .mockResolvedValueOnce({ data: { tree } });
+    axiosGet.mockImplementation((url: string) =>
+      url.includes("action=getGitRef")
+        ? Promise.resolve({ data: { object: { sha: "commit-1" } } })
+        : fetchTree(),
+    );
+
+    await expect(getBranchTree("main")).rejects.toBe(error);
+    await expect(getBranchTree("main")).resolves.toEqual(tree);
+    expect(fetchTree).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps a request started before cache clearing out of the new cache", async () => {
+    const oldTree = [{ path: "src/old.ts", type: "blob", sha: "old" }];
+    const newTree = [{ path: "src/new.ts", type: "blob", sha: "new" }];
+    const started = Promise.withResolvers<void>();
+    const pending = Promise.withResolvers<{ data: { tree: typeof oldTree } }>();
+    const fetchTree = vi
+      .fn()
+      .mockImplementationOnce(() => {
+        started.resolve();
+        return pending.promise;
+      })
+      .mockResolvedValueOnce({ data: { tree: newTree } });
+    axiosGet.mockImplementation((url: string) =>
+      url.includes("action=getGitRef")
+        ? Promise.resolve({ data: { object: { sha: "commit-1" } } })
+        : fetchTree(),
+    );
+
+    const oldRequest = getBranchTree("main");
+    await started.promise;
+    clearBranchTreeCache();
+    pending.resolve({ data: { tree: oldTree } });
+
+    await expect(oldRequest).resolves.toEqual(oldTree);
+    await expect(getBranchTree("main")).resolves.toEqual(newTree);
+    expect(fetchTree).toHaveBeenCalledTimes(2);
+  });
+
   it("passes abort signals to server tree requests", async () => {
     const controller = new AbortController();
     let resolveStarted: (() => void) | null = null;

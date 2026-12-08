@@ -40,15 +40,20 @@ export interface BranchTreeListing {
 const TREE_CACHE_TTL = 5 * 60 * 1000;
 const TREE_CACHE_MAX_SIZE = 24;
 
-const branchTreeCache = new SmartCache<string, BranchTreeListing>({
-  maxSize: TREE_CACHE_MAX_SIZE,
-  ttl: TREE_CACHE_TTL,
-  ttlMode: "sliding",
-  cleanupThreshold: 0.75,
-  cleanupRatio: 0.25,
-});
+function createBranchTreeCache() {
+  return {
+    results: new SmartCache<string, BranchTreeListing>({
+      maxSize: TREE_CACHE_MAX_SIZE,
+      ttl: TREE_CACHE_TTL,
+      ttlMode: "sliding",
+      cleanupThreshold: 0.75,
+      cleanupRatio: 0.25,
+    }),
+    inFlight: new Map<string, Promise<BranchTreeListing | null>>(),
+  };
+}
 
-const inFlightTreeRequests = new Map<string, Promise<BranchTreeListing | null>>();
+let branchTreeCache = createBranchTreeCache();
 
 function normalizeSha(value: string | undefined): string | null {
   const normalized = value?.trim();
@@ -109,8 +114,8 @@ function getTreeCacheKey(branch: string, branchHeadSha: string | null): string {
 }
 
 export function clearBranchTreeCache(): void {
-  branchTreeCache.clear();
-  inFlightTreeRequests.clear();
+  // Requests already running keep writing to the cache they started with.
+  branchTreeCache = createBranchTreeCache();
 }
 
 export async function getBranchTreeListing(
@@ -127,6 +132,7 @@ export async function getBranchTreeListing(
     return tree === null ? null : { tree, truncated: false };
   }
 
+  const { results, inFlight } = branchTreeCache;
   let branchHeadSha: string | null = null;
   try {
     branchHeadSha = await resolveBranchHeadSha(normalizedBranch, signal);
@@ -138,14 +144,14 @@ export async function getBranchTreeListing(
   }
 
   const cacheKey = getTreeCacheKey(normalizedBranch, branchHeadSha);
-  const cached = branchTreeCache.get(cacheKey);
+  const cached = results.get(cacheKey);
   if (cached !== null) {
     throwIfAborted(signal);
     return cached;
   }
 
   if (signal === undefined) {
-    const inFlightRequest = inFlightTreeRequests.get(cacheKey);
+    const inFlightRequest = inFlight.get(cacheKey);
     if (inFlightRequest !== undefined) {
       return inFlightRequest;
     }
@@ -156,7 +162,7 @@ export async function getBranchTreeListing(
       throwIfAborted(signal);
       // 仅缓存有效结果；malformed 响应（无 tree 数组）不缓存，避免暂时性故障被持久化为空搜索
       if (tree !== null) {
-        branchTreeCache.set(cacheKey, tree);
+        results.set(cacheKey, tree);
       }
       return tree;
     })
@@ -167,16 +173,15 @@ export async function getBranchTreeListing(
       throw error;
     });
 
-  if (signal === undefined) {
-    inFlightTreeRequests.set(
-      cacheKey,
-      request.finally(() => {
-        inFlightTreeRequests.delete(cacheKey);
-      }),
-    );
+  if (signal !== undefined) {
+    return request;
   }
 
-  return request;
+  const sharedRequest = request.finally(() => {
+    inFlight.delete(cacheKey);
+  });
+  inFlight.set(cacheKey, sharedRequest);
+  return sharedRequest;
 }
 
 export async function getBranchTree(
