@@ -25,13 +25,11 @@ export interface ImageToolbarProps {
   handleRotateLeft: () => void;
   handleRotateRight: () => void;
   toggleFullScreen: () => void;
-  handleClosePreview: () => void;
-  setError?: React.Dispatch<React.SetStateAction<boolean>>;
 }
 
 export interface ImagePreviewContentProps {
   imageUrl: string;
-  fileName?: string | undefined;
+  fileName: string;
   rotation: number;
   loading: boolean;
   error: boolean;
@@ -40,7 +38,12 @@ export interface ImagePreviewContentProps {
   imgRef: React.RefObject<HTMLImageElement | null>;
   className?: string | undefined;
   style?: React.CSSProperties | undefined;
-  toolbarProps: ImageToolbarProps;
+  toolbarProps: Omit<
+    ImageToolbarProps,
+    "error" | "isSmallScreen" | "zoomIn" | "zoomOut" | "resetTransform"
+  >;
+  onClose: () => void;
+  onRetry: () => void;
   onLoad: () => void;
   onError: () => void;
   onTransformed: (scale: number) => void;
@@ -48,8 +51,8 @@ export interface ImagePreviewContentProps {
   hasNext?: boolean;
   onPrevious?: (() => void) | undefined;
   onNext?: (() => void) | undefined;
-  initialAspectRatio?: number | null;
-  onAspectRatioChange?: (aspectRatio: number) => void;
+  initialAspectRatio: number | null;
+  onAspectRatioChange: (aspectRatio: number) => void;
 }
 
 export interface UseImagePreviewReturn {
@@ -67,7 +70,6 @@ export interface UseImagePreviewReturn {
   handleImageLoad: () => void;
   handleImageError: () => void;
   handleTransformed: (scale: number) => void;
-  setError: React.Dispatch<React.SetStateAction<boolean>>;
-  resetLoadingState: () => void;
-  resetStateForCachedImage: () => void;
+  clearImageError: () => void;
+  resetImage: (isLoading: boolean) => void;
 }

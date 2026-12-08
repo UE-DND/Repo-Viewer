@@ -5,8 +5,8 @@ interface UseKeyboardNavigationOptions {
   hasError: boolean;
   hasPrevious: boolean;
   hasNext: boolean;
-  onPrevious?: () => void;
-  onNext?: () => void;
+  onPrevious: (() => void) | undefined;
+  onNext: (() => void) | undefined;
 }
 
 /**

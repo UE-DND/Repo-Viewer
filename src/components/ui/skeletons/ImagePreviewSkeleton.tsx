@@ -46,14 +46,8 @@ export const ImagePreviewSkeleton: React.FC<ImagePreviewSkeletonProps> = ({
 
   const fallbackWidth = isSmallScreen ? "88%" : "60%";
   const fallbackHeight = isSmallScreen ? "54%" : "60%";
-  const resolvedWidth =
-    typeof targetWidth === "number" && targetWidth > 0 ? Math.round(targetWidth) : fallbackWidth;
-  const resolvedHeight =
-    typeof targetHeight === "number" && targetHeight > 0
-      ? Math.round(targetHeight)
-      : fallbackHeight;
-  const normalizedAspectRatio =
-    typeof aspectRatio === "number" && aspectRatio > 0 ? aspectRatio : undefined;
+  const resolvedWidth = targetWidth === undefined ? fallbackWidth : Math.round(targetWidth);
+  const resolvedHeight = targetHeight === undefined ? fallbackHeight : Math.round(targetHeight);
 
   return (
     <Box
@@ -93,7 +87,7 @@ export const ImagePreviewSkeleton: React.FC<ImagePreviewSkeletonProps> = ({
             ...skeletonStyles,
             maxWidth: "100%",
             maxHeight: "100%",
-            aspectRatio: normalizedAspectRatio?.toString(),
+            aspectRatio: aspectRatio?.toString(),
           }}
         />
       </Box>

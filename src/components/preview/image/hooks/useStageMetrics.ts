@@ -1,7 +1,5 @@
 import { useMemo } from "react";
 
-const DEFAULT_ASPECT_RATIO = 16 / 9;
-
 interface ContainerSize {
   width: number;
   height: number;
@@ -35,19 +33,11 @@ export function useStageMetrics({
       return null;
     }
 
-    const widthPadding = isSmallScreen ? 0.94 : 0.9;
-    const heightPadding = isSmallScreen ? 0.94 : 0.9;
-
-    const availableWidth = containerSize.width * widthPadding;
-    const availableHeight = containerSize.height * heightPadding;
-
-    if (availableWidth <= 0 || availableHeight <= 0) {
-      return null;
-    }
-
-    const aspectRatio = dominantAspectRatio > 0 ? dominantAspectRatio : DEFAULT_ASPECT_RATIO;
-    const width = Math.min(availableWidth, availableHeight * aspectRatio);
-    const height = width / aspectRatio;
+    const insetScale = isSmallScreen ? 0.94 : 0.9;
+    const availableWidth = containerSize.width * insetScale;
+    const availableHeight = containerSize.height * insetScale;
+    const width = Math.min(availableWidth, availableHeight * dominantAspectRatio);
+    const height = width / dominantAspectRatio;
 
     return {
       width,

@@ -19,10 +19,9 @@ export const useImagePreview = ({
   });
 
   const imgRef = useRef<HTMLImageElement>(null);
-  const observerRef = useRef<IntersectionObserver | null>(null);
-
   useEffect(() => {
-    if (!lazyLoad || typeof IntersectionObserver === "undefined") {
+    const image = imgRef.current;
+    if (!lazyLoad || typeof IntersectionObserver === "undefined" || image === null) {
       return;
     }
 
@@ -31,24 +30,16 @@ export const useImagePreview = ({
         const isIntersecting = entries[0]?.isIntersecting ?? false;
         if (isIntersecting) {
           setShouldLoad(true);
-          const image = imgRef.current;
-          if (image !== null) {
-            observer.unobserve(image);
-          }
+          observer.unobserve(image);
         }
       },
       { root: null, rootMargin: "100px", threshold: 0.1 },
     );
 
-    observerRef.current = observer;
-    const image = imgRef.current;
-    if (image !== null) {
-      observer.observe(image);
-    }
+    observer.observe(image);
 
     return () => {
       observer.disconnect();
-      observerRef.current = null;
     };
   }, [lazyLoad]);
 
@@ -73,9 +64,7 @@ export const useImagePreview = ({
       if (fullScreenMode) {
         setFullScreenMode(false);
       }
-      if (typeof onClose === "function") {
-        onClose();
-      }
+      onClose?.();
     },
     handleImageLoad: () => {
       setLoading(false);
@@ -87,15 +76,11 @@ export const useImagePreview = ({
     handleTransformed: (newScale: number) => {
       setScale(newScale);
     },
-    setError,
-    resetLoadingState: () => {
-      setLoading(true);
+    clearImageError: () => {
       setError(false);
-      setRotation(0);
-      setScale(1);
     },
-    resetStateForCachedImage: () => {
-      setLoading(false);
+    resetImage: (isLoading) => {
+      setLoading(isLoading);
       setError(false);
       setRotation(0);
       setScale(1);

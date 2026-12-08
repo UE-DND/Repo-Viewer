@@ -69,19 +69,16 @@ const FilePreview: React.FC<FilePreviewProps> = (props) => {
 
   if (mode === "overlay") {
     const { hasPreviousImage, hasNextImage, onPreviousImage, onNextImage } = props;
-    const imageUrl =
-      previewState.previewingImageItem !== null && typeof previewState.imagePreviewUrl === "string"
-        ? previewState.imagePreviewUrl
-        : null;
+    const { previewingImageItem, imagePreviewUrl } = previewState;
 
-    if (previewState.previewingImageItem === null || imageUrl === null) {
+    if (previewingImageItem === null || imagePreviewUrl === null) {
       return null;
     }
 
     return (
       <LazyImagePreview
-        imageUrl={imageUrl}
-        fileName={previewState.previewingImageItem.name}
+        imageUrl={imagePreviewUrl}
+        fileName={previewingImageItem.name}
         isFullScreen={true}
         onClose={onClose}
         lazyLoad={false}

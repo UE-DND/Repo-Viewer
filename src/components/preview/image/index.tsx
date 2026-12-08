@@ -4,7 +4,7 @@ import FullScreenPreview from "@/components/file/FullScreenPreview";
 import { useStaticSvgImageUrl } from "@/hooks/useStaticSvgImageUrl";
 import ImagePreviewContent from "./ImagePreviewContent";
 import { useImagePreview } from "./hooks/useImagePreview";
-import type { ImagePreviewProps, ImageToolbarProps } from "./types";
+import type { ImagePreviewContentProps, ImagePreviewProps } from "./types";
 
 const ImagePreview: React.FC<ImagePreviewProps> = ({
   imageUrl: sourceUrl,
@@ -21,8 +21,7 @@ const ImagePreview: React.FC<ImagePreviewProps> = ({
 }) => {
   const theme = useTheme();
   const isSmallScreen = useMediaQuery(theme.breakpoints.down("sm"));
-  const displayFileName =
-    typeof fileName === "string" && fileName.trim().length > 0 ? fileName : "未知文件";
+  const displayFileName = fileName?.trim() ? fileName : "未知文件";
   const image = useStaticSvgImageUrl(sourceUrl);
   const imageUrl = image.src ?? "";
   const prevImageUrlRef = useRef(imageUrl);
@@ -43,9 +42,8 @@ const ImagePreview: React.FC<ImagePreviewProps> = ({
     handleImageLoad,
     handleImageError,
     handleTransformed,
-    setError,
-    resetLoadingState,
-    resetStateForCachedImage,
+    clearImageError,
+    resetImage,
   } = useImagePreview({ isFullScreen, lazyLoad, onClose });
 
   useEffect(() => {
@@ -54,31 +52,12 @@ const ImagePreview: React.FC<ImagePreviewProps> = ({
       if (imageUrl !== "") {
         testImg.src = imageUrl;
       }
-      if (testImg.complete && testImg.naturalHeight !== 0) {
-        resetStateForCachedImage();
-      } else {
-        resetLoadingState();
-      }
+      resetImage(!testImg.complete || testImg.naturalHeight === 0);
       prevImageUrlRef.current = imageUrl;
     }
-  }, [imageUrl, resetLoadingState, resetStateForCachedImage]);
+  }, [imageUrl, resetImage]);
 
-  // zoomIn/Out/reset are overridden by TransformWrapper children in ImagePreviewContent
-  const toolbarProps: ImageToolbarProps = {
-    error: error || image.failed,
-    scale,
-    isSmallScreen,
-    fullScreenMode,
-    zoomIn: () => undefined,
-    zoomOut: () => undefined,
-    resetTransform: () => undefined,
-    handleRotateLeft,
-    handleRotateRight,
-    toggleFullScreen,
-    handleClosePreview,
-  };
-
-  const previewContentProps = {
+  const previewContentProps: ImagePreviewContentProps = {
     imageUrl,
     fileName: displayFileName,
     rotation,
@@ -90,14 +69,20 @@ const ImagePreview: React.FC<ImagePreviewProps> = ({
     className,
     style,
     toolbarProps: {
-      ...toolbarProps,
-      setError: (hasError: React.SetStateAction<boolean>) => {
-        if (hasError === false && image.isStaticSvg) {
-          image.retry();
-          resetLoadingState();
-        }
-        setError(hasError);
-      },
+      scale,
+      fullScreenMode,
+      handleRotateLeft,
+      handleRotateRight,
+      toggleFullScreen,
+    },
+    onClose: handleClosePreview,
+    onRetry: () => {
+      if (image.isStaticSvg) {
+        image.retry();
+        resetImage(true);
+      } else {
+        clearImageError();
+      }
     },
     onLoad: handleImageLoad,
     onError: handleImageError,
@@ -107,11 +92,7 @@ const ImagePreview: React.FC<ImagePreviewProps> = ({
     onPrevious,
     onNext,
     initialAspectRatio: lastKnownAspectRatio,
-    onAspectRatioChange: (ratio: number) => {
-      if (Number.isFinite(ratio) && ratio > 0) {
-        setLastKnownAspectRatio(ratio);
-      }
-    },
+    onAspectRatioChange: setLastKnownAspectRatio,
   };
 
   if (fullScreenMode) {

@@ -9,15 +9,15 @@ const getBucketKey = (value: number): number => Number(value.toFixed(ROUND_RATIO
 
 interface UseAspectRatioTrackerOptions {
   imageUrl: string;
-  imgRef?: RefObject<HTMLImageElement | null> | null;
+  imgRef: RefObject<HTMLImageElement | null>;
   onLoad: () => void;
-  initialAspectRatio?: number | null;
-  onAspectRatioChange?: (ratio: number) => void;
+  initialAspectRatio: number | null;
+  onAspectRatioChange: (ratio: number) => void;
 }
 
 interface UseAspectRatioTrackerReturn {
   dominantAspectRatio: number;
-  processAspectRatioFromImage: (img: HTMLImageElement | null) => void;
+  processAspectRatioFromImage: (img: HTMLImageElement) => void;
   handleImageRef: (img: HTMLImageElement | null) => void;
 }
 
@@ -33,11 +33,9 @@ export function useAspectRatioTracker({
   initialAspectRatio,
   onAspectRatioChange,
 }: UseAspectRatioTrackerOptions): UseAspectRatioTrackerReturn {
-  const internalImgRef = useRef<HTMLImageElement | null>(null);
-
   const resolvedInitialAspectRatio = useMemo(() => {
     if (
-      typeof initialAspectRatio === "number" &&
+      initialAspectRatio !== null &&
       Number.isFinite(initialAspectRatio) &&
       initialAspectRatio > 0
     ) {
@@ -57,10 +55,6 @@ export function useAspectRatioTracker({
   );
 
   const addAspectRatioSample = React.useCallback((ratio: number): void => {
-    if (!Number.isFinite(ratio) || ratio <= 0) {
-      return;
-    }
-
     const normalized = Number(ratio.toFixed(4));
     const bucketKey = getBucketKey(normalized);
 
@@ -81,11 +75,10 @@ export function useAspectRatioTracker({
     }
     ratioSamplesRef.current = samples;
 
-    const existingCount = ratioBucketsRef.current.get(bucketKey) ?? 0;
-    ratioBucketsRef.current.set(bucketKey, existingCount + 1);
-
+    const sampleCount = (ratioBucketsRef.current.get(bucketKey) ?? 0) + 1;
+    ratioBucketsRef.current.set(bucketKey, sampleCount);
     let dominantBucket = bucketKey;
-    let dominantCount = ratioBucketsRef.current.get(bucketKey) ?? 1;
+    let dominantCount = sampleCount;
 
     ratioBucketsRef.current.forEach((count, key) => {
       if (count > dominantCount) {
@@ -104,10 +97,9 @@ export function useAspectRatioTracker({
       (sample) => getBucketKey(sample) === dominantBucket,
     );
     const averageDominantRatio =
-      dominantSamples.reduce((sum, sample) => sum + sample, 0) /
-      (dominantSamples.length > 0 ? dominantSamples.length : 1);
+      dominantSamples.reduce((sum, sample) => sum + sample, 0) / dominantSamples.length;
 
-    if (Number.isFinite(averageDominantRatio) && averageDominantRatio > 0) {
+    if (averageDominantRatio > 0) {
       setDominantAspectRatio((prev) =>
         Math.abs(prev - averageDominantRatio) < 0.0001 ? prev : averageDominantRatio,
       );
@@ -115,11 +107,7 @@ export function useAspectRatioTracker({
   }, []);
 
   const processAspectRatioFromImage = React.useCallback(
-    (img: HTMLImageElement | null): void => {
-      if (img === null) {
-        return;
-      }
-
+    (img: HTMLImageElement): void => {
       const src = img.currentSrc !== "" ? img.currentSrc : img.src;
       if (src === "") {
         return;
@@ -144,11 +132,7 @@ export function useAspectRatioTracker({
   // 保持 ref 回调身份稳定，避免 React 在切换图片时额外触发 ref 清理/重绑。
   const handleImageRef = React.useCallback(
     (img: HTMLImageElement | null): void => {
-      if (imgRef !== null && imgRef !== undefined) {
-        imgRef.current = img;
-      }
-
-      internalImgRef.current = img;
+      imgRef.current = img;
 
       if (img !== null) {
         delete img.dataset["rvAspectProcessed"];
@@ -165,18 +149,15 @@ export function useAspectRatioTracker({
   // 图片 URL 改变时重置处理状态
   useEffect(() => {
     lastProcessedImageRef.current = null;
-    const currentImage = internalImgRef.current;
+    const currentImage = imgRef.current;
     if (currentImage !== null) {
       delete currentImage.dataset["rvAspectProcessed"];
     }
-  }, [imageUrl]);
+  }, [imageUrl, imgRef]);
 
   // 通知宽高比变化
   useEffect(() => {
-    if (
-      typeof onAspectRatioChange === "function" &&
-      Math.abs(previousNotifiedRatioRef.current - dominantAspectRatio) >= 0.0001
-    ) {
+    if (Math.abs(previousNotifiedRatioRef.current - dominantAspectRatio) >= 0.0001) {
       previousNotifiedRatioRef.current = dominantAspectRatio;
       onAspectRatioChange(dominantAspectRatio);
     }

@@ -1,8 +1,7 @@
 import { useState } from "react";
-import type { MouseEvent, RefObject } from "react";
+import type { MouseEvent } from "react";
 
 interface UseDesktopNavigationOptions {
-  containerRef: RefObject<HTMLDivElement | null>;
   isSmallScreen: boolean;
   hasError: boolean;
   loading: boolean;
@@ -22,7 +21,6 @@ interface UseDesktopNavigationReturn {
  * 处理桌面端鼠标悬停导航按钮显示逻辑
  */
 export function useDesktopNavigation({
-  containerRef,
   isSmallScreen,
   hasError,
   loading,
@@ -37,12 +35,7 @@ export function useDesktopNavigation({
       return;
     }
 
-    const container = containerRef.current;
-    if (container === null) {
-      return;
-    }
-
-    const rect = container.getBoundingClientRect();
+    const rect = e.currentTarget.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const width = rect.width;
     const threshold = 150; // 导航区域宽度

@@ -25,16 +25,18 @@ import { useI18n } from "@/contexts/I18nContext";
  */
 const ImagePreviewContent: React.FC<ImagePreviewContentProps> = ({
   imageUrl,
-  fileName,
+  fileName: displayFileName,
   rotation,
   loading,
-  error,
+  error: hasError,
   shouldLoad,
   isSmallScreen,
   imgRef,
   className,
   style,
   toolbarProps,
+  onClose,
+  onRetry,
   onLoad,
   onError,
   onTransformed,
@@ -53,8 +55,8 @@ const ImagePreviewContent: React.FC<ImagePreviewContentProps> = ({
       imageUrl,
       imgRef,
       onLoad,
-      ...(typeof initialAspectRatio === "number" ? { initialAspectRatio } : {}),
-      ...(onAspectRatioChange !== undefined ? { onAspectRatioChange } : {}),
+      initialAspectRatio,
+      onAspectRatioChange,
     });
   const stageMetrics = useStageMetrics({ containerSize, dominantAspectRatio, isSmallScreen });
   const stageWidth = stageMetrics?.width ?? null;
@@ -62,12 +64,6 @@ const ImagePreviewContent: React.FC<ImagePreviewContentProps> = ({
   const stageMaxWidth = stageMetrics?.availableWidth ?? null;
   const stageMaxHeight = stageMetrics?.availableHeight ?? null;
   const currentScale = toolbarProps.scale;
-
-  const normalizedFileName =
-    typeof fileName === "string" && fileName.trim().length > 0 ? fileName : undefined;
-  const displayFileName = normalizedFileName ?? "未知文件";
-  const altText = normalizedFileName ?? "图片预览";
-  const hasError = error;
 
   const { dragOffset, isDragging, handleTouchStart, handleTouchMove, handleTouchEnd } =
     useTouchNavigation({
@@ -78,13 +74,12 @@ const ImagePreviewContent: React.FC<ImagePreviewContentProps> = ({
       hasPrevious,
       hasNext,
       imageUrl,
-      ...(onPrevious !== undefined ? { onPrevious } : {}),
-      ...(onNext !== undefined ? { onNext } : {}),
+      onPrevious,
+      onNext,
     });
 
   const { activeNavSide, handleContainerMouseMove, handleContainerMouseLeave } =
     useDesktopNavigation({
-      containerRef,
       isSmallScreen,
       hasError,
       loading,
@@ -102,8 +97,8 @@ const ImagePreviewContent: React.FC<ImagePreviewContentProps> = ({
     hasError,
     hasPrevious,
     hasNext,
-    ...(onPrevious !== undefined ? { onPrevious } : {}),
-    ...(onNext !== undefined ? { onNext } : {}),
+    onPrevious,
+    onNext,
   });
 
   const transformControlsRef = useRef<{
@@ -113,9 +108,9 @@ const ImagePreviewContent: React.FC<ImagePreviewContentProps> = ({
   } | null>(null);
 
   const rotationTransform = `rotate(${String(rotation)}deg)`;
-  const containerClassName = [className, "image-preview-container"]
-    .filter((value): value is string => typeof value === "string" && value.trim().length > 0)
-    .join(" ");
+  const containerClassName = className?.trim()
+    ? `${className} image-preview-container`
+    : "image-preview-container";
 
   return (
     <Box
@@ -135,7 +130,7 @@ const ImagePreviewContent: React.FC<ImagePreviewContentProps> = ({
           ? { "--rv-image-preview-stage-height": `${stageHeight.toString()}px` }
           : {}),
       }}
-      className={containerClassName.length > 0 ? containerClassName : "image-preview-container"}
+      className={containerClassName}
       style={style}
     >
       {/* 屏幕阅读器状态提示区域 */}
@@ -185,7 +180,7 @@ const ImagePreviewContent: React.FC<ImagePreviewContentProps> = ({
           {displayFileName}
         </Typography>
         <PreviewCloseButton
-          onClick={toolbarProps.handleClosePreview}
+          onClick={onClose}
           isSmallScreen={isSmallScreen}
           ariaLabel={t("ui.image.close")}
           tooltip={t("ui.breadcrumb.back.tooltip.closePreview")}
@@ -250,11 +245,7 @@ const ImagePreviewContent: React.FC<ImagePreviewContentProps> = ({
               图像加载失败
             </Typography>
             <IconButton
-              onClick={() => {
-                if (typeof toolbarProps.setError === "function") {
-                  toolbarProps.setError(false);
-                }
-              }}
+              onClick={onRetry}
               color="primary"
               sx={{
                 bgcolor: alpha(theme.palette.primary.main, 0.1),
@@ -342,7 +333,7 @@ const ImagePreviewContent: React.FC<ImagePreviewContentProps> = ({
                       <img
                         ref={handleImageRef}
                         src={shouldLoad && imageUrl !== "" ? imageUrl : undefined}
-                        alt={altText}
+                        alt={displayFileName}
                         className="loaded"
                         style={{
                           width: "100%",
@@ -363,7 +354,7 @@ const ImagePreviewContent: React.FC<ImagePreviewContentProps> = ({
                     <img
                       ref={handleImageRef}
                       src={shouldLoad && imageUrl !== "" ? imageUrl : undefined}
-                      alt={altText}
+                      alt={displayFileName}
                       style={{
                         display: "none",
                       }}
@@ -479,6 +470,8 @@ const ImagePreviewContent: React.FC<ImagePreviewContentProps> = ({
 
       <ImageToolbar
         {...toolbarProps}
+        error={hasError}
+        isSmallScreen={isSmallScreen}
         zoomIn={() => {
           transformControlsRef.current?.zoomIn();
         }}

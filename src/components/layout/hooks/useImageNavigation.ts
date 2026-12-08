@@ -8,7 +8,6 @@ interface UseImageNavigationOptions {
 }
 
 interface UseImageNavigationReturn {
-  currentImageIndex: number;
   hasPrevious: boolean;
   hasNext: boolean;
   handlePreviousImage: () => void;
@@ -33,36 +32,24 @@ export function useImageNavigation({
     return imageFiles.findIndex((item) => item.path === currentPreviewingImage.path);
   }, [imageFiles, currentPreviewingImage]);
 
-  // 判断是否有上一张
-  const hasPrevious = currentImageIndex > 0;
+  const previousImage = imageFiles[currentImageIndex - 1];
+  const nextImage = currentImageIndex >= 0 ? imageFiles[currentImageIndex + 1] : undefined;
 
-  // 判断是否有下一张
-  const hasNext = currentImageIndex >= 0 && currentImageIndex < imageFiles.length - 1;
-
-  // 处理切换到上一张图片
   const handlePreviousImage = () => {
-    if (currentImageIndex > 0) {
-      const previousImage = imageFiles[currentImageIndex - 1];
-      if (previousImage !== undefined) {
-        void onSelectFile(previousImage);
-      }
+    if (previousImage !== undefined) {
+      void onSelectFile(previousImage);
     }
   };
 
-  // 处理切换到下一张图片
   const handleNextImage = () => {
-    if (currentImageIndex >= 0 && currentImageIndex < imageFiles.length - 1) {
-      const nextImage = imageFiles[currentImageIndex + 1];
-      if (nextImage !== undefined) {
-        void onSelectFile(nextImage);
-      }
+    if (nextImage !== undefined) {
+      void onSelectFile(nextImage);
     }
   };
 
   return {
-    currentImageIndex,
-    hasPrevious,
-    hasNext,
+    hasPrevious: previousImage !== undefined,
+    hasNext: nextImage !== undefined,
     handlePreviousImage,
     handleNextImage,
   };

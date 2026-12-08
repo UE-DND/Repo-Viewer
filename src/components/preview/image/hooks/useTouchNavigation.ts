@@ -37,8 +37,8 @@ interface UseTouchNavigationOptions {
   hasPrevious: boolean;
   hasNext: boolean;
   imageUrl: string;
-  onPrevious?: () => void;
-  onNext?: () => void;
+  onPrevious: (() => void) | undefined;
+  onNext: (() => void) | undefined;
 }
 
 interface UseTouchNavigationReturn {
@@ -70,6 +70,7 @@ export function useTouchNavigation({
     dragOffset: 0,
     isDragging: false,
   });
+  const isNavigationEnabled = isSmallScreen && currentScale === 1 && !hasError && !loading;
 
   // 图片切换时重置移动端拖动状态
   useEffect(() => {
@@ -84,7 +85,7 @@ export function useTouchNavigation({
 
   const handleTouchStart = (e: TouchEvent): void => {
     // 只在移动端、未放大、且未加载错误时启用
-    if (!isSmallScreen || currentScale !== 1 || hasError || loading) {
+    if (!isNavigationEnabled) {
       return;
     }
 
@@ -102,13 +103,7 @@ export function useTouchNavigation({
   };
 
   const handleTouchMove = (e: TouchEvent): void => {
-    if (
-      touchState.touchStart === null ||
-      !isSmallScreen ||
-      currentScale !== 1 ||
-      hasError ||
-      loading
-    ) {
+    if (touchState.touchStart === null || !isNavigationEnabled) {
       return;
     }
 
@@ -140,13 +135,7 @@ export function useTouchNavigation({
   };
 
   const handleTouchEnd = (): void => {
-    if (
-      touchState.touchStart === null ||
-      !isSmallScreen ||
-      currentScale !== 1 ||
-      hasError ||
-      loading
-    ) {
+    if (touchState.touchStart === null || !isNavigationEnabled) {
       dispatch({ type: "RESET" });
       return;
     }
