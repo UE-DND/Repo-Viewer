@@ -82,6 +82,15 @@ describe("Translator", () => {
     expect(t.translate("item", { count: 1 })).toBe("1 items");
   });
 
+  it("does not fall back to .other when count is not provided", () => {
+    const t = new Translator("en-US", {
+      item: {
+        other: "@@count@@ items",
+      },
+    });
+    expect(t.translate("item")).toBe("**item**");
+  });
+
   it("exhibits inconsistent number formatting for non-count arguments when count is present vs absent", () => {
     const t = new Translator("en-US", {
       metrics: "File ID: @@fileId@@ (Total: @@count@@)",

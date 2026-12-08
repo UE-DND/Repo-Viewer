@@ -102,24 +102,24 @@ class Translator implements ITranslator {
    * 支持插值和复数形式
    */
   translate(key: string, options: InterpolationOptions = {}): string {
-    let internalKey = key;
     const { count } = options;
 
-    // 处理复数形式
     if (count !== undefined && !Number.isNaN(count)) {
-      internalKey = getPlural(count, key, this.locale);
+      const pluralKey = getPlural(count, key, this.locale);
+      const pluralValue =
+        this.translationMap.get(pluralKey) ??
+        (pluralKey !== key ? this.translationMap.get(key) : undefined) ??
+        this.translationMap.get(`${key}.other`);
+
+      return pluralValue !== undefined
+        ? interpolateString(key, pluralValue, options, this.onMissingInterpolationFn, this.locale)
+        : this.onMissingKeyFn(pluralKey);
     }
 
-    // 复数键缺失时：原键 → .other → .one
-    const keyValue =
-      this.translationMap.get(internalKey) ??
-      (internalKey !== key ? this.translationMap.get(key) : undefined) ??
-      this.translationMap.get(`${key}.other`) ??
-      this.translationMap.get(`${key}.one`);
-
+    const keyValue = this.translationMap.get(key);
     return keyValue !== undefined
       ? interpolateString(key, keyValue, options, this.onMissingInterpolationFn, this.locale)
-      : this.onMissingKeyFn(internalKey);
+      : this.onMissingKeyFn(key);
   }
 }
 
