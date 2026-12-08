@@ -83,14 +83,13 @@ async function initializeCache(): Promise<void> {
     cacheAvailable = true;
     logger.info("ContentCache: 缓存系统初始化完成");
   } catch (unknownError) {
-    const cause = unknownError instanceof Error ? unknownError : new Error(String(unknownError));
     logger.warn(
       `ContentCache: 缓存系统初始化失败（尝试 ${initializationAttempts.toString()}/${MAX_INIT_ATTEMPTS.toString()}），使用内存降级缓存`,
-      cause,
+      unknownError,
     );
 
     if (import.meta.env.DEV) {
-      logger.error("缓存初始化失败详情:", cause);
+      logger.error("缓存初始化失败详情:", unknownError);
       logger.info("建议：检查浏览器的 IndexedDB 和 LocalStorage 权限设置");
     }
   }
@@ -104,12 +103,12 @@ async function initializeCache(): Promise<void> {
  */
 export async function getCachedDirectoryContents(
   cacheKey: string,
-): Promise<GitHubContent[] | null | undefined> {
+): Promise<GitHubContent[] | null> {
   if (cacheAvailable) {
     const contentCache = CacheManager.getContentCache();
-    return (await contentCache.get(cacheKey)) as GitHubContent[] | null | undefined;
+    return ((await contentCache.get(cacheKey)) as GitHubContent[] | undefined) ?? null;
   }
-  return fallbackCache.get(cacheKey) as GitHubContent[] | null | undefined;
+  return (fallbackCache.get(cacheKey) as GitHubContent[] | null) ?? null;
 }
 
 /**
@@ -118,12 +117,12 @@ export async function getCachedDirectoryContents(
  * @param cacheKey - 文件缓存键
  * @returns 文件内容或空值
  */
-export async function getCachedFileContent(cacheKey: string): Promise<string | null | undefined> {
+export async function getCachedFileContent(cacheKey: string): Promise<string | null> {
   if (cacheAvailable) {
     const fileCache = CacheManager.getFileCache();
-    return (await fileCache.get(cacheKey)) as string | null | undefined;
+    return ((await fileCache.get(cacheKey)) as string | undefined) ?? null;
   }
-  return fallbackCache.get(cacheKey) as string | null | undefined;
+  return (fallbackCache.get(cacheKey) as string | null) ?? null;
 }
 
 /**

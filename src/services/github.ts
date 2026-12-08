@@ -9,6 +9,7 @@ import axios from "axios";
 import { getGithubConfig, isStaticDataMode } from "@/config";
 
 import * as ContentServiceModule from "./github/core/content/service";
+import { hydrateInitialContent } from "./github/core/content/hydrationStore";
 import { staticDataProvider } from "./github/providers";
 import type { RepoMetadata } from "./github/providers";
 import {
@@ -20,22 +21,6 @@ import {
 
 type SearchServiceModule = typeof import("./github/core/search");
 type ClearCachesModule = typeof import("./github/cache/clearCaches");
-
-const loadSearchService = (() => {
-  let modulePromise: Promise<SearchServiceModule> | null = null;
-  return (): Promise<SearchServiceModule> => {
-    modulePromise ??= import("./github/core/search");
-    return modulePromise;
-  };
-})();
-
-const loadClearCaches = (() => {
-  let modulePromise: Promise<ClearCachesModule> | null = null;
-  return (): Promise<ClearCachesModule> => {
-    modulePromise ??= import("./github/cache/clearCaches");
-    return modulePromise;
-  };
-})();
 
 interface ServerRepoConfigResponse {
   status?: "success" | "error";
@@ -51,33 +36,21 @@ async function getRepoInfo(): Promise<RepoMetadata> {
     return staticDataProvider.getRepoInfo();
   }
 
-  const fallback = getGithubConfig();
-  try {
-    const response = await axios.get<ServerRepoConfigResponse>("/api/github?action=getConfig");
-    if (response.data.status === "success") {
-      const { repoOwner, repoName, repoBranch } = response.data.data ?? {};
-      if (
-        typeof repoOwner === "string" &&
-        repoOwner.length > 0 &&
-        typeof repoName === "string" &&
-        repoName.length > 0
-      ) {
-        return {
-          repoOwner,
-          repoName,
-          repoBranch:
-            typeof repoBranch === "string" && repoBranch !== "" ? repoBranch : fallback.repoBranch,
-        };
-      }
-    }
-  } catch {
-    // 回退到构建期环境变量配置
+  const response = await axios.get<ServerRepoConfigResponse>("/api/github?action=getConfig");
+  if (response.data.status !== "success" || response.data.data === undefined) {
+    throw new Error("Invalid repository configuration response");
+  }
+
+  const { repoOwner = "", repoName = "", repoBranch } = response.data.data;
+  if (repoOwner === "" || repoName === "") {
+    throw new Error("Repository configuration is missing on server");
   }
 
   return {
-    repoOwner: fallback.repoOwner,
-    repoName: fallback.repoName,
-    repoBranch: fallback.repoBranch,
+    repoOwner,
+    repoName,
+    repoBranch:
+      repoBranch !== undefined && repoBranch !== "" ? repoBranch : getGithubConfig().repoBranch,
   };
 }
 
@@ -99,12 +72,12 @@ export const GitHub = {
   Content: {
     getContents: ContentServiceModule.getContents,
     getFileContent: ContentServiceModule.getFileContent,
-    hydrate: ContentServiceModule.hydrateInitialContent,
+    hydrate: hydrateInitialContent,
   },
 
   Search: {
     searchCode: (...args: Parameters<SearchServiceModule["searchCodeWithApi"]>) =>
-      loadSearchService().then(async ({ searchCodeWithApi }) => {
+      import("./github/core/search").then(async ({ searchCodeWithApi }) => {
         const { items } = await searchCodeWithApi(...args);
         return items;
       }),
@@ -119,7 +92,7 @@ export const GitHub = {
 
   Cache: {
     clearCache: (...args: Parameters<ClearCachesModule["clearCaches"]>) =>
-      loadClearCaches().then(({ clearCaches }) => clearCaches(...args)),
+      import("./github/cache/clearCaches").then(({ clearCaches }) => clearCaches(...args)),
   },
 
   Proxy: {

@@ -1,7 +1,7 @@
 import axios from "axios";
 
 import { isStaticDataMode } from "@/config";
-import type { GitHubContent, InitialContentHydrationPayload } from "@/types";
+import type { GitHubContent } from "@/types";
 import { logger } from "@/utils/logging/logger";
 import { createAbortError, isAbortError } from "@/utils/network/abort";
 
@@ -27,7 +27,6 @@ import { buildContentsCacheKey } from "./cacheKeys";
 import {
   consumeHydratedDirectory,
   consumeHydratedFile,
-  hydrateInitialContent as hydratePayload,
   INITIAL_CONTENT_EXCLUDE_FILES,
 } from "./hydrationStore";
 import { fetchTextWithStaticHybridFallback } from "./remoteFetch";
@@ -67,7 +66,7 @@ export async function getContents(
     await ensureCacheInitialized();
     if (!forceRefresh) {
       const cachedContents = await getCachedDirectoryContents(cacheKey);
-      if (cachedContents !== null && cachedContents !== undefined) {
+      if (cachedContents !== null) {
         logger.debug(`已从${isCacheAvailable() ? "主" : "降级"}缓存中获取内容: ${path}`);
         options?.onSource?.("cache");
         return cachedContents;
@@ -117,7 +116,7 @@ export async function getContents(
 
     const contents = filterAndNormalizeGitHubContents(rawContents, {
       excludeHidden: true,
-      excludeFiles: [...INITIAL_CONTENT_EXCLUDE_FILES],
+      excludeFiles: INITIAL_CONTENT_EXCLUDE_FILES,
     });
 
     if (!archive) {
@@ -127,17 +126,23 @@ export async function getContents(
 
     return contents;
   } catch (unknownError) {
-    const cause = unknownError instanceof Error ? unknownError : new Error(String(unknownError));
-    if (isAbortError(cause)) {
-      throw createAbortError("Request aborted");
+    if (isAbortError(unknownError)) {
+      throw unknownError instanceof DOMException && unknownError.name === "AbortError"
+        ? unknownError
+        : createAbortError("Request aborted");
     }
 
-    if (staticMode && isOfflineEnvironment()) {
+    if (isOfflineEnvironment()) {
       throw createOfflineContentError("获取目录内容失败");
     }
 
+    const cause = unknownError instanceof Error ? unknownError : new Error(String(unknownError));
     logger.error(`获取内容失败: ${path}`, cause);
-    throw new Error(`获取内容失败: ${cause.message}`);
+    const wrapped = new Error(`获取内容失败: ${cause.message}`, { cause });
+    if (cause.name === "AxiosError") {
+      wrapped.name = "AxiosError";
+    }
+    throw wrapped;
   }
 }
 
@@ -154,20 +159,19 @@ export async function getFileContent(
   const branch = target?.branch ?? GITHUB_REPO_BRANCH;
   const staticMode = isStaticDataMode();
 
-  try {
-    const cacheKey = staticMode
-      ? `file:static:${await getStaticSnapshotId(signal)}:${fileUrl}`
-      : `file:${fileUrl}`;
-    const cachedContent = await getCachedFileContent(cacheKey);
-    if (cachedContent !== undefined && cachedContent !== null) {
+  const readCachedFile = async (key: string): Promise<string | null> => {
+    const cached = await getCachedFileContent(key);
+    if (cached !== null) {
       logger.debug(`从${isCacheAvailable() ? "主" : "降级"}缓存获取文件内容: ${fileUrl}`);
-      return cachedContent;
     }
+    return cached;
+  };
 
-    if (staticMode) {
-      const content = await fetchTextWithStaticHybridFallback(fileUrl, signal);
-      await storeFileContent(cacheKey, content);
-      return content;
+  if (!staticMode) {
+    const cacheKey = `file:${fileUrl}`;
+    const cachedContent = await readCachedFile(cacheKey);
+    if (cachedContent !== null) {
+      return cachedContent;
     }
 
     const hydratedContent = await consumeHydratedFile(fileUrl, branch, cacheKey);
@@ -177,6 +181,20 @@ export async function getFileContent(
 
     if (isOfflineEnvironment()) {
       throw createOfflineContentError("获取文件内容失败");
+    }
+  }
+
+  try {
+    if (staticMode) {
+      const cacheKey = `file:static:${await getStaticSnapshotId(signal)}:${fileUrl}`;
+      const cachedContent = await readCachedFile(cacheKey);
+      if (cachedContent !== null) {
+        return cachedContent;
+      }
+
+      const content = await fetchTextWithStaticHybridFallback(fileUrl, signal);
+      await storeFileContent(cacheKey, content);
+      return content;
     }
 
     const fetchTextByUrl = async (targetUrl: string): Promise<string> => {
@@ -198,7 +216,7 @@ export async function getFileContent(
       content = await fetchTextByUrl(directProxyUrl);
     } catch (directError) {
       if (isAbortError(directError)) {
-        throw createAbortError("Request aborted");
+        throw directError;
       }
 
       const serverApiUrl =
@@ -209,24 +227,22 @@ export async function getFileContent(
       content = await fetchTextByUrl(serverApiUrl);
     }
 
-    await storeFileContent(cacheKey, content);
+    await storeFileContent(`file:${fileUrl}`, content);
 
     return content;
   } catch (unknownError) {
-    const cause = unknownError instanceof Error ? unknownError : new Error(String(unknownError));
-    if (isAbortError(cause)) {
-      throw createAbortError("Request aborted");
+    if (isAbortError(unknownError)) {
+      throw unknownError instanceof DOMException && unknownError.name === "AbortError"
+        ? unknownError
+        : createAbortError("Request aborted");
     }
 
     if (isOfflineEnvironment()) {
       throw createOfflineContentError("获取文件内容失败");
     }
 
+    const cause = unknownError instanceof Error ? unknownError : new Error(String(unknownError));
     logger.error(`获取文件内容失败: ${fileUrl}`, cause);
-    throw new Error(`获取文件内容失败: ${cause.message}`);
+    throw new Error(`获取文件内容失败: ${cause.message}`, { cause });
   }
 }
-
-export const hydrateInitialContent: (
-  payload: InitialContentHydrationPayload | null | undefined,
-) => void = hydratePayload;

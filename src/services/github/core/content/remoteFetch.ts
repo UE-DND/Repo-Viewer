@@ -55,7 +55,7 @@ export async function fetchResponseWithStaticHybridFallback(
       markProxyServiceFailed(proxyService);
     } catch (error) {
       if (isAbortError(error)) {
-        throw createAbortError("Request aborted");
+        throw error;
       }
       logger.warn(`代理请求失败，准备回退: ${proxiedUrl}`);
       markProxyServiceFailed(proxyService);

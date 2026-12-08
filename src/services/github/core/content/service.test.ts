@@ -402,4 +402,38 @@ describe("content service", () => {
       false,
     );
   });
+
+  it("reports offline error when API-mode network drops mid-request", async () => {
+    let onLine = true;
+    Object.defineProperty(globalThis.navigator, "onLine", {
+      configurable: true,
+      get: () => onLine,
+    });
+
+    try {
+      const fetchMock = vi.fn(async () => {
+        onLine = false;
+        throw new TypeError("Failed to fetch");
+      });
+      vi.stubGlobal("fetch", fetchMock);
+
+      await expect(
+        getFileContent("https://raw.githubusercontent.com/test-owner/test-repo/main/docs/a.md"),
+      ).rejects.toThrow("当前处于离线状态");
+
+      onLine = true;
+      axiosGetMock.mockImplementationOnce(async () => {
+        onLine = false;
+        throw new TypeError("Network Error");
+      });
+
+      await expect(getContents("docs")).rejects.toThrow("当前处于离线状态");
+    } finally {
+      Object.defineProperty(globalThis.navigator, "onLine", {
+        configurable: true,
+        value: true,
+        writable: true,
+      });
+    }
+  });
 });

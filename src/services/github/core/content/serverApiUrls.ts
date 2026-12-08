@@ -17,13 +17,11 @@ const decodePathSegment = (segment: string): string => {
 
 const sanitizeFilePath = (filePath: string): string => filePath.trim().replace(/^\/+/, "");
 
-const splitBranchSegments = (branch: string): string[] => {
-  const normalized = branch.trim();
-  if (normalized === "") {
-    return [];
-  }
-  return normalized.split("/").filter((segment) => segment.length > 0);
-};
+const splitBranchSegments = (branch: string): string[] =>
+  branch
+    .trim()
+    .split("/")
+    .filter((segment) => segment.length > 0);
 
 export function buildRepoFileContentApiUrl(
   filePath: string,
@@ -80,33 +78,23 @@ function parseConfiguredRepoRawUrl(
 
     if (
       preferredBranchSegments.length > 0 &&
-      branchAndPath.length > preferredBranchSegments.length
+      branchAndPath.length > preferredBranchSegments.length &&
+      preferredBranchSegments.every((segment, index) => branchAndPath[index] === segment)
     ) {
-      const branchPrefix = branchAndPath.slice(0, preferredBranchSegments.length);
-      const isPreferredBranch =
-        branchPrefix.length === preferredBranchSegments.length &&
-        preferredBranchSegments.every((segment, index) => branchPrefix[index] === segment);
-
-      if (isPreferredBranch) {
-        const path = branchAndPath.slice(preferredBranchSegments.length).join("/");
-        if (path.length > 0) {
-          return {
-            branch: preferredBranch,
-            path,
-          };
-        }
-      }
+      return {
+        branch: preferredBranch,
+        path: branchAndPath.slice(preferredBranchSegments.length).join("/"),
+      };
     }
 
-    const fallbackBranch = branchAndPath[0] ?? "";
-    const fallbackPath = branchAndPath.slice(1).join("/");
-    if (fallbackBranch === "" || fallbackPath === "") {
+    const [fallbackBranch, ...restPath] = branchAndPath;
+    if (fallbackBranch === undefined || restPath.length === 0) {
       return null;
     }
 
     return {
       branch: fallbackBranch,
-      path: fallbackPath,
+      path: restPath.join("/"),
     };
   } catch {
     return null;
