@@ -102,10 +102,6 @@ const FileList: React.FC<FileListProps> = ({
 
   // 监听窗口大小变化
   useEffect(() => {
-    if (typeof window === "undefined") {
-      return;
-    }
-
     let rafId: number | null = null;
 
     const handleResize = (): void => {

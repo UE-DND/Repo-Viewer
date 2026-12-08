@@ -13,23 +13,7 @@ export interface ScrollToTopOptions {
 /**
  * 获取当前滚动位置
  */
-export const getScrollTop = (): number => {
-  if (typeof window === "undefined" || typeof document === "undefined") {
-    return 0;
-  }
-
-  const pageOffset = window.pageYOffset;
-  if (Number.isFinite(pageOffset)) {
-    return pageOffset;
-  }
-
-  const docScrollTop = document.documentElement.scrollTop;
-  if (Number.isFinite(docScrollTop)) {
-    return docScrollTop;
-  }
-
-  return 0;
-};
+export const getScrollTop = (): number => window.scrollY;
 
 /**
  * 平滑滚动到页面顶部

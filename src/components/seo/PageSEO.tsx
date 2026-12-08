@@ -18,8 +18,8 @@ interface PageSEOProps {
   canonical?: string;
 }
 
-function normalizeString(value?: string): string {
-  return typeof value === "string" ? value.trim() : "";
+function normalizeString(value = ""): string {
+  return value.trim();
 }
 
 function getHtmlLanguage(locale: string): string {

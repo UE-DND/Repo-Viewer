@@ -64,29 +64,14 @@ const ScrollToTopFab: FC<ScrollToTopFabProps> = ({
 
   // 监听滚动事件
   useEffect(() => {
-    if (typeof window === "undefined") {
-      return undefined;
-    }
-
     let rafId: number | null = null;
 
     const checkScrollPosition = (): void => {
-      if (typeof document === "undefined") {
-        return;
-      }
-
       const scrollTop = getScrollTop();
       const hasContent = showOnlyWithContent
         ? document.body.scrollHeight > window.innerHeight
         : true;
-      const shouldBeVisible = scrollTop > threshold && hasContent;
-
-      setIsVisible((prev) => {
-        if (prev === shouldBeVisible) {
-          return prev;
-        }
-        return shouldBeVisible;
-      });
+      setIsVisible(scrollTop > threshold && hasContent);
     };
 
     const handleScroll = (): void => {

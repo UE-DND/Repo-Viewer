@@ -13,7 +13,6 @@ import EmptyState from "@/components/ui/EmptyState";
 import ReadmeSection from "@/components/layout/ReadmeSection";
 import { useImageNavigation, useBreadcrumbLayout } from "@/components/layout/hooks";
 import { useI18n } from "@/contexts/I18nContext";
-import type { NavigationDirection } from "@/contexts/unified";
 import type { BreadcrumbSegment, GitHubContent } from "@/types";
 
 const getToolbarBreadcrumbContainer = (): HTMLElement | null =>
@@ -112,18 +111,10 @@ const MainContent: React.FC<MainContentProps> = ({ showBreadcrumbInToolbar }) =>
     isSmallScreen,
   });
 
-  // 处理面包屑点击
-  const handleBreadcrumbClick = (
-    path: string,
-    direction: NavigationDirection = "backward",
-  ): void => {
-    navigateTo(path, direction);
-  };
-
   // 处理文件/文件夹点击
   const handleItemClick = (item: GitHubContent): void => {
     if (item.type === "dir") {
-      navigateTo(item.path, "forward");
+      navigateTo(item.path);
       return;
     }
 
@@ -190,7 +181,7 @@ const MainContent: React.FC<MainContentProps> = ({ showBreadcrumbInToolbar }) =>
   const breadcrumbNavigation = (
     <BreadcrumbNavigation
       breadcrumbSegments={breadcrumbSegments}
-      handleBreadcrumbClick={handleBreadcrumbClick}
+      handleBreadcrumbClick={navigateTo}
       breadcrumbsMaxItems={breadcrumbsMaxItems}
       isSmallScreen={isSmallScreen}
       breadcrumbsContainerRef={breadcrumbsContainerRef as React.RefObject<HTMLDivElement>}
@@ -202,7 +193,7 @@ const MainContent: React.FC<MainContentProps> = ({ showBreadcrumbInToolbar }) =>
   const compactBreadcrumbNavigation = (
     <BreadcrumbNavigation
       breadcrumbSegments={breadcrumbSegments}
-      handleBreadcrumbClick={handleBreadcrumbClick}
+      handleBreadcrumbClick={navigateTo}
       breadcrumbsMaxItems={breadcrumbsMaxItems}
       isSmallScreen={isSmallScreen}
       breadcrumbsContainerRef={breadcrumbsContainerRef as React.RefObject<HTMLDivElement>}
@@ -268,7 +259,7 @@ const MainContent: React.FC<MainContentProps> = ({ showBreadcrumbInToolbar }) =>
           isSmallScreen={isSmallScreen}
           breadcrumbSegments={breadcrumbSegments}
           breadcrumbsMaxItems={breadcrumbsMaxItems}
-          handleBreadcrumbClick={handleBreadcrumbClick}
+          handleBreadcrumbClick={navigateTo}
           breadcrumbsContainerRef={breadcrumbsContainerRef as React.RefObject<HTMLDivElement>}
           shouldShowInToolbar={shouldShowInToolbar}
         />

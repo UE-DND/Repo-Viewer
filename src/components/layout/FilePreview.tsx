@@ -4,7 +4,6 @@ import { m, useReducedMotion, type Variants } from "framer-motion";
 import BreadcrumbNavigation from "@/components/layout/BreadcrumbNavigation";
 import { LazyMarkdownPreview, LazyImagePreview, LazyTextPreview } from "@/utils/lazy-loading";
 import type { PreviewState, BreadcrumbSegment } from "@/types";
-import type { NavigationDirection } from "@/contexts/unified";
 import { useContentContext, useDownloadContext, usePreviewContext } from "@/contexts/unified";
 import { useI18n } from "@/contexts/I18nContext";
 import { isStaticDataMode } from "@/config";
@@ -24,7 +23,7 @@ interface FilePreviewPageProps extends FilePreviewBaseProps {
   mode: "page";
   breadcrumbSegments: BreadcrumbSegment[];
   breadcrumbsMaxItems: number;
-  handleBreadcrumbClick: (path: string, direction?: NavigationDirection) => void;
+  handleBreadcrumbClick: (path: string) => void;
   breadcrumbsContainerRef: React.RefObject<HTMLDivElement | null>;
   shouldShowInToolbar: boolean;
 }

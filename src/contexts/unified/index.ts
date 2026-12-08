@@ -7,4 +7,3 @@ export {
   PreviewContext,
   DownloadContext,
 } from "./context";
-export type { NavigationDirection } from "./context";

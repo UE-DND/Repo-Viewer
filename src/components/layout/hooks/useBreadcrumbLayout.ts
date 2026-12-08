@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react";
+import { useRef } from "react";
 import type { RefObject } from "react";
 import type { BreadcrumbSegment } from "@/types";
 
@@ -25,19 +25,9 @@ export function useBreadcrumbLayout({
   isSmallScreen,
 }: UseBreadcrumbLayoutOptions): UseBreadcrumbLayoutReturn {
   const breadcrumbsContainerRef = useRef<HTMLDivElement>(null);
-  const breadcrumbsMaxItems = useMemo(() => {
-    const segmentCount = breadcrumbSegments.length;
-
-    if (isSmallScreen) {
-      return segmentCount > 3 ? 3 : 0;
-    }
-
-    if (segmentCount <= 3) {
-      return 0;
-    }
-
-    return segmentCount > 8 ? 8 : 0;
-  }, [breadcrumbSegments.length, isSmallScreen]);
+  const collapseThreshold = isSmallScreen ? 3 : 8;
+  const breadcrumbsMaxItems =
+    breadcrumbSegments.length > collapseThreshold ? collapseThreshold : 100;
 
   return {
     breadcrumbsMaxItems,

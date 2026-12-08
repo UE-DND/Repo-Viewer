@@ -70,7 +70,6 @@ export function AppContextProvider({ children }: { children: ReactNode }) {
         navigateTo: (target) => {
           navigate({ path: target });
         },
-        refresh: content.refresh,
         handleRetry: content.refresh,
       }}
     >

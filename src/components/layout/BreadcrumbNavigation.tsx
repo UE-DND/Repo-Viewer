@@ -15,7 +15,7 @@ import {
 } from "@mui/icons-material";
 import { useI18n } from "@/contexts/I18nContext";
 import type { FC, ReactNode, RefObject } from "react";
-import { useContentContext, type NavigationDirection } from "@/contexts/unified";
+import { useContentContext } from "@/contexts/unified";
 import { isPlainLinkClick } from "@/utils/routing/urlManager";
 import { g3BorderRadius, G3_PRESETS } from "@/theme/g3Curves";
 import PreviewCloseButton, { navigationActionButtonSize } from "@/components/ui/PreviewCloseButton";
@@ -26,7 +26,7 @@ import { contentSectionSpacing } from "@/components/layout/hooks";
  */
 interface BreadcrumbNavigationProps {
   breadcrumbSegments: { name: string; path: string }[];
-  handleBreadcrumbClick: (path: string, direction?: NavigationDirection) => void;
+  handleBreadcrumbClick: (path: string) => void;
   breadcrumbsMaxItems: number;
   isSmallScreen: boolean;
   breadcrumbsContainerRef: RefObject<HTMLDivElement | null>;
@@ -55,34 +55,15 @@ const BreadcrumbNavigationComponent: FC<BreadcrumbNavigationProps> = ({
   const { t } = useI18n();
   const { routeHref } = useContentContext();
 
-  // 处理返回上一级
+  const parentSegment = breadcrumbSegments.at(-2);
+
   const handleGoUp = (): void => {
-    // 预览模式下返回按钮仅关闭预览，不导航
-    if (typeof onBack === "function") {
-      onBack();
-      return;
-    }
-
-    // 如果只有Home或者当前已经在Home，不执行操作
-    if (breadcrumbSegments.length <= 1) {
-      return;
-    }
-
-    // 获取倒数第二个路径（当前路径的父级）
-    const parentIndex = breadcrumbSegments.length - 2;
-    if (parentIndex >= 0) {
-      const parentSegment = breadcrumbSegments[parentIndex];
-      if (parentSegment === undefined) {
-        return;
-      }
-      const parentPath = parentSegment.path;
-      handleBreadcrumbClick(parentPath, "backward");
+    if (parentSegment !== undefined) {
+      handleBreadcrumbClick(parentSegment.path);
     }
   };
 
-  // 检查是否有上级目录可返回
-  const canGoUp = breadcrumbSegments.length > 1 || onBack !== undefined;
-  const isPreviewClose = onBack !== undefined;
+  const canGoUp = parentSegment !== undefined;
 
   const renderHomeContent = (isLast: boolean): ReactNode => (
     <Box
@@ -136,7 +117,7 @@ const BreadcrumbNavigationComponent: FC<BreadcrumbNavigationProps> = ({
       <Breadcrumbs
         aria-label="breadcrumb"
         separator={<ChevronRightIcon fontSize="small" color="action" />}
-        maxItems={breadcrumbsMaxItems > 0 ? breadcrumbsMaxItems : 100}
+        maxItems={breadcrumbsMaxItems}
         itemsBeforeCollapse={isSmallScreen ? 1 : 2}
         itemsAfterCollapse={isSmallScreen ? 1 : 2}
         sx={{
@@ -246,7 +227,7 @@ const BreadcrumbNavigationComponent: FC<BreadcrumbNavigationProps> = ({
               onClick={(event) => {
                 if (isPlainLinkClick(event)) {
                   event.preventDefault();
-                  handleBreadcrumbClick(segment.path, "backward");
+                  handleBreadcrumbClick(segment.path);
                 }
               }}
               sx={{
@@ -313,9 +294,9 @@ const BreadcrumbNavigationComponent: FC<BreadcrumbNavigationProps> = ({
       {/* 返回上一级或占位按钮 */}
       {(!compact || onBack !== undefined) &&
         (showBackButton ? (
-          isPreviewClose ? (
+          onBack !== undefined ? (
             <PreviewCloseButton
-              onClick={handleGoUp}
+              onClick={onBack}
               isSmallScreen={isSmallScreen}
               ariaLabel={t("ui.breadcrumb.back.tooltip.closePreview")}
               tooltip={t("ui.breadcrumb.back.tooltip.closePreview")}

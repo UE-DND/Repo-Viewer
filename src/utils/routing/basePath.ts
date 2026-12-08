@@ -13,12 +13,8 @@ export function normalizeBaseUrl(baseUrl: string): string {
   return collapsed.endsWith(ROOT_PATH) ? collapsed : `${collapsed}${ROOT_PATH}`;
 }
 
-function getAppBaseUrl(baseUrl: string = import.meta.env.BASE_URL): string {
-  return normalizeBaseUrl(baseUrl);
-}
-
 export function getAppBasePath(baseUrl: string = import.meta.env.BASE_URL): string {
-  const normalizedBaseUrl = getAppBaseUrl(baseUrl);
+  const normalizedBaseUrl = normalizeBaseUrl(baseUrl);
   return normalizedBaseUrl === ROOT_PATH ? "" : normalizedBaseUrl.slice(0, -1);
 }
 
@@ -46,10 +42,6 @@ export function stripBasePath(
 export function buildAppPath(path = "", baseUrl: string = import.meta.env.BASE_URL): string {
   const basePath = getAppBasePath(baseUrl);
   const normalizedPath = path.replace(/^\/+/u, "");
-
-  if (normalizedPath === "") {
-    return basePath === "" ? ROOT_PATH : `${basePath}${ROOT_PATH}`;
-  }
 
   return `${basePath}${ROOT_PATH}${normalizedPath}`;
 }

@@ -4,11 +4,6 @@ import type { DirectoryReadme } from "@/hooks/github/types";
 import type { RepoRoute } from "@/utils/routing/urlManager";
 
 /**
- * 导航方向类型（用于刷新锁定与调用方语义，不再作为可读状态暴露）
- */
-export type NavigationDirection = "forward" | "backward" | "none";
-
-/**
  * 内容上下文值接口
  */
 export interface ContentContextValue {
@@ -24,8 +19,7 @@ export interface ContentContextValue {
   repoOwner: string;
   repoName: string;
   repoBranch: string;
-  navigateTo: (path: string, direction?: NavigationDirection) => void;
-  refresh: () => void;
+  navigateTo: (path: string) => void;
   handleRetry: () => void;
 }
 

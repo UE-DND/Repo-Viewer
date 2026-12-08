@@ -89,14 +89,8 @@ export function useOptimizedScroll(options: ScrollSpeedOptions = {}): {
   const calculateSpeed = (): number => {
     const data = scrollDataRef.current;
 
-    // 需要至少2个样本才能计算速度
-    if (data.positions.length < 2) {
-      return 0;
-    }
-
-    // 计算平均速度
     const first = data.positions[0];
-    const last = data.positions[data.positions.length - 1];
+    const last = data.positions.at(-1);
 
     if (first === undefined || last === undefined) {
       return 0;

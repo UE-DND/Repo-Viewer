@@ -5,18 +5,13 @@ export const SPA_REDIRECT_QUERY_KEY = "__rv_redirect";
  */
 export function normalizeSpaBaseUrl(baseUrl: string): string {
   const trimmed = baseUrl.trim();
-  if (trimmed === "" || trimmed === "/") {
-    return "/";
-  }
-
   const withLeading = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
   const collapsed = withLeading.replace(/\/{2,}/gu, "/");
   return collapsed.endsWith("/") ? collapsed : `${collapsed}/`;
 }
 
 function getBasePathWithoutTrailingSlash(baseUrl: string): string {
-  const normalized = normalizeSpaBaseUrl(baseUrl);
-  return normalized === "/" ? "" : normalized.slice(0, -1);
+  return normalizeSpaBaseUrl(baseUrl).slice(0, -1);
 }
 
 /**
@@ -29,7 +24,7 @@ export function buildSpaRedirectTarget(
   baseUrl: string,
 ): string {
   const normalizedBase = normalizeSpaBaseUrl(baseUrl);
-  const baseNoSlash = getBasePathWithoutTrailingSlash(normalizedBase);
+  const baseNoSlash = normalizedBase.slice(0, -1);
 
   let relativePath = pathname;
   if (baseNoSlash !== "") {
@@ -47,7 +42,7 @@ export function buildSpaRedirectTarget(
   }
   relativePath = relativePath.replace(/\/{2,}/gu, "/");
 
-  if (relativePath.startsWith("//") || relativePath.includes("\\")) {
+  if (relativePath.includes("\\")) {
     return `${normalizedBase}${hash}`;
   }
 
@@ -63,17 +58,14 @@ export function resolveRestoredSpaUrl(
   hash: string,
   baseUrl: string,
 ): string | null {
-  if (search === "") {
-    return null;
-  }
-
   const params = new URLSearchParams(search);
   const rawTarget = params.get(SPA_REDIRECT_QUERY_KEY);
-  if (rawTarget === null || rawTarget.length === 0) {
-    return null;
-  }
-
-  if (!rawTarget.startsWith("/") || rawTarget.startsWith("//") || rawTarget.includes("\\")) {
+  if (
+    rawTarget === null ||
+    !rawTarget.startsWith("/") ||
+    rawTarget.startsWith("//") ||
+    rawTarget.includes("\\")
+  ) {
     return null;
   }
 
@@ -107,9 +99,9 @@ export function generate404Html(baseUrl: string, siteTitle: string): string {
     <script>
       (function () {
         var base = ${JSON.stringify(normalizedBase)};
-        var baseNoSlash = base === "/" ? "" : base.slice(0, -1);
+        var baseNoSlash = base.slice(0, -1);
         var loc = window.location;
-        var pathname = loc.pathname || "/";
+        var pathname = loc.pathname;
         var rel = pathname;
         if (baseNoSlash !== "") {
           if (pathname === baseNoSlash) {
@@ -117,7 +109,7 @@ export function generate404Html(baseUrl: string, siteTitle: string): string {
           } else if (pathname.indexOf(baseNoSlash + "/") === 0) {
             rel = pathname.slice(baseNoSlash.length);
           } else {
-            loc.replace(base + (loc.hash || ""));
+            loc.replace(base + loc.hash);
             return;
           }
         }
@@ -125,11 +117,11 @@ export function generate404Html(baseUrl: string, siteTitle: string): string {
           rel = "/" + rel;
         }
         rel = rel.replace(/\\/{2,}/g, "/");
-        if (rel.indexOf("//") === 0 || rel.indexOf("\\\\") !== -1) {
-          loc.replace(base + (loc.hash || ""));
+        if (rel.indexOf("\\\\") !== -1) {
+          loc.replace(base + loc.hash);
           return;
         }
-        var target = base + "?${SPA_REDIRECT_QUERY_KEY}=" + encodeURIComponent(rel + (loc.search || "")) + (loc.hash || "");
+        var target = base + "?${SPA_REDIRECT_QUERY_KEY}=" + encodeURIComponent(rel + loc.search) + loc.hash;
         loc.replace(target);
       })();
     </script>
