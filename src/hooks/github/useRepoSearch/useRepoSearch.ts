@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { isStaticDataMode } from "@/config";
-import { isAbortError } from "@/utils/network/abort";
 import { searchBranchWithTreesApi, searchCodeWithApi } from "@/services/github/core/search";
+import { logger } from "@/utils/logging/logger";
 import { DEFAULT_SEARCH_LIMIT } from "./constants";
 import { mergeSearchResults, sanitizeExtensions } from "./utils";
 import type { RepoSearchItem } from "./types";
@@ -45,7 +45,11 @@ export function useRepoSearch(branch: string) {
           setSearchBranch(payload.data.searchBranch);
         }
       })
-      .catch(() => {});
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          logger.debug("获取搜索默认分支配置失败:", error);
+        }
+      });
     return () => {
       controller.abort();
     };
@@ -116,10 +120,6 @@ export function useRepoSearch(branch: string) {
           code.status === "rejected" ||
           code.value.incomplete,
       });
-    } catch (error) {
-      if (!isAbortError(error) && !signal.aborted) {
-        setFailed(true);
-      }
     } finally {
       if (!signal.aborted) {
         setLoading(false);

@@ -23,7 +23,7 @@ const treesItem = (path: string, branch: string): RepoSearchApiItem =>
 describe("useRepoSearch utils", () => {
   it("sanitizeExtensions 会去除点号、去重并转小写", () => {
     expect(sanitizeExtensions([".TS", "ts", "py", ".PY"])).toEqual(["ts", "py"]);
-    expect(sanitizeExtensions(" md ")).toEqual(["md"]);
+    expect(sanitizeExtensions([" md "])).toEqual(["md"]);
     expect(sanitizeExtensions([".", ""])).toEqual([]);
   });
 

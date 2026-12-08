@@ -146,15 +146,13 @@ export async function searchCodeWithApi(
 
     const items = payload.data.items
       .map((item) => {
-        const path = typeof item.path === "string" ? item.path : "";
+        const path = item.path ?? "";
         if (path.length === 0) {
           return null;
         }
 
         const name =
-          typeof item.name === "string" && item.name.length > 0
-            ? item.name
-            : resolveEntryName(path);
+          item.name !== undefined && item.name.length > 0 ? item.name : resolveEntryName(path);
         const extension = resolveEntryExtension(path);
         const encodedPath = normalizedPath(path).split("/").map(encodeURIComponent).join("/");
 
@@ -167,7 +165,7 @@ export async function searchCodeWithApi(
         if (extension.length > 0) {
           result.extension = extension;
         }
-        if (typeof item.sha === "string" && item.sha.length > 0) {
+        if (item.sha !== undefined && item.sha.length > 0) {
           result.sha = item.sha;
         }
 

@@ -1,11 +1,10 @@
 import type { RepoSearchApiItem, RepoSearchCodeItem, RepoSearchItem } from "./types";
 
-export function sanitizeExtensions(extensions: string[] | string): string[] {
-  const values = Array.isArray(extensions) ? extensions : [extensions];
+export function sanitizeExtensions(extensions: string[]): string[] {
   const normalized: string[] = [];
   const seen = new Set<string>();
 
-  for (const rawValue of values) {
+  for (const rawValue of extensions) {
     const trimmed = rawValue.trim().toLowerCase();
     if (trimmed.length === 0) {
       continue;
