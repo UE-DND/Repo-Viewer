@@ -113,7 +113,7 @@ export const MarkdownCodeBlock: React.FC<MarkdownCodeBlockProps> = ({
         className={className}
         role="region"
         aria-label={language !== undefined ? `${language} code block` : "Code block"}
-        data-language={language ?? undefined}
+        data-language={language}
       >
         <code className={className} ref={codeRef} {...codeAttributes}>
           {content}

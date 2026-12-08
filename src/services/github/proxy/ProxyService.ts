@@ -1,8 +1,5 @@
-import { logger } from "@/utils/logging/logger";
 import { proxyHealthManager } from "./ProxyHealthManager";
 import { ProxyUrlTransformer } from "./ProxyUrlTransformer";
-
-const failedProxyServices = new Set<string>();
 
 /**
  * 获取代理URL（同步版本）
@@ -26,11 +23,6 @@ export function getProxiedUrlSync(url: string): string {
 export function markProxyServiceFailed(proxyUrl: string): void {
   if (proxyUrl !== "") {
     proxyHealthManager.recordFailure(proxyUrl);
-
-    if (!failedProxyServices.has(proxyUrl)) {
-      logger.warn(`标记代理服务失败: ${proxyUrl}`);
-      failedProxyServices.add(proxyUrl);
-    }
   }
 }
 
@@ -40,7 +32,6 @@ export function markProxyServiceFailed(proxyUrl: string): void {
 export function markProxyServiceSucceeded(proxyUrl: string): void {
   if (proxyUrl !== "") {
     proxyHealthManager.recordSuccess(proxyUrl);
-    logger.debug(`标记代理服务恢复: ${proxyUrl}`);
   }
 }
 
@@ -59,9 +50,7 @@ export function getAvailableProxyServices(): string[] {
  * 重置失败的代理服务记录
  */
 export function resetFailedProxyServices(): void {
-  failedProxyServices.clear();
   proxyHealthManager.reset();
-  logger.info("已重置所有失败的代理服务记录，代理健康状态已完全重置");
 }
 
 /**

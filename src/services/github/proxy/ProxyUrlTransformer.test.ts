@@ -119,4 +119,35 @@ describe("ProxyUrlTransformer.transformImageUrl in static mode", () => {
     );
     expect(remoteResult).toBe("https://raw.githubusercontent.com/o/r/sha123/docs/huge.png");
   });
+
+  it("treats relative paths starting with http or containing github.com as repository assets", () => {
+    resolveAssetUrlMock.mockReturnValueOnce({
+      url: "/static-repo/files/main/docs/http-diagram.png",
+      storage: "bundled",
+    });
+
+    const httpPrefixed = ProxyUrlTransformer.transformImageUrl(
+      "http-diagram.png",
+      "docs/guide.md",
+      (url) => `https://proxy.example/${url}`,
+    );
+    expect(httpPrefixed).toBe("/static-repo/files/main/docs/http-diagram.png");
+    expect(resolveAssetUrlMock).toHaveBeenCalledWith("docs/http-diagram.png", expect.any(String));
+
+    resolveAssetUrlMock.mockReturnValueOnce({
+      url: "/static-repo/files/main/docs/github.com/logo.png",
+      storage: "bundled",
+    });
+
+    const githubSubdir = ProxyUrlTransformer.transformImageUrl(
+      "github.com/logo.png",
+      "docs/guide.md",
+      (url) => `https://proxy.example/${url}`,
+    );
+    expect(githubSubdir).toBe("/static-repo/files/main/docs/github.com/logo.png");
+    expect(resolveAssetUrlMock).toHaveBeenCalledWith(
+      "docs/github.com/logo.png",
+      expect.any(String),
+    );
+  });
 });

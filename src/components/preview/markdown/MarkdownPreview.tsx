@@ -152,7 +152,7 @@ const MarkdownPreview = ({
               rehypePlugins={[rehypeRaw, rehypeHeadingIds, [rehypeKatex, katexOptions]]}
               components={{
                 a: ({ href, children, node: _node, ...props }) => {
-                  if (typeof href !== "string" || href.trim().length === 0) {
+                  if (href === undefined || href.trim().length === 0) {
                     return <>{children}</>;
                   }
 

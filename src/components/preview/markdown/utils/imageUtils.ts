@@ -175,8 +175,8 @@ export const handleImageError = (
     // 记录失败的图片
     if (imgSrc.length > 0) {
       imageState.failedImages.add(imgSrc);
-      setIsImageFailed(true);
     }
+    setIsImageFailed(true);
   }
 
   return null;

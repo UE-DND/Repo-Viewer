@@ -27,7 +27,7 @@ class ProxyHealthManager {
 
   private initializeProxies(): void {
     getProxyConfig().urls.forEach((proxyUrl) => {
-      if (proxyUrl !== "" && proxyUrl.trim() !== "") {
+      if (proxyUrl.trim() !== "") {
         this.proxyHealth.set(proxyUrl, {
           url: proxyUrl,
           failureCount: 0,

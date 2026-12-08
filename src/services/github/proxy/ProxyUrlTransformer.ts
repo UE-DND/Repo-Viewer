@@ -17,52 +17,47 @@ function applyProxyToUrl(url: string, proxyUrl: string): string {
     return url;
   }
 
+  let processedUrl = url;
+
   try {
-    let processedUrl = url;
+    const decodedUrl = decodeURIComponent(url);
+    if (decodedUrl === url) {
+      const needsEncoding = /[^\w./:-]/u.test(url);
+      if (needsEncoding) {
+        // 先分离 query/hash，只对路径段编码，避免 ? 与 # 被编入路径
+        const queryHashIndex = url.search(/[?#]/u);
+        const pathUrl = queryHashIndex === -1 ? url : url.slice(0, queryHashIndex);
+        const suffix = queryHashIndex === -1 ? "" : url.slice(queryHashIndex);
 
-    try {
-      const decodedUrl = decodeURIComponent(url);
-      if (decodedUrl === url) {
-        const needsEncoding = /[^\w./:-]/u.test(url);
-        if (needsEncoding) {
-          // 先分离 query/hash，只对路径段编码，避免 ? 与 # 被编入路径
-          const queryHashIndex = url.search(/[?#]/u);
-          const pathUrl = queryHashIndex === -1 ? url : url.slice(0, queryHashIndex);
-          const suffix = queryHashIndex === -1 ? "" : url.slice(queryHashIndex);
-
-          const [protocol, , domain, ...pathParts] = pathUrl.split("/");
-          if (protocol && domain) {
-            const encodedPath = pathParts
-              .map((part) => (shouldEncodePart(part) ? encodeURIComponent(part) : part))
-              .join("/");
-            processedUrl = `${protocol}//${domain}/${encodedPath}${suffix}`;
-            logger.debug("编码后的URL:", processedUrl);
-          }
+        const [protocol, , domain, ...pathParts] = pathUrl.split("/");
+        if (protocol && domain) {
+          const encodedPath = pathParts
+            .map((part) => (shouldEncodePart(part) ? encodeURIComponent(part) : part))
+            .join("/");
+          processedUrl = `${protocol}//${domain}/${encodedPath}${suffix}`;
+          logger.debug("编码后的URL:", processedUrl);
         }
       }
-    } catch (error) {
-      logger.debug("URL 解码失败，保持原始URL:", url, error);
     }
-
-    if (trimmedProxyUrl.includes("?url=")) {
-      return `${trimmedProxyUrl}${encodeURIComponent(processedUrl)}`;
-    }
-
-    if (trimmedProxyUrl.includes("staticdn")) {
-      if (processedUrl.includes("raw.githubusercontent.com")) {
-        const [, rawPath] = processedUrl.split("raw.githubusercontent.com/");
-        if (rawPath !== undefined && rawPath !== "") {
-          return `${trimmedProxyUrl}/${rawPath}`;
-        }
-      }
-      return processedUrl;
-    }
-
-    return `${trimmedProxyUrl}/${processedUrl.replace(/^https?:\/\//u, "")}`;
   } catch (error) {
-    logger.error("应用代理到URL失败:", error);
-    return url;
+    logger.debug("URL 解码失败，保持原始URL:", url, error);
   }
+
+  if (trimmedProxyUrl.includes("?url=")) {
+    return `${trimmedProxyUrl}${encodeURIComponent(processedUrl)}`;
+  }
+
+  if (trimmedProxyUrl.includes("staticdn")) {
+    if (processedUrl.includes("raw.githubusercontent.com")) {
+      const [, rawPath] = processedUrl.split("raw.githubusercontent.com/");
+      if (rawPath !== undefined && rawPath !== "") {
+        return `${trimmedProxyUrl}/${rawPath}`;
+      }
+    }
+    return processedUrl;
+  }
+
+  return `${trimmedProxyUrl}/${processedUrl.replace(/^https?:\/\//u, "")}`;
 }
 
 function transformImageUrl(
@@ -75,98 +70,77 @@ function transformImageUrl(
     return undefined;
   }
 
-  try {
-    const normalizedSrc = src.replace(/\\/g, "/");
+  const normalizedSrc = src.replace(/\\/g, "/");
 
-    if (isBundledStaticAssetUrl(normalizedSrc)) {
-      return normalizedSrc;
-    }
-
-    const githubConfig = getGithubConfig();
-    const staticMode = isStaticDataMode();
-
-    if (normalizedSrc.startsWith("http")) {
-      try {
-        const host = new URL(normalizedSrc).hostname;
-        if (!isGithubHost(host)) {
-          return normalizedSrc;
-        }
-      } catch {
-        logger.warn("解析图片URL主机失败，按原逻辑处理");
-      }
-
-      return getProxiedUrlSync(normalizedSrc);
-    }
-
-    const dirPath = getDirectoryPath(markdownFilePath);
-    logger.debug("Markdown目录路径:", dirPath);
-
-    let fullPath: string;
-
-    if (normalizedSrc.startsWith("./")) {
-      fullPath = `${dirPath}/${normalizedSrc.substring(2)}`;
-      logger.debug("当前目录相对路径 (./):", fullPath);
-    } else if (normalizedSrc.startsWith("../")) {
-      const pathSegments = dirPath === "" ? [] : dirPath.split("/");
-      let parentDirCount = 0;
-      let remainingSrc = normalizedSrc;
-
-      while (remainingSrc.startsWith("../")) {
-        parentDirCount += 1;
-        remainingSrc = remainingSrc.substring(3);
-      }
-
-      const newPathLength = Math.max(0, pathSegments.length - parentDirCount);
-      const newBasePath = pathSegments.slice(0, newPathLength).join("/");
-      fullPath = newBasePath === "" ? remainingSrc : `${newBasePath}/${remainingSrc}`;
-      logger.debug("上级目录相对路径 (../):", fullPath);
-    } else if (normalizedSrc.startsWith("/")) {
-      fullPath = normalizedSrc.substring(1);
-      logger.debug("根目录绝对路径 (/):", fullPath);
-    } else {
-      fullPath = dirPath === "" ? normalizedSrc : `${dirPath}/${normalizedSrc}`;
-      logger.debug("当前目录相对路径(无前缀):", fullPath);
-    }
-
-    fullPath = fullPath.replace(/\/+/gu, "/").replace(/^\/+/u, "");
-
-    let repoOwner = githubConfig.repoOwner;
-    let repoName = githubConfig.repoName;
-
-    if (markdownFilePath.includes("github.com")) {
-      const urlMatch = /github\.com\/([^/]+)\/([^/]+)/u.exec(markdownFilePath);
-      const ownerMatch = urlMatch?.[1];
-      const repoMatch = urlMatch?.[2];
-      if (ownerMatch !== undefined && repoMatch !== undefined) {
-        repoOwner = ownerMatch;
-        repoName = repoMatch;
-        logger.debug("从URL提取的仓库信息:", `${repoOwner}/${repoName}`);
-      } else {
-        logger.warn("从URL提取仓库信息失败，使用默认值");
-      }
-    }
-
-    const activeBranch = branch ?? GITHUB_REPO_BRANCH;
-
-    if (staticMode) {
-      const resolvedAsset = staticDataProvider.resolveAssetUrl(fullPath, activeBranch);
-      if (resolvedAsset !== null) {
-        if (resolvedAsset.storage === "bundled" || resolvedAsset.storage === "lfs") {
-          return resolvedAsset.url;
-        }
-        return getProxiedUrlSync(resolvedAsset.url);
-      }
-    }
-
-    const rawUrl = `https://raw.githubusercontent.com/${repoOwner}/${repoName}/${activeBranch}/${fullPath}`;
-    logger.debug("使用的分支:", activeBranch);
-    logger.debug("构建的原始URL:", rawUrl);
-
-    return getProxiedUrlSync(rawUrl);
-  } catch (error) {
-    logger.error("转换图片URL失败:", error);
-    return src.replace(/\\/g, "/");
+  if (isBundledStaticAssetUrl(normalizedSrc)) {
+    return normalizedSrc;
   }
+
+  const githubConfig = getGithubConfig();
+  const staticMode = isStaticDataMode();
+
+  if (normalizedSrc.startsWith("http://") || normalizedSrc.startsWith("https://")) {
+    try {
+      const host = new URL(normalizedSrc).hostname;
+      if (!isGithubHost(host)) {
+        return normalizedSrc;
+      }
+    } catch {
+      logger.warn("解析图片URL主机失败，按原逻辑处理");
+    }
+
+    return getProxiedUrlSync(normalizedSrc);
+  }
+
+  const dirPath = getDirectoryPath(markdownFilePath);
+  logger.debug("Markdown目录路径:", dirPath);
+
+  let fullPath: string;
+
+  if (normalizedSrc.startsWith("./")) {
+    fullPath = `${dirPath}/${normalizedSrc.substring(2)}`;
+    logger.debug("当前目录相对路径 (./):", fullPath);
+  } else if (normalizedSrc.startsWith("../")) {
+    const pathSegments = dirPath === "" ? [] : dirPath.split("/");
+    let parentDirCount = 0;
+    let remainingSrc = normalizedSrc;
+
+    while (remainingSrc.startsWith("../")) {
+      parentDirCount += 1;
+      remainingSrc = remainingSrc.substring(3);
+    }
+
+    const newPathLength = Math.max(0, pathSegments.length - parentDirCount);
+    const newBasePath = pathSegments.slice(0, newPathLength).join("/");
+    fullPath = newBasePath === "" ? remainingSrc : `${newBasePath}/${remainingSrc}`;
+    logger.debug("上级目录相对路径 (../):", fullPath);
+  } else if (normalizedSrc.startsWith("/")) {
+    fullPath = normalizedSrc.substring(1);
+    logger.debug("根目录绝对路径 (/):", fullPath);
+  } else {
+    fullPath = dirPath === "" ? normalizedSrc : `${dirPath}/${normalizedSrc}`;
+    logger.debug("当前目录相对路径(无前缀):", fullPath);
+  }
+
+  fullPath = fullPath.replace(/\/+/gu, "/").replace(/^\/+/u, "");
+
+  const activeBranch = branch ?? GITHUB_REPO_BRANCH;
+
+  if (staticMode) {
+    const resolvedAsset = staticDataProvider.resolveAssetUrl(fullPath, activeBranch);
+    if (resolvedAsset !== null) {
+      if (resolvedAsset.storage === "bundled" || resolvedAsset.storage === "lfs") {
+        return resolvedAsset.url;
+      }
+      return getProxiedUrlSync(resolvedAsset.url);
+    }
+  }
+
+  const rawUrl = `https://raw.githubusercontent.com/${githubConfig.repoOwner}/${githubConfig.repoName}/${activeBranch}/${fullPath}`;
+  logger.debug("使用的分支:", activeBranch);
+  logger.debug("构建的原始URL:", rawUrl);
+
+  return getProxiedUrlSync(rawUrl);
 }
 
 function getDirectoryPath(filePath: string): string {

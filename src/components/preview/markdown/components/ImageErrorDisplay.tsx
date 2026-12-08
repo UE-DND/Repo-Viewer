@@ -19,8 +19,6 @@ interface ImageErrorDisplayProps {
  */
 export const ImageErrorDisplay: React.FC<ImageErrorDisplayProps> = ({ imgSrc, onRetry }) => {
   const theme = useTheme();
-  const trimmedSrc = imgSrc.trim();
-  const displaySrc = trimmedSrc.length > 0 ? imgSrc : "未知图片路径";
 
   return (
     <Box
@@ -52,7 +50,7 @@ export const ImageErrorDisplay: React.FC<ImageErrorDisplayProps> = ({ imgSrc, on
           marginBottom: 8,
         }}
       >
-        {displaySrc}
+        {imgSrc}
       </Typography>
       <Button
         startIcon={<RefreshIcon />}
