@@ -202,28 +202,20 @@ const createZipOutputSink = async (
     return new BlobZipOutputSink(archiveName, saveAsImpl);
   }
 
-  try {
-    const fileHandle = await showSaveFilePickerImpl({
-      suggestedName: archiveName,
-      types: [
-        {
-          description: "ZIP archive",
-          accept: {
-            [ZIP_MIME_TYPE]: [".zip"],
-          },
+  const fileHandle = await showSaveFilePickerImpl({
+    suggestedName: archiveName,
+    types: [
+      {
+        description: "ZIP archive",
+        accept: {
+          [ZIP_MIME_TYPE]: [".zip"],
         },
-      ],
-    });
+      },
+    ],
+  });
 
-    const writable = await fileHandle.createWritable();
-    return new NativeFileZipOutputSink(writable);
-  } catch (error) {
-    if (isAbortError(error)) {
-      throw createAbortError("Download aborted");
-    }
-
-    throw error;
-  }
+  const writable = await fileHandle.createWritable();
+  return new NativeFileZipOutputSink(writable);
 };
 
 export const prepareZipOutputSink = async ({
@@ -246,6 +238,7 @@ const appendFileToZip = async (
   throwIfAborted(signal);
 
   const expectedSha = file.gitBlobSha;
+  let normalizedExpectedSha: string | null = null;
   let verificationContent: Uint8Array<ArrayBuffer> | null = null;
   let headerLength = 0;
   const expectedSize = file.size;
@@ -259,10 +252,11 @@ const appendFileToZip = async (
       expectedSize === undefined ||
       !Number.isSafeInteger(expectedSize) ||
       expectedSize < 0 ||
-      globalThis.crypto?.subtle === undefined
+      globalThis.crypto.subtle === undefined
     ) {
       throw new Error("Cannot verify mutable snapshot file");
     }
+    normalizedExpectedSha = expectedSha.toLowerCase();
     const header = new TextEncoder().encode("blob " + expectedSize.toString() + "\0");
     headerLength = header.byteLength;
     verificationContent = new Uint8Array(headerLength + expectedSize);
@@ -307,7 +301,7 @@ const appendFileToZip = async (
           const hash = Array.from(new Uint8Array(digest), (byte) =>
             byte.toString(16).padStart(2, "0"),
           ).join("");
-          if (hash !== expectedSha?.toLowerCase()) {
+          if (hash !== normalizedExpectedSha) {
             throw new Error("Downloaded file does not match the static snapshot");
           }
           throwIfAborted(signal);
@@ -406,7 +400,7 @@ export const downloadFolderAsZip = async ({
         onFileComplete?.(processedCount, files.length);
       } catch (error) {
         if (isAbortError(error)) {
-          throw createAbortError("Download aborted");
+          throw error;
         }
 
         throw new FolderZipFileError(file.path, error);
@@ -436,7 +430,7 @@ export const downloadFolderAsZip = async ({
     }
 
     if (isAbortError(error)) {
-      throw createAbortError("Download aborted");
+      throw error;
     }
 
     throw toError(error);
