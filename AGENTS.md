@@ -16,6 +16,13 @@ Repo-Viewer is a Material Design 3 GitHub repository browser built with React 19
 - React Compiler (`babel-plugin-react-compiler`) is enabled and `vite.config.ts` lint forbids importing `memo` or `useCallback` from `"react"`. Write plain functions and functional components, using `React.useCallback` only for documented semantic identity requirements. Keep `typeAware` oxlint clean (no `!` assertions, floating/misused promises, `==`, braceless blocks or unguarded `console.log`/`info`/`debug`). Keep comments concise and focused on non-obvious intent.
 - Route user-facing UI copy through `useI18n()` / `I18N.t` and `src/locales/{zh-CN,en-US,ja-JP}/translations.json`. Match keys and `@@...@@` interpolation placeholders across all three locales, and provide `one`/`other` plural forms in `en-US` when interpolating `count`.
 
+## Code discipline and testing
+
+- **Minimal design**: Reuse `src/shared/` and `src/utils/`; avoid speculative abstractions, pass-through wrappers/re-exports, logger-wrapping singletons, deep clones of read-only data, or wrappers over native APIs (`import()`, `atob`). Delete dead exports, props and refs when refactoring.
+- **Boundary-only defense**: Trust strict TypeScript and validated entry boundaries—skip repeated internal `typeof`/empty-string/normalization checks and client-SPA SSR/legacy guards (`window`/`document`/`navigator`/`ResizeObserver`/`IntersectionObserver`/`Worker`). Keep guards only for Vitest Node modules (`basePath.ts`, `staticAssetUrl.ts`, `ConfigLoader.ts`, `AdvancedCache.ts`), Safari `requestIdleCallback`, non-HTTPS `crypto.subtle`, `showSaveFilePicker` and restricted `localStorage`.
+- **Fail fast, preserve real resilience**: Narrow `try/catch` to expected failures (`ENOENT`, `SyntaxError`) and propagate unexpected/I/O/`AbortError` failures as `Error` subclasses with `cause` instead of returning fabricated defaults. Keep `I18nProvider` fallback (outside `PageErrorBoundary`), per-record cache corruption skipping, non-fatal `generateInitialContent.ts` API failures, and mid-request offline detection in both API and static modes.
+- **High-value tests**: Test contracts, security boundaries, concurrency/cache invalidation, fallbacks and real regressions. Skip mirror tests, weak assertions (`toBeDefined`/`not.toBeNull`), language/lookup/wrapper tests, Node fake-DOM tests and call-count/logger spies. Never add `__*TestUtils` or test-only exports; name tests for expected behavior, not old bugs.
+
 ## Validation
 
 Run checks from the repository root using Vite+ (`vp`, Node `24.x`). Copy `.env.example` to `.env` before local work when needed. For TypeScript, CSS and app changes, run formatting, lint and type checks:
