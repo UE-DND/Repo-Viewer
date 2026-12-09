@@ -1,13 +1,13 @@
 {
   "search": {
     "title": "文件搜索",
-    "empty": "尚未搜索",
+    "empty": "输入关键词开始搜索",
     "label": {
       "inFolder": "在 @@path@@ 中搜索"
     },
     "results": {
       "noResults": "暂无结果",
-      "noResultsHint": "尝试更换关键字或调整筛选条件",
+      "noResultsHint": "尝试更换关键词或调整筛选条件",
       "loading": "正在搜索…",
       "unavailable": "暂时无法搜索，请重试。",
       "incomplete": "搜索未覆盖全部文件或内容，结果可能不完整。",
@@ -20,7 +20,7 @@
     "filter": {
       "extensionLabel": "限定文件扩展名",
       "extensionPlaceholder": "例如 pdf,docx,xlsx",
-      "currentFolder": "仅搜索当前目录"
+      "currentFolder": "仅搜索当前文件夹"
     },
     "actions": {
       "close": "关闭搜索面板",
@@ -28,59 +28,59 @@
     },
     "error": "搜索失败：@@message@@",
     "github": {
-      "open": "在 GitHub 中打开"
+      "open": "在 GitHub 上打开"
     }
   },
   "error": {
     "network": {
-      "timeout": "请求超时，请检查网络连接",
-      "connection": "网络连接失败，请稍后重试"
+      "timeout": "请求超时，请检查网络连接。",
+      "connection": "网络连接失败，请稍后重试。"
     },
     "api": {
       "snapshotLoadFailed": "无法加载仓库快照，请重试。",
-      "forbidden": "API 访问被拒绝，请检查访问权限",
-      "notFound": "请求的资源未找到",
-      "serverError": "服务器错误，请稍后重试",
-      "default": "请求失败"
+      "forbidden": "API 访问被拒绝，请检查访问权限。",
+      "notFound": "未找到请求的资源。",
+      "serverError": "服务器错误，请稍后重试。",
+      "default": "请求失败。"
     },
     "file": {
-      "download": "文件下载失败，请重试",
+      "download": "文件下载失败，请重试。",
       "downloadFailed": "下载文件失败：@@message@@",
       "folderDownloadFailed": "下载文件夹失败：@@message@@",
-      "folderEntryUnavailable": "无法下载 @@path@@",
+      "folderEntryUnavailable": "无法下载 @@path@@。",
       "folderLfsUnavailable": "@@path@@ 由 Git LFS 托管，请单独下载。",
-      "downloadInProgress": "已有下载任务正在进行中，请等待当前下载完成",
-      "downloadLinkUnavailable": "无法获取文件下载链接",
-      "compress": "文件压缩失败，可能文件过大",
-      "parse": "文件解析失败，格式可能不支持",
-      "default": "文件操作失败",
-      "folderRevisionUnavailable": "无法获取分支 @@branch@@ 的快照",
+      "downloadInProgress": "已有下载任务正在进行，请等待当前任务完成。",
+      "downloadLinkUnavailable": "无法获取文件下载链接。",
+      "compress": "文件压缩失败，可能文件过大。",
+      "parse": "文件解析失败，格式可能不支持。",
+      "default": "文件操作失败。",
+      "folderRevisionUnavailable": "无法获取分支 @@branch@@ 的快照。",
       "folderSnapshotChanged": "仓库快照已更新，请重新下载。",
-      "folderDirectoryUnavailable": "无法读取目录 @@path@@ 的完整内容",
+      "folderDirectoryUnavailable": "无法读取文件夹 @@path@@ 的完整内容。",
       "folderZipLimit": "文件夹超出 ZIP 大小或文件数量上限。"
     },
-    "component": "页面组件出错，请刷新页面",
-    "validation": "输入数据有误，请检查后重试",
-    "default": "操作失败，请稍后重试",
+    "component": "页面组件出错，请刷新页面。",
+    "validation": "输入数据有误，请检查后重试。",
+    "default": "操作失败，请稍后重试。",
     "unknown": "未知错误",
     "preview": {
-      "unsupportedFileType": "不支持预览该文件类型",
-      "downloadLinkUnavailable": "无法获取文件下载链接",
+      "unsupportedFileType": "不支持预览该文件类型。",
+      "downloadLinkUnavailable": "无法获取文件下载链接。",
       "markdownLoadFailed": "加载 Markdown 文件失败：@@message@@",
       "textLoadFailed": "加载文本文件失败：@@message@@",
       "imageLoadFailed": "加载图片文件失败：@@message@@",
       "filePreviewFailed": "预览文件失败：@@message@@",
-      "imageError": "图像加载失败：@@message@@",
-      "fileTooLarge": "文件过大（@@size@@），超过预览上限（@@limit@@），建议直接下载查看"
+      "imageError": "图片加载失败：@@message@@",
+      "fileTooLarge": "文件过大（@@size@@），超过预览上限（@@limit@@），请直接下载查看。"
     },
     "boundary": {
-      "retryExceeded": "多次重试后仍然出错，请刷新页面或联系技术支持",
-      "unknownError": "发生了未知错误，请稍后重试",
+      "retryExceeded": "多次重试后仍然出错，请刷新页面。",
+      "unknownError": "发生未知错误，请稍后重试。",
       "details": "错误详情",
       "retryCount": "已重试 @@count@@ 次",
       "title": {
         "page": "页面加载出错",
-        "feature": "功能模块出错",
+        "feature": "模块出错",
         "component": "组件出错"
       }
     }
@@ -98,10 +98,10 @@
       "cancelling": "正在取消…"
     },
     "image": {
-      "loading": "正在加载图片",
+      "loading": "正在加载图片…",
       "loadFailed": "图片加载失败",
       "loaded": "图片已加载：@@name@@",
-      "loadError": "图像加载出错",
+      "loadError": "图片加载出错",
       "previous": "上一张",
       "next": "下一张",
       "close": "关闭",
@@ -118,7 +118,7 @@
     },
     "toolbar": {
       "searchFiles": "搜索仓库文件",
-      "viewOnGitHub": "在 GitHub 中查看",
+      "viewOnGitHub": "在 GitHub 上查看",
       "lightMode": "浅色模式",
       "darkMode": "深色模式"
     },
@@ -132,7 +132,7 @@
           "atRoot": "已位于根目录",
           "closePreview": "关闭预览"
         },
-        "aria": "返回上一级目录"
+        "aria": "返回上一级文件夹"
       },
       "toHome": {
         "aria": "返回首页"
@@ -165,10 +165,10 @@
     },
     "text": {
       "title": "文本预览",
-      "viewOnGitHub": "在 GitHub 中查看",
+      "viewOnGitHub": "在 GitHub 上查看",
       "enableWrap": "开启自动换行",
       "disableWrap": "关闭自动换行",
-      "copyAll": "复制全部内容",
+      "copyAll": "复制全部",
       "copied": "已复制",
       "meta": {
         "totalLines": "共 @@count@@ 行"
@@ -178,7 +178,7 @@
       "rootDirectory": "根目录",
       "repository": "仓库",
       "file": "文件",
-      "directoryDescription": "查看 @@path@@ 目录中的内容",
+      "directoryDescription": "查看 @@path@@ 文件夹中的内容",
       "fileDescription": "查看 @@path@@ 的详细内容",
       "fileTypeSuffix": "（@@fileType@@ 格式）",
       "repoSuffix": " - @@owner@@/@@repo@@ GitHub 仓库"

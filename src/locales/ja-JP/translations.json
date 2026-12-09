@@ -1,7 +1,7 @@
 {
   "search": {
     "title": "ファイル検索",
-    "empty": "まだ検索していません",
+    "empty": "キーワードを入力して検索",
     "label": {
       "inFolder": "@@path@@ で検索"
     },
@@ -33,40 +33,40 @@
   },
   "error": {
     "network": {
-      "timeout": "リクエストがタイムアウトしました。ネットワーク接続を確認してください",
-      "connection": "ネットワーク接続に失敗しました。後でもう一度お試しください"
+      "timeout": "リクエストがタイムアウトしました。ネットワーク接続を確認してください。",
+      "connection": "ネットワーク接続に失敗しました。後でもう一度お試しください。"
     },
     "api": {
       "snapshotLoadFailed": "リポジトリのスナップショットを読み込めませんでした。もう一度お試しください。",
-      "forbidden": "APIアクセスが拒否されました。アクセス権限を確認してください",
-      "notFound": "要求されたリソースが見つかりません",
-      "serverError": "サーバーエラーが発生しました。後でもう一度お試しください",
-      "default": "リクエストに失敗しました"
+      "forbidden": "API アクセスが拒否されました。アクセス権限を確認してください。",
+      "notFound": "要求されたリソースが見つかりません。",
+      "serverError": "サーバーエラーが発生しました。後でもう一度お試しください。",
+      "default": "リクエストに失敗しました。"
     },
     "file": {
-      "download": "ファイルのダウンロードに失敗しました。もう一度お試しください",
+      "download": "ファイルのダウンロードに失敗しました。もう一度お試しください。",
       "downloadFailed": "ファイルのダウンロードに失敗しました：@@message@@",
       "folderDownloadFailed": "フォルダのダウンロードに失敗しました：@@message@@",
-      "folderEntryUnavailable": "@@path@@ をダウンロードできません",
+      "folderEntryUnavailable": "@@path@@ をダウンロードできません。",
       "folderLfsUnavailable": "@@path@@ は Git LFS で管理されています。個別にダウンロードしてください。",
-      "downloadInProgress": "ダウンロードが既に進行中です。完了するまでお待ちください",
-      "downloadLinkUnavailable": "ファイルのダウンロードリンクを取得できません",
-      "compress": "ファイルの圧縮に失敗しました。ファイルサイズが大きすぎる可能性があります",
-      "parse": "ファイルの解析に失敗しました。形式がサポートされていない可能性があります",
-      "default": "ファイル操作に失敗しました",
-      "folderRevisionUnavailable": "ブランチ @@branch@@ のスナップショットを取得できませんでした",
+      "downloadInProgress": "ダウンロードが既に進行中です。完了するまでお待ちください。",
+      "downloadLinkUnavailable": "ファイルのダウンロードリンクを取得できません。",
+      "compress": "ファイルの圧縮に失敗しました。ファイルサイズが大きすぎる可能性があります。",
+      "parse": "ファイルの解析に失敗しました。形式がサポートされていない可能性があります。",
+      "default": "ファイル操作に失敗しました。",
+      "folderRevisionUnavailable": "ブランチ @@branch@@ のスナップショットを取得できませんでした。",
       "folderSnapshotChanged": "リポジトリのスナップショットが変わりました。ダウンロードをやり直してください。",
-      "folderDirectoryUnavailable": "フォルダー @@path@@ の全内容を読み込めませんでした",
-      "folderZipLimit": "フォルダーが ZIP の容量またはファイル数の上限を超えています。"
+      "folderDirectoryUnavailable": "フォルダ @@path@@ の全内容を読み込めませんでした。",
+      "folderZipLimit": "フォルダが ZIP の容量またはファイル数の上限を超えています。"
     },
-    "component": "ページコンポーネントでエラーが発生しました。ページを更新してください",
-    "validation": "入力データが無効です。確認して再試行してください",
-    "default": "操作に失敗しました。後でもう一度お試しください",
+    "component": "ページコンポーネントでエラーが発生しました。ページを再読み込みしてください。",
+    "validation": "入力データが無効です。確認して再試行してください。",
+    "default": "操作に失敗しました。後でもう一度お試しください。",
     "unknown": "不明なエラー",
     "preview": {
-      "unsupportedFileType": "このファイルタイプはプレビューに対応していません",
-      "downloadLinkUnavailable": "ファイルのダウンロードリンクを取得できません",
-      "markdownLoadFailed": "Markdownファイルの読み込みに失敗しました：@@message@@",
+      "unsupportedFileType": "このファイルタイプはプレビューに対応していません。",
+      "downloadLinkUnavailable": "ファイルのダウンロードリンクを取得できません。",
+      "markdownLoadFailed": "Markdown ファイルの読み込みに失敗しました：@@message@@",
       "textLoadFailed": "テキストファイルの読み込みに失敗しました：@@message@@",
       "imageLoadFailed": "画像ファイルの読み込みに失敗しました：@@message@@",
       "filePreviewFailed": "ファイルのプレビューに失敗しました：@@message@@",
@@ -74,13 +74,13 @@
       "fileTooLarge": "ファイルサイズが大きすぎます（@@size@@、上限 @@limit@@）。直接ダウンロードしてご確認ください。"
     },
     "boundary": {
-      "retryExceeded": "複数回の再試行後もエラーが続いています。ページを更新するか、サポートにお問い合わせください",
-      "unknownError": "不明なエラーが発生しました。後でもう一度お試しください",
+      "retryExceeded": "複数回再試行してもエラーが解消しません。ページを再読み込みしてください。",
+      "unknownError": "不明なエラーが発生しました。後でもう一度お試しください。",
       "details": "エラー詳細",
       "retryCount": "@@count@@ 回再試行しました",
       "title": {
         "page": "ページ読み込みエラー",
-        "feature": "機能モジュールエラー",
+        "feature": "モジュールエラー",
         "component": "コンポーネントエラー"
       }
     }
@@ -90,15 +90,15 @@
       "file": "@@name@@ をダウンロード",
       "cancel": "ダウンロードをキャンセル",
       "folderActions": "@@name@@ の操作",
-      "folderZip": "フォルダーを ZIP でダウンロード",
-      "preparing": "フォルダーの内容を読み込み中…",
+      "folderZip": "フォルダを ZIP でダウンロード",
+      "preparing": "フォルダの内容を読み込み中…",
       "downloading": "ダウンロード中…",
       "archiving": "@@count@@ 件中 @@completed@@ 件を圧縮済み",
       "saving": "ZIP を保存中…",
       "cancelling": "キャンセル中…"
     },
     "image": {
-      "loading": "画像を読み込み中",
+      "loading": "画像を読み込み中…",
       "loadFailed": "画像の読み込みに失敗しました",
       "loaded": "画像を読み込みました：@@name@@",
       "loadError": "画像の読み込みエラー",
@@ -168,17 +168,17 @@
       "viewOnGitHub": "GitHub で表示",
       "enableWrap": "自動折り返しを有効化",
       "disableWrap": "自動折り返しを無効化",
-      "copyAll": "すべてのコンテンツをコピー",
+      "copyAll": "すべてコピー",
       "copied": "コピーしました",
       "meta": {
-        "totalLines": "合計 @@count@@ 行"
+        "totalLines": "@@count@@ 行"
       }
     },
     "seo": {
       "rootDirectory": "ルート",
       "repository": "リポジトリ",
       "file": "ファイル",
-      "directoryDescription": "@@path@@ ディレクトリの内容を表示",
+      "directoryDescription": "@@path@@ フォルダの内容を表示",
       "fileDescription": "@@path@@ の詳細を表示",
       "fileTypeSuffix": "（@@fileType@@ 形式）",
       "repoSuffix": " - @@owner@@/@@repo@@ GitHub リポジトリ"
