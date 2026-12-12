@@ -52,75 +52,54 @@ function tokensToHtml(tokens: Prism.TokenStream): string {
   if (typeof tokens === "string") {
     return escapeHtml(tokens).replace(/\u00a0/gu, " ");
   }
-
   if (Array.isArray(tokens)) {
     return tokens.map(tokensToHtml).join("");
   }
-
   return `<span class="token ${tokens.type}">${tokensToHtml(tokens.content)}</span>`;
 }
 
-/**
- * 高亮文本文件的每一行
- *
- * 为了保持 HTML 标签的完整性并确保每行都能正确高亮，
- * 我们先将整个代码块高亮，然后使用标记来分割行。
- *
- * @param html - 高亮后的 HTML 字符串
- * @returns 每行高亮后的 HTML 字符串数组
- */
 function splitHighlightedHtml(html: string): string[] {
   const result: string[] = [];
-  let currentLine = "";
+  let line = "";
   let inTag = false;
-  let tagBuffer = "";
+  let tag = "";
   const openTags: string[] = [];
 
-  for (const char of html) {
-    if (char === "<") {
+  for (const ch of html) {
+    if (ch === "<") {
       inTag = true;
-      tagBuffer = "<";
-    } else if (char === ">") {
-      tagBuffer += ">";
+      tag = "<";
+    } else if (ch === ">") {
+      tag += ">";
       inTag = false;
-      currentLine += tagBuffer;
-
-      if (tagBuffer.startsWith("</")) {
+      line += tag;
+      if (tag.startsWith("</")) {
         openTags.pop();
       } else {
-        openTags.push(tagBuffer);
+        openTags.push(tag);
       }
-
-      tagBuffer = "";
+      tag = "";
     } else if (inTag) {
-      tagBuffer = tagBuffer + char;
-    } else if (char === "\n") {
-      result.push(currentLine || "\u00A0");
-      currentLine = openTags.join("");
+      tag += ch;
+    } else if (ch === "\n") {
+      result.push(line || "\u00A0");
+      line = openTags.join("");
     } else {
-      currentLine = currentLine + char;
+      line += ch;
     }
   }
-
-  result.push(currentLine || "\u00A0");
+  result.push(line || "\u00A0");
   return result;
 }
 
-function highlightLines(lines: string[], language: string | null): string[] {
-  if (language === null) {
-    return encodeLines(lines);
-  }
-
-  const grammar = Prism.languages[language];
+export function highlightContent(content: string, language: string | null): string[] {
+  const lines = normalizeContentLines(content);
+  const grammar = language !== null ? Prism.languages[language] : undefined;
   if (grammar === undefined) {
     return encodeLines(lines);
   }
-
-  const fullCode = lines.join("\n");
-
-  let tokens: Prism.TokenStream;
   try {
-    tokens = Prism.tokenize(fullCode, grammar);
+    return splitHighlightedHtml(tokensToHtml(Prism.tokenize(lines.join("\n"), grammar)));
   } catch (error) {
     logger.debug(
       `Prism tokenize failed for language "${language}", falling back to plain text`,
@@ -128,10 +107,4 @@ function highlightLines(lines: string[], language: string | null): string[] {
     );
     return encodeLines(lines);
   }
-
-  return splitHighlightedHtml(tokensToHtml(tokens));
-}
-
-export function highlightContent(content: string, language: string | null): string[] {
-  return highlightLines(normalizeContentLines(content), language);
 }

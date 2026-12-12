@@ -1,5 +1,5 @@
-import React, { useRef } from "react";
-import { Box, Typography, IconButton, alpha, useTheme, GlobalStyles } from "@mui/material";
+import { useRef, type RefObject } from "react";
+import { Box, Typography, IconButton, alpha, useTheme } from "@mui/material";
 import {
   Replay as ReplayIcon,
   ChevronLeft as ChevronLeftIcon,
@@ -8,95 +8,91 @@ import {
 import { TransformWrapper, TransformComponent } from "react-zoom-pan-pinch";
 import { ImagePreviewSkeleton } from "@/components/ui/skeletons";
 import PreviewCloseButton from "@/components/ui/PreviewCloseButton";
-import ImageToolbar from "./ImageToolbar";
-import type { ImagePreviewContentProps } from "./types";
-import { useAspectRatioTracker } from "./hooks/useAspectRatioTracker";
-import { useContainerSize } from "./hooks/useContainerSize";
-import { useDesktopNavigation } from "./hooks/useDesktopNavigation";
-import { useTouchNavigation } from "./hooks/useTouchNavigation";
-import { useKeyboardNavigation } from "./hooks/useKeyboardNavigation";
-import { useStageMetrics } from "./hooks/useStageMetrics";
+import { useContainerSize } from "@/hooks/useContainerSize";
 import { useI18n } from "@/contexts/I18nContext";
+import ImageToolbar from "./ImageToolbar";
+import { useAspectRatioTracker } from "./hooks/useAspectRatioTracker";
+import { useImageNavigation } from "./hooks/useImageNavigation";
 
-/**
- * 图片预览内容组件
- *
- * 显示图片预览主体内容，支持缩放、旋转和拖拽。
- */
-const ImagePreviewContent: React.FC<ImagePreviewContentProps> = ({
+interface ImagePreviewContentProps {
+  imageUrl: string;
+  fileName: string;
+  rotation: number;
+  scale: number;
+  loading: boolean;
+  error: boolean;
+  isSmallScreen: boolean;
+  imgRef: RefObject<HTMLImageElement | null>;
+  handleRotateLeft: () => void;
+  handleRotateRight: () => void;
+  onClose: () => void;
+  onRetry: () => void;
+  onLoad: () => void;
+  onError: () => void;
+  onTransformed: (scale: number) => void;
+  hasPrevious: boolean;
+  hasNext: boolean;
+  onPrevious?: (() => void) | undefined;
+  onNext?: (() => void) | undefined;
+  initialAspectRatio: number | null;
+  onAspectRatioChange: (aspectRatio: number) => void;
+}
+
+export default function ImagePreviewContent({
   imageUrl,
   fileName: displayFileName,
   rotation,
+  scale: currentScale,
   loading,
   error: hasError,
-  shouldLoad,
   isSmallScreen,
   imgRef,
-  className,
-  style,
-  toolbarProps,
+  handleRotateLeft,
+  handleRotateRight,
   onClose,
   onRetry,
   onLoad,
   onError,
   onTransformed,
-  hasPrevious = false,
-  hasNext = false,
+  hasPrevious,
+  hasNext,
   onPrevious,
   onNext,
   initialAspectRatio,
   onAspectRatioChange,
-}) => {
+}: ImagePreviewContentProps) {
   const theme = useTheme();
   const { t } = useI18n();
   const { containerRef, containerSize } = useContainerSize();
   const { dominantAspectRatio, processAspectRatioFromImage, handleImageRef } =
-    useAspectRatioTracker({
-      imageUrl,
-      imgRef,
-      onLoad,
-      initialAspectRatio,
-      onAspectRatioChange,
-    });
-  const stageMetrics = useStageMetrics({ containerSize, dominantAspectRatio, isSmallScreen });
-  const stageWidth = stageMetrics?.width ?? null;
-  const stageHeight = stageMetrics?.height ?? null;
-  const stageMaxWidth = stageMetrics?.availableWidth ?? null;
-  const stageMaxHeight = stageMetrics?.availableHeight ?? null;
-  const currentScale = toolbarProps.scale;
+    useAspectRatioTracker({ imageUrl, imgRef, onLoad, initialAspectRatio, onAspectRatioChange });
 
-  const { dragOffset, isDragging, handleTouchStart, handleTouchMove, handleTouchEnd } =
-    useTouchNavigation({
-      isSmallScreen,
-      currentScale,
-      hasError,
-      loading,
-      hasPrevious,
-      hasNext,
-      imageUrl,
-      onPrevious,
-      onNext,
-    });
+  const inset = isSmallScreen ? 0.94 : 0.9;
+  const stageMaxWidth = containerSize.width > 0 ? containerSize.width * inset : null;
+  const stageMaxHeight = containerSize.height > 0 ? containerSize.height * inset : null;
+  const stageWidth =
+    stageMaxWidth !== null && stageMaxHeight !== null
+      ? Math.min(stageMaxWidth, stageMaxHeight * dominantAspectRatio)
+      : null;
+  const stageHeight = stageWidth !== null ? stageWidth / dominantAspectRatio : null;
 
-  const { activeNavSide, handleContainerMouseMove, handleContainerMouseLeave } =
-    useDesktopNavigation({
-      isSmallScreen,
-      hasError,
-      loading,
-      hasPrevious,
-      hasNext,
-    });
-
-  const leftNavActive =
-    activeNavSide === "left" || (isSmallScreen && isDragging && dragOffset > 30);
-  const rightNavActive =
-    activeNavSide === "right" || (isSmallScreen && isDragging && dragOffset < -30);
-
-  useKeyboardNavigation({
-    loading,
+  const {
+    dragOffset,
+    isDragging,
+    activeNavSide,
+    handleTouchStart,
+    handleTouchMove,
+    handleTouchEnd,
+    handleContainerMouseMove,
+    handleContainerMouseLeave,
+  } = useImageNavigation({
+    isSmallScreen,
+    currentScale,
     hasError,
+    loading,
     hasPrevious,
     hasNext,
+    imageUrl,
     onPrevious,
     onNext,
   });
@@ -107,13 +103,28 @@ const ImagePreviewContent: React.FC<ImagePreviewContentProps> = ({
     resetTransform: () => void;
   } | null>(null);
 
-  const rotationTransform = `rotate(${String(rotation)}deg)`;
-  const containerClassName = className?.trim()
-    ? `${className} image-preview-container`
-    : "image-preview-container";
+  const navSides = [
+    {
+      side: "left" as const,
+      enabled: hasPrevious && onPrevious !== undefined,
+      active: activeNavSide === "left" || (isSmallScreen && isDragging && dragOffset > 30),
+      onClick: onPrevious,
+      label: t("ui.image.previous"),
+      icon: <ChevronLeftIcon sx={{ fontSize: "2rem", color: theme.palette.text.primary }} />,
+    },
+    {
+      side: "right" as const,
+      enabled: hasNext && onNext !== undefined,
+      active: activeNavSide === "right" || (isSmallScreen && isDragging && dragOffset < -30),
+      onClick: onNext,
+      label: t("ui.image.next"),
+      icon: <ChevronRightIcon sx={{ fontSize: "2rem", color: theme.palette.text.primary }} />,
+    },
+  ];
 
   return (
     <Box
+      className="image-preview-container"
       sx={{
         width: "100%",
         height: "100%",
@@ -122,20 +133,9 @@ const ImagePreviewContent: React.FC<ImagePreviewContentProps> = ({
         position: "relative",
         overflow: "hidden",
         bgcolor: theme.palette.mode === "dark" ? "#1a1a1a" : "#f5f5f5",
-        "--rv-image-preview-aspect-ratio": dominantAspectRatio.toFixed(3),
-        ...(stageWidth !== null
-          ? { "--rv-image-preview-stage-width": `${stageWidth.toString()}px` }
-          : {}),
-        ...(stageHeight !== null
-          ? { "--rv-image-preview-stage-height": `${stageHeight.toString()}px` }
-          : {}),
       }}
-      className={containerClassName}
-      style={style}
     >
-      {/* 屏幕阅读器状态提示区域 */}
       <Box
-        component="div"
         aria-live="polite"
         aria-atomic="true"
         sx={{
@@ -146,12 +146,9 @@ const ImagePreviewContent: React.FC<ImagePreviewContentProps> = ({
           overflow: "hidden",
         }}
       >
-        {loading && "正在加载图片"}
-        {hasError && "图片加载失败"}
-        {!loading && !hasError && `图片已加载：${displayFileName}`}
+        {loading ? "正在加载图片" : hasError ? "图片加载失败" : `图片已加载：${displayFileName}`}
       </Box>
 
-      {/* 标题栏：文件名 + 关闭按钮 */}
       <Box
         sx={{
           display: "grid",
@@ -188,7 +185,6 @@ const ImagePreviewContent: React.FC<ImagePreviewContentProps> = ({
         />
       </Box>
 
-      {/* 主要内容区域 */}
       <Box
         ref={containerRef}
         onMouseMove={handleContainerMouseMove}
@@ -198,23 +194,12 @@ const ImagePreviewContent: React.FC<ImagePreviewContentProps> = ({
           minHeight: 0,
           overflow: "hidden",
           position: "relative",
+          "& .react-transform-wrapper, & .react-transform-component": {
+            width: "100%",
+            height: "100%",
+          },
         }}
       >
-        {/* 全局样式 */}
-        <GlobalStyles
-          styles={{
-            ".react-transform-wrapper": {
-              width: "100%",
-              height: "100%",
-            },
-            ".react-transform-component": {
-              width: "100%",
-              height: "100%",
-            },
-          }}
-        />
-
-        {/* 加载骨架屏 */}
         {loading && (
           <ImagePreviewSkeleton
             isSmallScreen={isSmallScreen}
@@ -224,7 +209,6 @@ const ImagePreviewContent: React.FC<ImagePreviewContentProps> = ({
           />
         )}
 
-        {/* 错误状态显示 */}
         {hasError && (
           <Box
             sx={{
@@ -234,10 +218,7 @@ const ImagePreviewContent: React.FC<ImagePreviewContentProps> = ({
               justifyContent: "center",
               p: 4,
               position: "absolute",
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
+              inset: 0,
               zIndex: 10,
             }}
           >
@@ -249,9 +230,7 @@ const ImagePreviewContent: React.FC<ImagePreviewContentProps> = ({
               color="primary"
               sx={{
                 bgcolor: alpha(theme.palette.primary.main, 0.1),
-                "&:hover": {
-                  bgcolor: alpha(theme.palette.primary.main, 0.2),
-                },
+                "&:hover": { bgcolor: alpha(theme.palette.primary.main, 0.2) },
               }}
             >
               <ReplayIcon />
@@ -259,7 +238,6 @@ const ImagePreviewContent: React.FC<ImagePreviewContentProps> = ({
           </Box>
         )}
 
-        {/* 缩放平移组件 */}
         <TransformWrapper
           initialScale={1}
           minScale={0.1}
@@ -268,32 +246,19 @@ const ImagePreviewContent: React.FC<ImagePreviewContentProps> = ({
           wheel={{ disabled: hasError }}
           pinch={{ disabled: hasError }}
           panning={{ disabled: hasError || (isSmallScreen && currentScale === 1) }}
-          onTransform={(_ref, state) => {
-            onTransformed(state.scale);
-          }}
+          onTransform={(_ref, state) => onTransformed(state.scale)}
         >
           {({ zoomIn, zoomOut, resetTransform }) => {
             transformControlsRef.current = {
-              zoomIn: () => {
-                void zoomIn();
-              },
-              zoomOut: () => {
-                void zoomOut();
-              },
-              resetTransform: () => {
-                void resetTransform();
-              },
+              zoomIn: () => void zoomIn(),
+              zoomOut: () => void zoomOut(),
+              resetTransform: () => void resetTransform(),
             };
 
             return (
               <>
-                {/* 图片展示 */}
                 <TransformComponent
-                  wrapperStyle={{
-                    width: "100%",
-                    height: "100%",
-                    boxSizing: "border-box",
-                  }}
+                  wrapperStyle={{ width: "100%", height: "100%", boxSizing: "border-box" }}
                   contentStyle={{
                     width: "100%",
                     height: "100%",
@@ -301,9 +266,7 @@ const ImagePreviewContent: React.FC<ImagePreviewContentProps> = ({
                     justifyContent: "center",
                     alignItems: "center",
                     transform:
-                      isSmallScreen && isDragging
-                        ? `translateX(${String(dragOffset)}px)`
-                        : undefined,
+                      isSmallScreen && isDragging ? `translateX(${dragOffset}px)` : undefined,
                     transition: isDragging ? "none" : "transform 0.3s ease",
                   }}
                   wrapperProps={{
@@ -313,28 +276,32 @@ const ImagePreviewContent: React.FC<ImagePreviewContentProps> = ({
                     onTouchCancel: handleTouchEnd,
                   }}
                 >
-                  {!hasError && !loading && (
+                  {!hasError && (
                     <div
-                      style={{
-                        display: "flex",
-                        justifyContent: "center",
-                        alignItems: "center",
-                        transform: rotationTransform,
-                        transition: "transform 0.3s ease, width 0.35s ease, height 0.35s ease",
-                        transformOrigin: "center center",
-                        width: stageWidth !== null ? `${stageWidth.toString()}px` : "auto",
-                        height: stageHeight !== null ? `${stageHeight.toString()}px` : "auto",
-                        maxWidth: stageMaxWidth !== null ? `${stageMaxWidth.toString()}px` : "100%",
-                        maxHeight:
-                          stageMaxHeight !== null ? `${stageMaxHeight.toString()}px` : "100%",
-                        position: "relative",
-                      }}
+                      style={
+                        loading
+                          ? { display: "none" }
+                          : {
+                              display: "flex",
+                              justifyContent: "center",
+                              alignItems: "center",
+                              transform: `rotate(${rotation}deg)`,
+                              transition:
+                                "transform 0.3s ease, width 0.35s ease, height 0.35s ease",
+                              transformOrigin: "center center",
+                              width: stageWidth !== null ? `${stageWidth}px` : "auto",
+                              height: stageHeight !== null ? `${stageHeight}px` : "auto",
+                              maxWidth: stageMaxWidth !== null ? `${stageMaxWidth}px` : "100%",
+                              maxHeight: stageMaxHeight !== null ? `${stageMaxHeight}px` : "100%",
+                              position: "relative",
+                            }
+                      }
                     >
                       <img
                         ref={handleImageRef}
-                        src={shouldLoad && imageUrl !== "" ? imageUrl : undefined}
+                        src={imageUrl !== "" ? imageUrl : undefined}
                         alt={displayFileName}
-                        className="loaded"
+                        className={loading ? undefined : "loaded"}
                         style={{
                           width: "100%",
                           height: "100%",
@@ -342,125 +309,60 @@ const ImagePreviewContent: React.FC<ImagePreviewContentProps> = ({
                           opacity: 1,
                           transition: "opacity 0.3s ease",
                         }}
-                        onLoad={(event) => {
-                          processAspectRatioFromImage(event.currentTarget);
+                        onLoad={(e) => {
+                          processAspectRatioFromImage(e.currentTarget);
                           onLoad();
                         }}
                         onError={onError}
                       />
                     </div>
                   )}
-                  {!hasError && loading && (
-                    <img
-                      ref={handleImageRef}
-                      src={shouldLoad && imageUrl !== "" ? imageUrl : undefined}
-                      alt={displayFileName}
-                      style={{
-                        display: "none",
-                      }}
-                      onLoad={(event) => {
-                        processAspectRatioFromImage(event.currentTarget);
-                        onLoad();
-                      }}
-                      onError={onError}
-                    />
-                  )}
                 </TransformComponent>
 
-                {/* 左侧导航按钮（桌面端悬停显示，移动端拖动时作为方向提示） */}
-                {hasPrevious && onPrevious !== undefined && (
-                  <Box
-                    sx={{
-                      position: "absolute",
-                      left: 0,
-                      top: 0,
-                      bottom: 0,
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "flex-start",
-                      paddingLeft: 2,
-                      zIndex: 50,
-                      cursor: leftNavActive ? "pointer" : "default",
-                      pointerEvents: isSmallScreen ? "none" : leftNavActive ? "auto" : "none",
-                    }}
-                  >
-                    <IconButton
-                      onClick={onPrevious}
-                      aria-label={t("ui.image.previous")}
-                      sx={{
-                        bgcolor: alpha(theme.palette.background.paper, leftNavActive ? 0.95 : 0),
-                        backdropFilter: leftNavActive ? "blur(10px)" : "none",
-                        "&:hover": {
-                          bgcolor: alpha(theme.palette.background.paper, 0.98),
-                        },
-                        width: isSmallScreen ? "44px" : "56px",
-                        height: isSmallScreen ? "44px" : "56px",
-                        opacity: leftNavActive ? 1 : 0,
-                        transform: leftNavActive ? "translateX(0)" : "translateX(-20px)",
-                        transition: "all 0.3s ease",
-                        touchAction: "manipulation",
-                        boxShadow: leftNavActive
-                          ? `0 4px 12px ${alpha(theme.palette.common.black, 0.15)}`
-                          : "none",
-                        pointerEvents: isSmallScreen ? "none" : leftNavActive ? "auto" : "none",
-                      }}
-                    >
-                      <ChevronLeftIcon
+                {navSides.map(
+                  ({ side, enabled, active, onClick, label, icon }) =>
+                    enabled && (
+                      <Box
+                        key={side}
                         sx={{
-                          fontSize: "2rem",
-                          color: theme.palette.text.primary,
+                          position: "absolute",
+                          [side]: 0,
+                          top: 0,
+                          bottom: 0,
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: side === "left" ? "flex-start" : "flex-end",
+                          px: 2,
+                          zIndex: 50,
+                          cursor: active ? "pointer" : "default",
+                          pointerEvents: isSmallScreen || !active ? "none" : "auto",
                         }}
-                      />
-                    </IconButton>
-                  </Box>
-                )}
-
-                {/* 右侧导航按钮（桌面端悬停显示，移动端拖动时作为方向提示） */}
-                {hasNext && onNext !== undefined && (
-                  <Box
-                    sx={{
-                      position: "absolute",
-                      right: 0,
-                      top: 0,
-                      bottom: 0,
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "flex-end",
-                      paddingRight: 2,
-                      zIndex: 50,
-                      cursor: rightNavActive ? "pointer" : "default",
-                      pointerEvents: isSmallScreen ? "none" : rightNavActive ? "auto" : "none",
-                    }}
-                  >
-                    <IconButton
-                      onClick={onNext}
-                      aria-label={t("ui.image.next")}
-                      sx={{
-                        bgcolor: alpha(theme.palette.background.paper, rightNavActive ? 0.95 : 0),
-                        backdropFilter: rightNavActive ? "blur(10px)" : "none",
-                        "&:hover": {
-                          bgcolor: alpha(theme.palette.background.paper, 0.98),
-                        },
-                        width: isSmallScreen ? "44px" : "56px",
-                        height: isSmallScreen ? "44px" : "56px",
-                        opacity: rightNavActive ? 1 : 0,
-                        transform: rightNavActive ? "translateX(0)" : "translateX(20px)",
-                        transition: "all 0.3s ease",
-                        touchAction: "manipulation",
-                        boxShadow: rightNavActive
-                          ? `0 4px 12px ${alpha(theme.palette.common.black, 0.15)}`
-                          : "none",
-                        pointerEvents: isSmallScreen ? "none" : rightNavActive ? "auto" : "none",
-                      }}
-                    >
-                      <ChevronRightIcon
-                        sx={{
-                          fontSize: "2rem",
-                          color: theme.palette.text.primary,
-                        }}
-                      />
-                    </IconButton>
-                  </Box>
+                      >
+                        <IconButton
+                          onClick={onClick}
+                          aria-label={label}
+                          sx={{
+                            bgcolor: alpha(theme.palette.background.paper, active ? 0.95 : 0),
+                            backdropFilter: active ? "blur(10px)" : "none",
+                            "&:hover": { bgcolor: alpha(theme.palette.background.paper, 0.98) },
+                            width: isSmallScreen ? "44px" : "56px",
+                            height: isSmallScreen ? "44px" : "56px",
+                            opacity: active ? 1 : 0,
+                            transform: active
+                              ? "translateX(0)"
+                              : `translateX(${side === "left" ? -20 : 20}px)`,
+                            transition: "all 0.3s ease",
+                            touchAction: "manipulation",
+                            boxShadow: active
+                              ? `0 4px 12px ${alpha(theme.palette.common.black, 0.15)}`
+                              : "none",
+                            pointerEvents: isSmallScreen || !active ? "none" : "auto",
+                          }}
+                        >
+                          {icon}
+                        </IconButton>
+                      </Box>
+                    ),
                 )}
               </>
             );
@@ -469,21 +371,15 @@ const ImagePreviewContent: React.FC<ImagePreviewContentProps> = ({
       </Box>
 
       <ImageToolbar
-        {...toolbarProps}
         error={hasError}
+        scale={currentScale}
         isSmallScreen={isSmallScreen}
-        zoomIn={() => {
-          transformControlsRef.current?.zoomIn();
-        }}
-        zoomOut={() => {
-          transformControlsRef.current?.zoomOut();
-        }}
-        resetTransform={() => {
-          transformControlsRef.current?.resetTransform();
-        }}
+        handleRotateLeft={handleRotateLeft}
+        handleRotateRight={handleRotateRight}
+        zoomIn={() => transformControlsRef.current?.zoomIn()}
+        zoomOut={() => transformControlsRef.current?.zoomOut()}
+        resetTransform={() => transformControlsRef.current?.resetTransform()}
       />
     </Box>
   );
-};
-
-export default ImagePreviewContent;
+}

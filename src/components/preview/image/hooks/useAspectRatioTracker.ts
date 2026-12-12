@@ -1,136 +1,82 @@
-import React, { useState, useEffect, useRef } from "react";
-import type { RefObject } from "react";
+import React, { useEffect, useRef, useState, type RefObject } from "react";
 
 const DEFAULT_ASPECT_RATIO = 16 / 9;
 const MAX_RATIO_HISTORY = 6;
-const ROUND_RATIO_PRECISION = 2;
+const bucketKey = (value: number): number => Number(value.toFixed(2));
 
-const getBucketKey = (value: number): number => Number(value.toFixed(ROUND_RATIO_PRECISION));
-
-interface UseAspectRatioTrackerOptions {
-  imageUrl: string;
-  imgRef: RefObject<HTMLImageElement | null>;
-  onLoad: () => void;
-  initialAspectRatio: number | null;
-  onAspectRatioChange: (ratio: number) => void;
-}
-
-interface UseAspectRatioTrackerReturn {
-  dominantAspectRatio: number;
-  processAspectRatioFromImage: (img: HTMLImageElement) => void;
-  handleImageRef: (img: HTMLImageElement | null) => void;
-}
-
-/**
- * 宽高比追踪 Hook
- *
- * 智能追踪图片宽高比，借鉴 Apple Shelf 的宽高比调和策略
- */
 export function useAspectRatioTracker({
   imageUrl,
   imgRef,
   onLoad,
   initialAspectRatio,
   onAspectRatioChange,
-}: UseAspectRatioTrackerOptions): UseAspectRatioTrackerReturn {
-  const resolvedInitialAspectRatio =
+}: {
+  imageUrl: string;
+  imgRef: RefObject<HTMLImageElement | null>;
+  onLoad: () => void;
+  initialAspectRatio: number | null;
+  onAspectRatioChange: (ratio: number) => void;
+}) {
+  const initial =
     initialAspectRatio !== null && initialAspectRatio > 0
       ? initialAspectRatio
       : DEFAULT_ASPECT_RATIO;
+  const samplesRef = useRef<number[]>([initial]);
+  const lastProcessedRef = useRef<string | null>(null);
+  const lastNotifiedRef = useRef(initial);
+  const [dominantAspectRatio, setDominantAspectRatio] = useState(initial);
 
-  const ratioSamplesRef = useRef<number[]>([resolvedInitialAspectRatio]);
-  const ratioBucketsRef = useRef<Map<number, number>>(
-    new Map([[getBucketKey(resolvedInitialAspectRatio), 1]]),
-  );
-  const lastProcessedImageRef = useRef<string | null>(null);
-  const previousNotifiedRatioRef = useRef<number>(resolvedInitialAspectRatio);
-  const [dominantAspectRatio, setDominantAspectRatio] = useState<number>(
-    resolvedInitialAspectRatio,
-  );
-
-  const addAspectRatioSample = React.useCallback((ratio: number): void => {
-    const normalized = Number(ratio.toFixed(4));
-    const bucketKey = getBucketKey(normalized);
-
-    const samples = [...ratioSamplesRef.current, normalized];
-    if (samples.length > MAX_RATIO_HISTORY) {
-      const removed = samples.shift();
-      if (removed !== undefined) {
-        const removedKey = getBucketKey(removed);
-        const currentCount = ratioBucketsRef.current.get(removedKey);
-        if (currentCount !== undefined) {
-          if (currentCount <= 1) {
-            ratioBucketsRef.current.delete(removedKey);
-          } else {
-            ratioBucketsRef.current.set(removedKey, currentCount - 1);
-          }
-        }
-      }
+  const processAspectRatioFromImage = React.useCallback((img: HTMLImageElement): void => {
+    const src = img.currentSrc || img.src;
+    if (
+      src === "" ||
+      (lastProcessedRef.current === src && img.dataset["rvAspectProcessed"] === "true") ||
+      img.naturalWidth <= 0 ||
+      img.naturalHeight <= 0
+    ) {
+      return;
     }
-    ratioSamplesRef.current = samples;
 
-    const sampleCount = (ratioBucketsRef.current.get(bucketKey) ?? 0) + 1;
-    ratioBucketsRef.current.set(bucketKey, sampleCount);
-    let dominantBucket = bucketKey;
-    let dominantCount = sampleCount;
+    const normalized = Number((img.naturalWidth / img.naturalHeight).toFixed(4));
+    const samples = [...samplesRef.current, normalized].slice(-MAX_RATIO_HISTORY);
+    samplesRef.current = samples;
 
-    ratioBucketsRef.current.forEach((count, key) => {
-      if (count > dominantCount) {
-        dominantBucket = key;
-        dominantCount = count;
-      } else if (
-        count === dominantCount &&
-        Math.abs(key - bucketKey) < Math.abs(dominantBucket - bucketKey)
+    const targetBucket = bucketKey(normalized);
+    const counts = new Map<number, number>();
+    for (const s of samples) {
+      const k = bucketKey(s);
+      counts.set(k, (counts.get(k) ?? 0) + 1);
+    }
+
+    let dominantBucket = targetBucket;
+    let dominantCount = counts.get(targetBucket) ?? 0;
+    for (const [k, count] of counts) {
+      if (
+        count > dominantCount ||
+        (count === dominantCount &&
+          Math.abs(k - targetBucket) < Math.abs(dominantBucket - targetBucket))
       ) {
-        dominantBucket = key;
+        dominantBucket = k;
         dominantCount = count;
       }
-    });
-
-    const dominantSamples = ratioSamplesRef.current.filter(
-      (sample) => getBucketKey(sample) === dominantBucket,
-    );
-    const averageDominantRatio =
-      dominantSamples.reduce((sum, sample) => sum + sample, 0) / dominantSamples.length;
-
-    if (averageDominantRatio > 0) {
-      setDominantAspectRatio((prev) =>
-        Math.abs(prev - averageDominantRatio) < 0.0001 ? prev : averageDominantRatio,
-      );
     }
+
+    const matching = samples.filter((s) => bucketKey(s) === dominantBucket);
+    const avg = matching.reduce((sum, s) => sum + s, 0) / matching.length;
+    if (avg > 0) {
+      setDominantAspectRatio((prev) => (Math.abs(prev - avg) < 0.0001 ? prev : avg));
+    }
+
+    lastProcessedRef.current = src;
+    img.dataset["rvAspectProcessed"] = "true";
   }, []);
 
-  const processAspectRatioFromImage = React.useCallback(
-    (img: HTMLImageElement): void => {
-      const src = img.currentSrc !== "" ? img.currentSrc : img.src;
-      if (src === "") {
-        return;
-      }
-
-      if (lastProcessedImageRef.current === src && img.dataset["rvAspectProcessed"] === "true") {
-        return;
-      }
-
-      if (img.naturalWidth <= 0 || img.naturalHeight <= 0) {
-        return;
-      }
-
-      const ratio = img.naturalWidth / img.naturalHeight;
-      addAspectRatioSample(ratio);
-      lastProcessedImageRef.current = src;
-      img.dataset["rvAspectProcessed"] = "true";
-    },
-    [addAspectRatioSample],
-  );
-
-  // 保持 ref 回调身份稳定，避免 React 在切换图片时额外触发 ref 清理/重绑。
+  // Keep ref callback identity stable to avoid extra ref detach/reattach on image switch.
   const handleImageRef = React.useCallback(
     (img: HTMLImageElement | null): void => {
       imgRef.current = img;
-
       if (img !== null) {
         delete img.dataset["rvAspectProcessed"];
-
         if (img.complete && img.naturalHeight !== 0) {
           processAspectRatioFromImage(img);
           onLoad();
@@ -140,26 +86,19 @@ export function useAspectRatioTracker({
     [imgRef, onLoad, processAspectRatioFromImage],
   );
 
-  // 图片 URL 改变时重置处理状态
   useEffect(() => {
-    lastProcessedImageRef.current = null;
-    const currentImage = imgRef.current;
-    if (currentImage !== null) {
-      delete currentImage.dataset["rvAspectProcessed"];
+    lastProcessedRef.current = null;
+    if (imgRef.current !== null) {
+      delete imgRef.current.dataset["rvAspectProcessed"];
     }
   }, [imageUrl, imgRef]);
 
-  // 通知宽高比变化
   useEffect(() => {
-    if (Math.abs(previousNotifiedRatioRef.current - dominantAspectRatio) >= 0.0001) {
-      previousNotifiedRatioRef.current = dominantAspectRatio;
+    if (Math.abs(lastNotifiedRef.current - dominantAspectRatio) >= 0.0001) {
+      lastNotifiedRef.current = dominantAspectRatio;
       onAspectRatioChange(dominantAspectRatio);
     }
   }, [dominantAspectRatio, onAspectRatioChange]);
 
-  return {
-    dominantAspectRatio,
-    processAspectRatioFromImage,
-    handleImageRef,
-  };
+  return { dominantAspectRatio, processAspectRatioFromImage, handleImageRef };
 }

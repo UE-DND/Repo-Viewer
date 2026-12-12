@@ -1,142 +1,72 @@
-/**
- * 文件扩展名到 Prism 语言标识符的映射
- *
- * 将常见的文件扩展名映射到 Prism.js 支持的语言标识符
- */
-const EXTENSION_TO_LANGUAGE: ReadonlyMap<string, string> = new Map([
-  // JavaScript/TypeScript
-  ["js", "javascript"],
-  ["mjs", "javascript"],
-  ["cjs", "javascript"],
+const LANGUAGE_GROUPS: ReadonlyArray<readonly [string, string]> = [
+  ["javascript", "js mjs cjs"],
   ["jsx", "jsx"],
-  ["ts", "typescript"],
+  ["typescript", "ts"],
   ["tsx", "tsx"],
-
-  // Web
-  ["html", "markup"],
-  ["htm", "markup"],
-  ["xhtml", "markup"],
-  ["xml", "markup"],
-  ["xaml", "markup"],
-  ["svg", "markup"],
+  ["markup", "html htm xhtml xml xaml svg vue svelte"],
   ["css", "css"],
   ["scss", "scss"],
   ["sass", "sass"],
   ["less", "less"],
-  ["styl", "stylus"],
-
-  // Data formats
-  ["json", "json"],
-  ["json5", "json"],
-  ["jsonc", "json"],
-  ["yaml", "yaml"],
-  ["yml", "yaml"],
-
-  // Python
-  ["py", "python"],
-  ["pyw", "python"],
-
-  // Java ecosystem
+  ["stylus", "styl"],
+  ["json", "json json5 jsonc"],
+  ["yaml", "yaml yml"],
+  ["python", "py pyw"],
   ["java", "java"],
-  ["kt", "kotlin"],
-  ["kts", "kotlin"],
+  ["kotlin", "kt kts"],
   ["scala", "scala"],
   ["groovy", "groovy"],
-
-  // .NET
-  ["cs", "csharp"],
-  ["fs", "fsharp"],
-  ["fsx", "fsharp"],
-  ["vb", "vbnet"],
-
-  // C/C++
-  ["c", "c"],
-  ["h", "c"],
-  ["cpp", "cpp"],
-  ["cc", "cpp"],
-  ["cxx", "cpp"],
-  ["hpp", "cpp"],
-  ["hh", "cpp"],
-  ["hxx", "cpp"],
-
-  // Objective-C/Swift
-  ["m", "objectivec"],
-  ["mm", "objectivec"],
+  ["csharp", "cs"],
+  ["fsharp", "fs fsx"],
+  ["vbnet", "vb"],
+  ["c", "c h"],
+  ["cpp", "cpp cc cxx hpp hh hxx"],
+  ["objectivec", "m mm"],
   ["swift", "swift"],
-
-  // Systems programming
-  ["rs", "rust"],
+  ["rust", "rs"],
   ["go", "go"],
-
-  // Scripting
-  ["rb", "ruby"],
+  ["ruby", "rb"],
   ["erb", "erb"],
   ["php", "php"],
   ["lua", "lua"],
-  ["pl", "perl"],
-  ["pm", "perl"],
+  ["perl", "pl pm"],
   ["r", "r"],
-  ["jl", "julia"],
-
-  // Shell
-  ["sh", "bash"],
-  ["bash", "bash"],
-  ["zsh", "bash"],
+  ["julia", "jl"],
+  ["bash", "sh bash zsh"],
   ["fish", "fish"],
-  ["ps1", "powershell"],
-  ["bat", "batch"],
-  ["cmd", "batch"],
-
-  // SQL
+  ["powershell", "ps1"],
+  ["batch", "bat cmd"],
   ["sql", "sql"],
   ["prisma", "prisma"],
-
-  // Configuration
-  ["ini", "ini"],
-  ["cfg", "ini"],
-  ["conf", "ini"],
-  ["config", "ini"],
-  ["properties", "properties"],
-  ["prop", "properties"],
+  ["ini", "ini cfg conf config"],
+  ["properties", "properties prop"],
   ["toml", "toml"],
-
-  // Functional
-  ["clj", "clojure"],
-  ["cljs", "clojure"],
-  ["edn", "clojure"],
-  ["ex", "elixir"],
-  ["exs", "elixir"],
-  ["erl", "erlang"],
-  ["hs", "haskell"],
+  ["clojure", "clj cljs edn"],
+  ["elixir", "ex exs"],
+  ["erlang", "erl"],
+  ["haskell", "hs"],
   ["elm", "elm"],
-
-  // Markup/Documentation
-  ["md", "markdown"],
-  ["markdown", "markdown"],
+  ["markdown", "md markdown"],
   ["mdx", "mdx"],
-  ["tex", "latex"],
-  ["latex", "latex"],
-
-  // Build tools
-  ["dockerfile", "docker"],
+  ["latex", "tex latex"],
+  ["docker", "dockerfile"],
   ["gradle", "gradle"],
   ["cmake", "cmake"],
-  ["make", "makefile"],
-  ["mk", "makefile"],
+  ["makefile", "make mk"],
   ["nix", "nix"],
-
-  // Other
   ["dart", "dart"],
-  ["vue", "markup"], // Vue 文件使用 markup 语法高亮
-  ["svelte", "markup"], // Svelte 文件使用 markup 语法高亮
   ["log", "log"],
-  ["csv", "text"],
-  ["tsv", "text"],
-  ["txt", "text"],
-  ["text", "text"],
-]);
+  ["text", "csv tsv txt text"],
+];
 
-const SPECIAL_FILES: ReadonlyMap<string, string> = new Map([
+const EXTENSION_TO_LANGUAGE = new Map<string, string>();
+for (const [lang, exts] of LANGUAGE_GROUPS) {
+  for (const ext of exts.split(" ")) {
+    EXTENSION_TO_LANGUAGE.set(ext, lang);
+  }
+}
+
+const SPECIAL_FILES = new Map<string, string>([
   ["dockerfile", "docker"],
   ["makefile", "makefile"],
   ["cmakelists.txt", "cmake"],
@@ -149,38 +79,20 @@ const SPECIAL_FILES: ReadonlyMap<string, string> = new Map([
   ["authors", "text"],
   ["todo", "text"],
   ["changelog", "text"],
-  ["package.json", "json"],
-  ["package-lock.json", "json"],
-  ["tsconfig.json", "json"],
-  ["jsconfig.json", "json"],
   [".gitignore", "git"],
   [".gitattributes", "git"],
   [".gitmodules", "git"],
   [".env", "bash"],
   [".env.example", "bash"],
-  ["build.gradle", "gradle"],
   ["gradlew", "bash"],
-  ["gradlew.bat", "batch"],
 ]);
 
-/**
- * 根据文件名获取对应的 Prism 语言标识符
- *
- * @param filename - 文件名（可以包含路径）
- * @returns Prism 语言标识符，如果无法识别则返回 null
- */
 export function detectLanguage(filename: string): string | null {
   const basename = filename.slice(filename.lastIndexOf("/") + 1).toLowerCase();
-
-  const specialLanguage = SPECIAL_FILES.get(basename);
-  if (specialLanguage !== undefined) {
-    return specialLanguage;
+  const special = SPECIAL_FILES.get(basename);
+  if (special !== undefined) {
+    return special;
   }
-
   const dot = basename.lastIndexOf(".");
-  if (dot === -1) {
-    return null;
-  }
-
-  return EXTENSION_TO_LANGUAGE.get(basename.slice(dot + 1)) ?? null;
+  return dot === -1 ? null : (EXTENSION_TO_LANGUAGE.get(basename.slice(dot + 1)) ?? null);
 }

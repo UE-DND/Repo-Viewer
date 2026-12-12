@@ -1,25 +1,10 @@
 import { highlightContent } from "./prismHighlightCore";
 
-interface PrismHighlightRequest {
-  id: number;
-  content: string;
-  language: string | null;
-}
+const workerScope = self as unknown as {
+  onmessage: ((event: MessageEvent<{ content: string; language: string | null }>) => void) | null;
+  postMessage: (lines: string[]) => void;
+};
 
-interface PrismHighlightSuccessResponse {
-  id: number;
-  highlightedLines: string[];
-}
-
-interface HighlightWorkerScope {
-  onmessage: ((event: MessageEvent<PrismHighlightRequest>) => void) | null;
-  postMessage: (message: PrismHighlightSuccessResponse) => void;
-}
-
-const workerScope = self as unknown as HighlightWorkerScope;
-
-workerScope.onmessage = (event: MessageEvent<PrismHighlightRequest>): void => {
-  const { id, content, language } = event.data;
-  const highlightedLines = highlightContent(content, language);
-  workerScope.postMessage({ id, highlightedLines });
+workerScope.onmessage = ({ data }) => {
+  workerScope.postMessage(highlightContent(data.content, data.language));
 };

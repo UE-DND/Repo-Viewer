@@ -1,13 +1,17 @@
 import React, { useState } from "react";
+import { Box, Button, Typography, alpha, useTheme } from "@mui/material";
+import ErrorOutlineIcon from "@mui/icons-material/ErrorOutline";
+import RefreshIcon from "@mui/icons-material/Refresh";
 import { useStaticSvgImageUrl } from "@/hooks/useStaticSvgImageUrl";
+import { g3BorderRadius, G3_PRESETS } from "@/theme/g3Curves";
 import type { GitHubContent } from "@/types";
-import { transformImageSrc, handleImageError, handleImageLoad } from "../utils/imageUtils";
-import type { ImageLoadingState } from "../utils/imageUtils";
-import { ImageErrorDisplay } from "./ImageErrorDisplay";
+import {
+  transformImageSrc,
+  handleImageError,
+  handleImageLoad,
+  type ImageLoadingState,
+} from "../utils/imageUtils";
 
-/**
- * Markdown图片组件属性接口
- */
 interface MarkdownImageProps extends Omit<
   React.ImgHTMLAttributes<HTMLImageElement>,
   "src" | "alt" | "style" | "onLoad" | "onError"
@@ -20,12 +24,7 @@ interface MarkdownImageProps extends Omit<
   repoBranch: string;
 }
 
-/**
- * Markdown图片组件
- *
- * 处理Markdown中的图片显示，支持代理加载和错误处理。
- */
-export const MarkdownImage: React.FC<MarkdownImageProps> = ({
+export function MarkdownImage({
   src,
   alt,
   style,
@@ -33,7 +32,8 @@ export const MarkdownImage: React.FC<MarkdownImageProps> = ({
   imageState,
   repoBranch,
   ...rest
-}) => {
+}: MarkdownImageProps) {
+  const theme = useTheme();
   const normalizedSrc = src.trim();
   const [isImageLoaded, setIsImageLoaded] = useState(false);
   const [isImageFailed, setIsImageFailed] = useState(imageState.failedImages.has(normalizedSrc));
@@ -53,7 +53,44 @@ export const MarkdownImage: React.FC<MarkdownImageProps> = ({
   };
 
   if (isImageFailed || image.failed) {
-    return <ImageErrorDisplay imgSrc={stateKey} onRetry={handleRetry} />;
+    return (
+      <Box
+        sx={{
+          position: "relative",
+          my: "1em",
+          border: `1px dashed ${theme.palette.error.main}`,
+          borderRadius: g3BorderRadius(G3_PRESETS.card),
+          p: 2,
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          minHeight: "100px",
+          bgcolor: alpha(theme.palette.error.main, 0.05),
+        }}
+      >
+        <ErrorOutlineIcon color="error" sx={{ fontSize: 40, mb: 1 }} />
+        <Typography variant="body2" color="error" gutterBottom>
+          图片加载失败
+        </Typography>
+        <Typography
+          variant="caption"
+          color="textSecondary"
+          sx={{ maxWidth: "90%", wordBreak: "break-all", textAlign: "center", mb: 1 }}
+        >
+          {stateKey}
+        </Typography>
+        <Button
+          startIcon={<RefreshIcon />}
+          size="small"
+          variant="outlined"
+          color="primary"
+          onClick={handleRetry}
+        >
+          重试加载
+        </Button>
+      </Box>
+    );
   }
 
   return (
@@ -72,30 +109,29 @@ export const MarkdownImage: React.FC<MarkdownImageProps> = ({
       {...rest}
       loading="lazy"
       className={isImageLoaded ? "loaded" : undefined}
-      onLoad={(event) => {
+      onLoad={(e) =>
         handleImageLoad(
-          image.isStaticSvg ? stateKey : event.currentTarget.src,
+          image.isStaticSvg ? stateKey : e.currentTarget.src,
           imageState,
           setIsImageLoaded,
-        );
-      }}
-      onError={(event) => {
+        )
+      }
+      onError={(e) => {
         if (image.isStaticSvg) {
           setIsImageFailed(true);
           return;
         }
-        const newSrc = handleImageError(stateKey, src, imageState, setIsImageFailed);
-        if (newSrc !== null && newSrc !== stateKey) {
-          event.currentTarget.src = newSrc;
-        } else if (newSrc === null) {
-          // 代理已切换，用新代理重新转换 URL 并重试
+        const nextSrc = handleImageError(stateKey, src, imageState, setIsImageFailed);
+        if (nextSrc !== null && nextSrc !== stateKey) {
+          e.currentTarget.src = nextSrc;
+        } else if (nextSrc === null) {
           const retrySrc =
             transformImageSrc(src, previewingItem, repoBranch).trim() || normalizedSrc;
           if (retrySrc !== stateKey) {
-            event.currentTarget.src = retrySrc;
+            e.currentTarget.src = retrySrc;
           }
         }
       }}
     />
   );
-};
+}

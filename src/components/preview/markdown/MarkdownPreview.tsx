@@ -1,216 +1,200 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, {
+  useEffect,
+  useRef,
+  useState,
+  type ClassAttributes,
+  type HTMLAttributes,
+  type PropsWithChildren,
+} from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import { remarkAlert } from "remark-github-blockquote-alert";
 import rehypeKatex from "rehype-katex";
 import rehypeRaw from "rehype-raw";
-import { Box, Paper, CircularProgress, useTheme } from "@mui/material";
-import type { MarkdownPreviewProps } from "./types";
-import { katexOptions } from "./config/katex";
+import { Box, Paper, useTheme } from "@mui/material";
 import { loadKatexStyles } from "@/utils/lazy-loading";
-import { markdownGlobalStyles } from "./styles/globalStyles";
-import { createMarkdownStyles } from "./styles/markdownStyles";
-import { createImageLoadingState } from "./utils/imageUtils";
-import type { ImageLoadingState } from "./utils/imageUtils";
-import { checkLatexCount, createLatexCodeHandler } from "./utils/latexUtils";
-import { MarkdownImage } from "./components/MarkdownImage";
-import { MarkdownLink } from "./components/MarkdownLink";
-import { MarkdownTable } from "./components/MarkdownTable";
 import { logger } from "@/utils/logging/logger";
 import { MarkdownPreviewSkeleton } from "@/components/ui/skeletons";
 import { useContentContext } from "@/contexts/unified";
+import type { MarkdownPreviewProps } from "./types";
+import { createMarkdownStyles } from "./styles/markdownStyles";
+import { createImageLoadingState, type ImageLoadingState } from "./utils/imageUtils";
+import { MarkdownCodeBlock, MarkdownTable } from "./components/CopyableBlock";
+import { MarkdownImage } from "./components/MarkdownImage";
+import { MarkdownLink } from "./components/MarkdownLink";
 import { headingId, rehypeHeadingIds } from "./utils/linkNavigation";
 
-const MarkdownPreview = ({
+const KATEX_OPTIONS = {
+  throwOnError: false,
+  strict: false,
+  output: "html",
+  trust: true,
+  errorCallback: (message: string) => logger.warn("[KaTeX] 公式渲染错误:", message),
+  macros: {
+    "\\R": "\\mathbb{R}",
+    "\\N": "\\mathbb{N}",
+    "\\Z": "\\mathbb{Z}",
+    "\\C": "\\mathbb{C}",
+    "\\Q": "\\mathbb{Q}",
+  },
+  fleqn: false,
+  leqno: false,
+  colorIsTextColor: true,
+} as const;
+
+type MarkdownCodeProps = PropsWithChildren<
+  ClassAttributes<HTMLElement> &
+    HTMLAttributes<HTMLElement> & { inline?: boolean; className?: string | undefined }
+>;
+
+function MarkdownCode({ inline = false, className, children, ...rest }: MarkdownCodeProps) {
+  const normalizedClassName = className ?? "";
+  const language = /language-(\w+)/.exec(normalizedClassName)?.[1]?.toLowerCase();
+  const isLatexBlock =
+    !inline && language !== undefined && ["math", "latex", "tex"].includes(language);
+  const content = React.Children.toArray(children)
+    .map((c) => (typeof c === "string" ? c : ""))
+    .join("")
+    .replace(/\n$/, "");
+  const codeClassName = normalizedClassName || undefined;
+
+  if (isLatexBlock) {
+    return (
+      <div className="math math-display" style={{ overflowX: "auto", padding: "0.5em 0" }}>
+        {content}
+      </div>
+    );
+  }
+  if (!inline && (language !== undefined || content.includes("\n"))) {
+    return (
+      <MarkdownCodeBlock
+        className={codeClassName}
+        language={language}
+        content={content}
+        codeProps={rest}
+      />
+    );
+  }
+  return (
+    <code className={codeClassName} {...rest}>
+      {children}
+    </code>
+  );
+}
+
+export default function MarkdownPreview({
   readmeContent,
   loadingReadme,
   isSmallScreen,
   previewingItem,
-  lazyLoad = true,
-  withTopMargin = true,
-}: MarkdownPreviewProps) => {
+}: MarkdownPreviewProps) {
   const theme = useTheme();
   const { route, repoBranch } = useContentContext();
-
-  // 懒加载状态
-  const [shouldRender, setShouldRender] = useState<boolean>(!lazyLoad);
   const markdownRef = useRef<HTMLDivElement>(null);
-
-  // 图片加载状态
   const imageStateRef = useRef<ImageLoadingState>(createImageLoadingState());
-
-  // LaTeX公式数量
-  const [latexCount, setLatexCount] = useState<number>(0);
-  // 检测LaTeX公式数量的回调
-  const handleLatexCheck = React.useCallback(() => {
-    checkLatexCount(markdownRef, setLatexCount);
-  }, []);
-
+  const [latexCount, setLatexCount] = useState(0);
   const hasReadmeContent = readmeContent !== null && readmeContent.length > 0;
-  // 动态加载 katex 样式
-  useEffect(() => {
-    if (shouldRender && readmeContent !== null && readmeContent.length > 0 && latexCount > 0) {
-      loadKatexStyles().catch((error: unknown) => {
-        logger.error("加载 KaTeX 样式失败:", error);
-      });
-    }
-  }, [shouldRender, readmeContent, latexCount]);
 
-  // 设置IntersectionObserver监听markdown容器
   useEffect(() => {
-    const container = markdownRef.current;
-    if (!lazyLoad || shouldRender || container === null) {
+    if (hasReadmeContent && latexCount > 0) {
+      loadKatexStyles().catch((error: unknown) => logger.error("加载 KaTeX 样式失败:", error));
+    }
+  }, [hasReadmeContent, latexCount]);
+
+  useEffect(() => {
+    if (!hasReadmeContent) {
       return;
     }
+    const timer = window.setTimeout(() => {
+      if (markdownRef.current === null) {
+        return;
+      }
+      const count = document.querySelectorAll(
+        ".katex-display, .katex:not(.katex-display .katex)",
+      ).length;
+      setLatexCount(count);
+      if (count > 50) {
+        logger.warn(`检测到${count}个LaTeX公式，已启用性能优化模式`);
+      }
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [hasReadmeContent, readmeContent]);
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0]?.isIntersecting === true) {
-          setShouldRender(true);
-          // 一旦内容开始加载，就停止观察
-          observer.unobserve(container);
-        }
-      },
-      {
-        root: null,
-        rootMargin: "200px", // 提前200px开始加载
-        threshold: 0,
-      },
-    );
-
-    // 开始观察
-    observer.observe(container);
-    return () => observer.disconnect();
-  }, [lazyLoad, shouldRender, hasReadmeContent, loadingReadme]);
-
-  // 初始检测LaTeX公式数量
   useEffect(() => {
-    if (shouldRender && hasReadmeContent) {
-      handleLatexCheck();
-    }
-  }, [shouldRender, hasReadmeContent, handleLatexCheck]);
-
-  // 清理图片加载计时器
-  useEffect(() => {
-    const imageState = imageStateRef.current;
+    const timers = imageStateRef.current.imageTimers;
     return () => {
-      // 组件卸载时清理所有计时器
-      imageState.imageTimers.forEach((timer) => {
-        window.clearTimeout(timer);
-      });
+      timers.forEach((timer) => window.clearTimeout(timer));
     };
   }, []);
 
-  // 创建LaTeX代码处理器
-  const latexCodeHandler = createLatexCodeHandler();
-
   useEffect(() => {
-    if (
-      route.anchor === undefined ||
-      !shouldRender ||
-      loadingReadme ||
-      markdownRef.current === null
-    ) {
+    if (route.anchor === undefined || loadingReadme || markdownRef.current === null) {
       return;
     }
     const id = headingId(route.anchor);
     const heading = Array.from(markdownRef.current.querySelectorAll<HTMLElement>("[id]")).find(
-      (element) => element.id === id || element.id === route.anchor,
+      (el) => el.id === id || el.id === route.anchor,
     );
     heading?.scrollIntoView({ block: "start" });
-  }, [route.anchor, route.path, route.preview, shouldRender, loadingReadme, readmeContent]);
+  }, [route.anchor, route.path, route.preview, loadingReadme, readmeContent]);
 
   if (loadingReadme) {
-    return <MarkdownPreviewSkeleton isSmallScreen={isSmallScreen} withTopMargin={withTopMargin} />;
+    return <MarkdownPreviewSkeleton isSmallScreen={isSmallScreen} />;
   }
-
   if (!hasReadmeContent) {
     return null;
   }
 
   return (
     <Box sx={{ position: "relative", width: "100%", height: "100%" }} ref={markdownRef}>
-      {/* 添加全局样式组件 */}
-      {markdownGlobalStyles}
-
-      <Paper
-        square
-        elevation={0}
-        sx={createMarkdownStyles(theme, latexCount, isSmallScreen, withTopMargin)}
-      >
-        {shouldRender && (
-          <Box
-            key={readmeContent}
-            className="markdown-body markdown-fade-in"
-            data-color-mode={theme.palette.mode}
-            data-light-theme="light"
-            data-dark-theme="dark"
-          >
-            <ReactMarkdown
-              remarkPlugins={[remarkGfm, remarkAlert, remarkMath]}
-              rehypePlugins={[rehypeRaw, rehypeHeadingIds, [rehypeKatex, katexOptions]]}
-              components={{
-                a: ({ href, children, node: _node, ...props }) => {
-                  if (href === undefined || href.trim().length === 0) {
-                    return <>{children}</>;
-                  }
-
-                  return (
-                    <MarkdownLink
-                      href={href}
-                      sourcePath={
-                        previewingItem?.path ??
-                        (route.path === "" ? "README.md" : `${route.path}/README.md`)
-                      }
-                      {...props}
-                    >
-                      {children}
-                    </MarkdownLink>
-                  );
-                },
-                img: ({ src, alt, style: imageStyle, ...props }) => {
-                  if (typeof src !== "string" || src.trim().length === 0) {
-                    return null;
-                  }
-
-                  return (
-                    <MarkdownImage
-                      src={src}
-                      alt={alt ?? ""}
-                      style={imageStyle}
-                      previewingItem={previewingItem ?? null}
-                      imageState={imageStateRef.current}
-                      repoBranch={repoBranch}
-                      {...props}
-                    />
-                  );
-                },
-                code: latexCodeHandler,
-                table: (props) => <MarkdownTable {...props} />,
-              }}
-            >
-              {readmeContent}
-            </ReactMarkdown>
-          </Box>
-        )}
-
-        {!shouldRender && (
-          <Box
-            sx={{
-              height: "200px",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              opacity: 0.7,
+      <Paper square elevation={0} sx={createMarkdownStyles(theme, latexCount, isSmallScreen)}>
+        <Box
+          key={readmeContent}
+          className="markdown-body markdown-fade-in"
+          data-color-mode={theme.palette.mode}
+          data-light-theme="light"
+          data-dark-theme="dark"
+        >
+          <ReactMarkdown
+            remarkPlugins={[remarkGfm, remarkAlert, remarkMath]}
+            rehypePlugins={[rehypeRaw, rehypeHeadingIds, [rehypeKatex, KATEX_OPTIONS]]}
+            components={{
+              a: ({ href, children, node: _node, ...props }) =>
+                href === undefined || href.trim().length === 0 ? (
+                  <>{children}</>
+                ) : (
+                  <MarkdownLink
+                    href={href}
+                    sourcePath={
+                      previewingItem?.path ??
+                      (route.path === "" ? "README.md" : `${route.path}/README.md`)
+                    }
+                    {...props}
+                  >
+                    {children}
+                  </MarkdownLink>
+                ),
+              img: ({ src, alt, style: imageStyle, ...props }) =>
+                typeof src !== "string" || src.trim().length === 0 ? null : (
+                  <MarkdownImage
+                    src={src}
+                    alt={alt ?? ""}
+                    style={imageStyle}
+                    previewingItem={previewingItem ?? null}
+                    imageState={imageStateRef.current}
+                    repoBranch={repoBranch}
+                    {...props}
+                  />
+                ),
+              code: MarkdownCode,
+              table: (props) => <MarkdownTable {...props} />,
             }}
           >
-            <CircularProgress size={30} />
-          </Box>
-        )}
+            {readmeContent}
+          </ReactMarkdown>
+        </Box>
       </Paper>
     </Box>
   );
-};
-
-export default MarkdownPreview;
+}

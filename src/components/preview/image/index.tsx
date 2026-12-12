@@ -1,112 +1,90 @@
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTheme, useMediaQuery } from "@mui/material";
 import FullScreenPreview from "@/components/file/FullScreenPreview";
 import { useStaticSvgImageUrl } from "@/hooks/useStaticSvgImageUrl";
 import ImagePreviewContent from "./ImagePreviewContent";
-import { useImagePreview } from "./hooks/useImagePreview";
-import type { ImagePreviewContentProps, ImagePreviewProps } from "./types";
+import type { ImagePreviewProps } from "./types";
 
-const ImagePreview: React.FC<ImagePreviewProps> = ({
+export default function ImagePreview({
   imageUrl: sourceUrl,
   fileName,
   onClose,
-  isFullScreen = false,
-  lazyLoad = true,
-  className,
-  style,
   hasPrevious = false,
   hasNext = false,
   onPrevious,
   onNext,
-}) => {
+}: ImagePreviewProps) {
   const theme = useTheme();
   const isSmallScreen = useMediaQuery(theme.breakpoints.down("sm"));
   const image = useStaticSvgImageUrl(sourceUrl);
   const imageUrl = image.src ?? "";
   const prevImageUrlRef = useRef(imageUrl);
-  const [lastKnownAspectRatio, setLastKnownAspectRatio] = useState<number | null>(null);
+  const imgRef = useRef<HTMLImageElement>(null);
 
-  const {
-    loading,
-    error,
-    rotation,
-    fullScreenMode,
-    scale,
-    shouldLoad,
-    imgRef,
-    handleRotateLeft,
-    handleRotateRight,
-    toggleFullScreen,
-    handleClosePreview,
-    handleImageLoad,
-    handleImageError,
-    handleTransformed,
-    clearImageError,
-    resetImage,
-  } = useImagePreview({ isFullScreen, lazyLoad, onClose });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+  const [rotation, setRotation] = useState(0);
+  const [scale, setScale] = useState(1);
+  const [lastKnownAspectRatio, setLastKnownAspectRatio] = useState<number | null>(null);
 
   useEffect(() => {
     if (prevImageUrlRef.current !== imageUrl) {
-      const testImg = new Image();
+      const probe = new Image();
       if (imageUrl !== "") {
-        testImg.src = imageUrl;
+        probe.src = imageUrl;
       }
-      resetImage(!testImg.complete || testImg.naturalHeight === 0);
+      setLoading(!probe.complete || probe.naturalHeight === 0);
+      setError(false);
+      setRotation(0);
+      setScale(1);
       prevImageUrlRef.current = imageUrl;
     }
-  }, [imageUrl, resetImage]);
+  }, [imageUrl]);
 
-  const previewContentProps: ImagePreviewContentProps = {
-    imageUrl,
-    fileName,
-    rotation,
-    loading: loading && !image.failed,
-    error: error || image.failed,
-    shouldLoad,
-    isSmallScreen,
-    imgRef,
-    className,
-    style,
-    toolbarProps: {
-      scale,
-      fullScreenMode,
-      handleRotateLeft,
-      handleRotateRight,
-      toggleFullScreen,
-    },
-    onClose: handleClosePreview,
-    onRetry: () => {
-      if (image.isStaticSvg) {
-        image.retry();
-        resetImage(true);
-      } else {
-        clearImageError();
-      }
-    },
-    onLoad: handleImageLoad,
-    onError: handleImageError,
-    onTransformed: handleTransformed,
-    hasPrevious,
-    hasNext,
-    onPrevious,
-    onNext,
-    initialAspectRatio: lastKnownAspectRatio,
-    onAspectRatioChange: setLastKnownAspectRatio,
-  };
+  const handleClose = () => onClose?.();
 
-  if (fullScreenMode) {
-    return (
-      <FullScreenPreview
-        onClose={handleClosePreview}
-        backgroundColor={theme.palette.mode === "dark" ? "#1a1a1a" : "#f5f5f5"}
-        disablePadding={true}
-      >
-        <ImagePreviewContent {...previewContentProps} />
-      </FullScreenPreview>
-    );
-  }
-
-  return <ImagePreviewContent {...previewContentProps} />;
-};
-
-export default ImagePreview;
+  return (
+    <FullScreenPreview
+      onClose={handleClose}
+      backgroundColor={theme.palette.mode === "dark" ? "#1a1a1a" : "#f5f5f5"}
+      disablePadding={true}
+    >
+      <ImagePreviewContent
+        imageUrl={imageUrl}
+        fileName={fileName}
+        rotation={rotation}
+        scale={scale}
+        loading={loading && !image.failed}
+        error={error || image.failed}
+        isSmallScreen={isSmallScreen}
+        imgRef={imgRef}
+        handleRotateLeft={() => setRotation((r) => r - 90)}
+        handleRotateRight={() => setRotation((r) => r + 90)}
+        onClose={handleClose}
+        onRetry={() => {
+          if (image.isStaticSvg) {
+            image.retry();
+            setLoading(true);
+            setError(false);
+            setRotation(0);
+            setScale(1);
+          } else {
+            setError(false);
+          }
+        }}
+        onLoad={() => setLoading(false)}
+        onError={() => {
+          setLoading(false);
+          setError(true);
+        }}
+        onTransformed={setScale}
+        hasPrevious={hasPrevious}
+        hasNext={hasNext}
+        onPrevious={onPrevious}
+        onNext={onNext}
+        initialAspectRatio={lastKnownAspectRatio}
+        onAspectRatioChange={setLastKnownAspectRatio}
+      />
+    </FullScreenPreview>
+  );
+}

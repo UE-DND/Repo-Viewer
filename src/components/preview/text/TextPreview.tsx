@@ -1,15 +1,7 @@
-/**
- * 文本文件预览组件模块
- *
- * 提供代码文件的预览功能，包括语法高亮、行号显示、自动换行、
- * 虚拟滚动优化、复制到剪贴板等特性。支持大文件的性能优化渲染。
- */
-
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Box,
   CircularProgress,
-  GlobalStyles,
   IconButton,
   Paper,
   Tooltip,
@@ -28,22 +20,36 @@ import { useI18n } from "@/contexts/I18nContext";
 import { encodeLines, normalizeContentLines } from "@/utils/content/textPreviewLines";
 import { detectLanguage } from "@/utils/content/languageDetector";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
-import { useContainerSize } from "@/components/preview/image/hooks";
+import { useContainerSize } from "@/hooks/useContainerSize";
 
-/** 等宽字体栈 */
 const MONO_FONT_STACK =
   "'JetBrains Mono', 'Fira Code', 'SFMono-Regular', ui-monospace, 'Source Code Pro', Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace";
 const MAX_SYNTACTIC_HIGHLIGHT_CHARS = 400_000;
 const MAX_SYNTACTIC_HIGHLIGHT_LINES = 15_000;
+const EMPTY_HIGHLIGHTED_LINES: string[] = [];
 
-/**
- * 文本预览内容组件属性接口
- * 继承TextPreviewProps，但要求content为必填字符串
- */
-interface TextPreviewContentProps extends Omit<TextPreviewProps, "content" | "loading"> {
-  /** 文件内容字符串 */
-  content: string;
-}
+const PRISM_PALETTES = {
+  light: {
+    comment: "#6a737d",
+    string: "#032f62",
+    keyword: "#d73a49",
+    fn: "#6f42c1",
+    number: "#005cc5",
+    punctuation: "#24292e",
+    tag: "#22863a",
+    variable: "#e36209",
+  },
+  dark: {
+    comment: "#8b949e",
+    string: "#a5d6ff",
+    keyword: "#ff7b72",
+    fn: "#d2a8ff",
+    number: "#79c0ff",
+    punctuation: "#c9d1d9",
+    tag: "#7ee787",
+    variable: "#ffa657",
+  },
+} as const;
 
 interface TextPreviewRowProps {
   highlightedLines: string[];
@@ -53,13 +59,12 @@ interface TextPreviewRowProps {
   lineNumberColumnWidth: string;
   lineNumberFontSize: string;
   contentFontSize: string;
-  themeSpacing: (value: number) => string;
   dividerColor: string;
   lineNumberColor: string;
-  lineNumberBackgroundColor: string;
+  lineNumberBg: string;
 }
 
-const TextPreviewRow = ({
+function TextPreviewRow({
   index,
   style,
   ariaAttributes,
@@ -70,13 +75,10 @@ const TextPreviewRow = ({
   lineNumberColumnWidth,
   lineNumberFontSize,
   contentFontSize,
-  themeSpacing,
   dividerColor,
   lineNumberColor,
-  lineNumberBackgroundColor,
-}: RowComponentProps<TextPreviewRowProps>): React.ReactElement => {
-  const lineHtml = highlightedLines[index] ?? escapedLines[index] ?? "\u00A0";
-
+  lineNumberBg,
+}: RowComponentProps<TextPreviewRowProps>): React.ReactElement {
   return (
     <Box
       style={{ ...style, width: "100%" }}
@@ -88,18 +90,16 @@ const TextPreviewRow = ({
       }}
     >
       <Box
-        component="div"
         sx={{
           textAlign: "right",
           userSelect: "none",
           alignSelf: "flex-start",
-          padding: isSmallScreen
-            ? `${themeSpacing(0.25)} ${themeSpacing(0.75)}`
-            : `${themeSpacing(0.25)} ${themeSpacing(1)}`,
-          width: `calc(${lineNumberColumnWidth} + ${isSmallScreen ? themeSpacing(0.75) : themeSpacing(1)})`,
+          py: 0.25,
+          px: isSmallScreen ? 0.75 : 1,
+          width: `calc(${lineNumberColumnWidth} + ${isSmallScreen ? "6px" : "8px"})`,
           borderRight: `1px solid ${dividerColor}`,
           color: lineNumberColor,
-          backgroundColor: lineNumberBackgroundColor,
+          bgcolor: lineNumberBg,
           position: "sticky",
           left: 0,
           fontSize: lineNumberFontSize,
@@ -108,14 +108,7 @@ const TextPreviewRow = ({
       >
         {index + 1}
       </Box>
-      <Box
-        component="div"
-        sx={{
-          padding: isSmallScreen
-            ? `${themeSpacing(0.25)} ${themeSpacing(2)} ${themeSpacing(0.25)} ${themeSpacing(1.5)}`
-            : `${themeSpacing(0.25)} ${themeSpacing(3)} ${themeSpacing(0.25)} ${themeSpacing(2)}`,
-        }}
-      >
+      <Box sx={{ py: 0.25, pr: isSmallScreen ? 2 : 3, pl: isSmallScreen ? 1.5 : 2 }}>
         <Box
           component="span"
           sx={{
@@ -126,75 +119,44 @@ const TextPreviewRow = ({
             whiteSpace: wrapText ? "pre-wrap" : "pre",
             wordBreak: wrapText ? "break-word" : "normal",
             minWidth: wrapText ? "auto" : "max-content",
-            "& code": {
-              fontFamily: "inherit",
-              fontSize: "inherit",
-              background: "transparent",
-              padding: 0,
-              borderRadius: 0,
-            },
-            "& .token": {
-              fontFamily: "inherit",
-              fontSize: "inherit",
-            },
-            "& span.token": {
-              fontFamily: "inherit",
-              fontSize: "inherit",
-            },
+            "& code, & .token": { fontFamily: "inherit", fontSize: "inherit" },
+            "& code": { background: "transparent", p: 0, borderRadius: 0 },
           }}
           dangerouslySetInnerHTML={{
-            __html: lineHtml,
+            __html: highlightedLines[index] ?? escapedLines[index] ?? "\u00A0",
           }}
         />
       </Box>
     </Box>
   );
-};
+}
 
-const EMPTY_HIGHLIGHTED_LINES: string[] = [];
-
-/**
- * 文本预览内容组件
- *
- * 渲染代码文件的内容，支持语法高亮、行号、虚拟滚动等功能。
- */
-const TextPreviewContent: React.FC<TextPreviewContentProps> = ({
+function TextPreviewContent({
   content,
   isSmallScreen,
   previewingItem,
-}) => {
+}: Omit<TextPreviewProps, "content" | "loading"> & { content: string }) {
   const theme = useTheme();
   const { t } = useI18n();
-  const [wrapText, setWrapText] = useState<boolean>(false);
-  const highlightRequestIdRef = useRef(0);
+  const [wrapText, setWrapText] = useState(false);
   const { copied, copy } = useCopyToClipboard();
-  // 小屏/桌面字号与控件尺寸统一管理，避免分散调整
   const contentFontSize = isSmallScreen ? "0.78rem" : "0.9rem";
   const lineNumberFontSize = isSmallScreen ? "0.7rem" : "0.9rem";
   const controlButtonSize = isSmallScreen ? 26 : 32;
   const controlIconSize = isSmallScreen ? 14 : 18;
-  const charCount = content.length;
 
-  const normalizedLines = useMemo(() => {
-    return normalizeContentLines(content);
-  }, [content]);
-
+  const normalizedLines = normalizeContentLines(content);
   const lineCount = normalizedLines.length;
-  const previewingName = previewingItem?.name;
-  const language = useMemo(
-    () => (previewingName === undefined ? null : detectLanguage(previewingName)),
-    [previewingName],
+  const language = previewingItem?.name !== undefined ? detectLanguage(previewingItem.name) : null;
+  const [highlightResult, setHighlightResult] = useState<{ key: string; lines: string[] } | null>(
+    null,
   );
-
-  const [highlightResult, setHighlightResult] = useState<{
-    key: string;
-    lines: string[];
-  } | null>(null);
-  const shouldBypassSyntaxHighlight =
-    charCount > MAX_SYNTACTIC_HIGHLIGHT_CHARS || lineCount > MAX_SYNTACTIC_HIGHLIGHT_LINES;
-
   const highlightKey =
-    language !== null && !shouldBypassSyntaxHighlight ? `${language}:${content}` : null;
+    language !== null &&
+    content.length <= MAX_SYNTACTIC_HIGHLIGHT_CHARS &&
+    lineCount <= MAX_SYNTACTIC_HIGHLIGHT_LINES
+      ? `${language}:${content}`
+      : null;
 
   const highlightedLines =
     highlightKey !== null && highlightResult?.key === highlightKey
@@ -205,327 +167,94 @@ const TextPreviewContent: React.FC<TextPreviewContentProps> = ({
     if (highlightKey === null || language === null) {
       return;
     }
-
-    const requestId = ++highlightRequestIdRef.current;
-    const invalidateRequest = () => {
-      highlightRequestIdRef.current += 1;
-    };
-
-    const runFallbackHighlight = (): void => {
+    let cancelled = false;
+    const runFallback = (): void => {
       void import("@/utils/content/prismHighlightCore")
         .then(({ highlightContent }) => {
-          if (highlightRequestIdRef.current === requestId) {
+          if (!cancelled) {
             setHighlightResult({ key: highlightKey, lines: highlightContent(content, language) });
           }
         })
         .catch(() => {
-          // The preview already renders escaped plain text.
+          // Plain escaped text is already rendered.
         });
     };
 
     try {
-      const highlighter = new Worker(
+      const worker = new Worker(
         new URL("../../../utils/content/prismHighlighter.worker.ts", import.meta.url),
-        {
-          type: "module",
-        },
+        { type: "module" },
       );
-
-      highlighter.onmessage = (
-        event: MessageEvent<{ id: number; highlightedLines: string[] }>,
-      ): void => {
-        const { id, highlightedLines: nextLines } = event.data;
-        highlighter.terminate();
-        if (id === highlightRequestIdRef.current) {
-          setHighlightResult({ key: highlightKey, lines: nextLines });
+      worker.onmessage = (event: MessageEvent<string[]>) => {
+        worker.terminate();
+        if (!cancelled) {
+          setHighlightResult({ key: highlightKey, lines: event.data });
         }
       };
-
-      highlighter.onerror = (): void => {
-        highlighter.terminate();
-        runFallbackHighlight();
+      worker.onerror = () => {
+        worker.terminate();
+        runFallback();
       };
-
-      highlighter.postMessage({ id: requestId, content, language });
-
+      worker.postMessage({ content, language });
       return () => {
-        invalidateRequest();
-        highlighter.terminate();
+        cancelled = true;
+        worker.terminate();
       };
     } catch {
-      // Worker 创建受阻时回退到主线程空闲高亮
+      // Fall back to idle highlighting on main thread when Worker is blocked.
     }
 
     if (typeof window.requestIdleCallback === "function") {
-      const idleHandle = window.requestIdleCallback(runFallbackHighlight, { timeout: 700 });
+      const id = window.requestIdleCallback(runFallback, { timeout: 700 });
       return () => {
-        invalidateRequest();
-        window.cancelIdleCallback(idleHandle);
+        cancelled = true;
+        window.cancelIdleCallback(id);
       };
     }
-
-    const timer = window.setTimeout(runFallbackHighlight, 0);
+    const timer = window.setTimeout(runFallback, 0);
     return () => {
-      invalidateRequest();
+      cancelled = true;
       window.clearTimeout(timer);
     };
   }, [content, highlightKey, language]);
 
-  // 预先转义文本，避免滚动过程中反复计算
-  const escapedLines = useMemo(() => {
-    return encodeLines(normalizedLines);
-  }, [normalizedLines]);
-
-  // 计算实际字节大小（UTF-8 编码）
-  const byteSize = useMemo(() => new TextEncoder().encode(content).length, [content]);
-
-  // 格式化文件大小
-  const formattedSize = useMemo(() => formatFileSize(byteSize), [byteSize]);
-
-  const lineNumberColumnWidth = useMemo(() => {
-    const digitCount = Math.max(2, String(lineCount).length);
-    return digitCount.toString() + "ch";
-  }, [lineCount]);
-
+  const escapedLines = encodeLines(normalizedLines);
+  const formattedSize = formatFileSize(new TextEncoder().encode(content).length);
+  const lineNumberColumnWidth = `${Math.max(2, String(lineCount).length)}ch`;
   const { containerRef, containerSize } = useContainerSize();
-
-  const baseRowHeight = useMemo(() => {
-    const fontSizePx = parseFloat(contentFontSize) * theme.typography.fontSize;
-    const verticalPaddingPx = parseFloat(theme.spacing(0.5));
-    return fontSizePx * 1.6 + verticalPaddingPx;
-  }, [contentFontSize, theme]);
-
-  const [viewportHeight, setViewportHeight] = useState<number>(() => window.innerHeight);
+  const baseRowHeight =
+    parseFloat(contentFontSize) * theme.typography.fontSize * 1.6 + parseFloat(theme.spacing(0.5));
+  const [viewportHeight, setViewportHeight] = useState(() => window.innerHeight);
 
   useEffect(() => {
-    const handleResize = (): void => {
-      setViewportHeight(window.innerHeight);
-    };
-
-    window.addEventListener("resize", handleResize);
-    return () => {
-      window.removeEventListener("resize", handleResize);
-    };
+    const onResize = () => setViewportHeight(window.innerHeight);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
   }, []);
 
-  const maxContainerHeight = useMemo(() => {
-    const reservedSpace = isSmallScreen ? 220 : 280;
-    return Math.max(220, viewportHeight - reservedSpace);
-  }, [isSmallScreen, viewportHeight]);
-
-  const listHeight = useMemo(() => {
-    const estimated = lineCount * baseRowHeight;
-    return Math.min(maxContainerHeight, estimated);
-  }, [baseRowHeight, lineCount, maxContainerHeight]);
-
-  const rowHeightCacheKey = `${String(wrapText)}-${String(containerSize.width)}-${contentFontSize}-${lineNumberColumnWidth}-${String(normalizedLines.length)}`;
-
-  // 自动换行时使用动态行高缓存，避免重新计算整表
+  const maxContainerHeight = Math.max(220, viewportHeight - (isSmallScreen ? 220 : 280));
+  const listHeight = Math.min(maxContainerHeight, lineCount * baseRowHeight);
   const dynamicRowHeight = useDynamicRowHeight({
     defaultRowHeight: baseRowHeight,
-    key: rowHeightCacheKey,
+    key: `${wrapText}-${containerSize.width}-${contentFontSize}-${lineNumberColumnWidth}-${lineCount}`,
   });
-  const rowHeight = wrapText ? dynamicRowHeight : baseRowHeight;
-  const rowProps = useMemo<TextPreviewRowProps>(
-    () => ({
-      highlightedLines,
-      escapedLines,
-      wrapText,
-      isSmallScreen,
-      lineNumberColumnWidth,
-      lineNumberFontSize,
-      contentFontSize,
-      themeSpacing: theme.spacing,
-      dividerColor: alpha(theme.palette.divider, 0.3),
-      lineNumberColor: alpha(theme.palette.text.secondary, 0.9),
-      lineNumberBackgroundColor: alpha(theme.palette.background.default, 0.35),
-    }),
-    [
-      highlightedLines,
-      escapedLines,
-      wrapText,
-      isSmallScreen,
-      lineNumberColumnWidth,
-      lineNumberFontSize,
-      contentFontSize,
-      theme.spacing,
-      theme.palette.divider,
-      theme.palette.text.secondary,
-      theme.palette.background.default,
-    ],
-  );
 
-  const handleCopy = (): void => {
-    void copy(content);
-  };
-
-  const handleToggleWrap = () => {
-    setWrapText((prev) => !prev);
-  };
-
-  const headerBg = useMemo(
-    () => alpha(theme.palette.background.paper, theme.palette.mode === "light" ? 0.8 : 0.35),
-    [theme.palette.background.paper, theme.palette.mode],
-  );
-  const borderColor = useMemo(() => alpha(theme.palette.divider, 0.56), [theme.palette.divider]);
-
-  // Prism 主题颜色 - 使用 CSS 变量优化性能
-  // 使用 useMemo 优化，但依赖 theme.palette.mode 而不是整个 theme 对象
-  const prismTheme = useMemo(() => {
-    const isLight = theme.palette.mode === "light";
-    return {
-      background: isLight
-        ? alpha(theme.palette.background.paper, 0.95)
-        : alpha(theme.palette.background.paper, 0.16),
-      comment: isLight ? "#6a737d" : "#8b949e",
-      string: isLight ? "#032f62" : "#a5d6ff",
-      keyword: isLight ? "#d73a49" : "#ff7b72",
-      function: isLight ? "#6f42c1" : "#d2a8ff",
-      number: isLight ? "#005cc5" : "#79c0ff",
-      operator: isLight ? "#d73a49" : "#ff7b72",
-      punctuation: isLight ? "#24292e" : "#c9d1d9",
-      property: isLight ? "#005cc5" : "#79c0ff",
-      tag: isLight ? "#22863a" : "#7ee787",
-      selector: isLight ? "#6f42c1" : "#d2a8ff",
-      boolean: isLight ? "#005cc5" : "#79c0ff",
-      variable: isLight ? "#e36209" : "#ffa657",
-      regex: isLight ? "#032f62" : "#a5d6ff",
-      "class-name": isLight ? "#6f42c1" : "#d2a8ff",
-    };
-  }, [theme.palette.mode, theme.palette.background.paper]);
-
-  useEffect(() => {
-    const container = containerRef.current;
-    if (container !== null) {
-      // 更新 Prism 语法高亮的颜色变量
-      container.style.setProperty("--prism-comment", prismTheme.comment);
-      container.style.setProperty("--prism-string", prismTheme.string);
-      container.style.setProperty("--prism-keyword", prismTheme.keyword);
-      container.style.setProperty("--prism-function", prismTheme.function);
-      container.style.setProperty("--prism-number", prismTheme.number);
-      container.style.setProperty("--prism-operator", prismTheme.operator);
-      container.style.setProperty("--prism-punctuation", prismTheme.punctuation);
-      container.style.setProperty("--prism-property", prismTheme.property);
-      container.style.setProperty("--prism-tag", prismTheme.tag);
-      container.style.setProperty("--prism-selector", prismTheme.selector);
-      container.style.setProperty("--prism-boolean", prismTheme.boolean);
-      container.style.setProperty("--prism-variable", prismTheme.variable);
-      container.style.setProperty("--prism-regex", prismTheme.regex);
-      container.style.setProperty("--prism-class-name", prismTheme["class-name"]);
-      // 更新文本颜色变量
-      container.style.setProperty("--text-primary", theme.palette.text.primary);
-    }
-  }, [containerRef, prismTheme, theme.palette.text.primary]);
+  const isLight = theme.palette.mode === "light";
+  const p = PRISM_PALETTES[theme.palette.mode];
+  const controlBtnSx = (active: boolean, activeColor: string) => ({
+    width: controlButtonSize,
+    height: controlButtonSize,
+    borderRadius: 2,
+    border: `1px solid ${alpha(theme.palette.divider, 0.7)}`,
+    color: active ? activeColor : theme.palette.text.secondary,
+    bgcolor: active ? alpha(activeColor, 0.12) : "transparent",
+    "&:hover": {
+      bgcolor: active ? alpha(activeColor, 0.16) : alpha(theme.palette.action.hover, 0.4),
+    },
+  });
 
   return (
     <Box sx={{ position: "relative", width: "100%", height: "100%" }}>
-      <GlobalStyles
-        styles={{
-          ".text-preview__code-table": {
-            fontFamily: MONO_FONT_STACK,
-            fontSize: contentFontSize,
-            lineHeight: 1.6,
-            color: "var(--text-primary)",
-          },
-          ".text-preview__code-container .token.comment": {
-            color: "var(--prism-comment)",
-            fontStyle: "italic",
-          },
-          ".text-preview__code-container .token.prolog": {
-            color: "var(--prism-comment)",
-          },
-          ".text-preview__code-container .token.doctype": {
-            color: "var(--prism-comment)",
-          },
-          ".text-preview__code-container .token.cdata": {
-            color: "var(--prism-comment)",
-          },
-          ".text-preview__code-container .token.punctuation": {
-            color: "var(--prism-punctuation)",
-          },
-          ".text-preview__code-container .token.property": {
-            color: "var(--prism-property)",
-          },
-          ".text-preview__code-container .token.tag": {
-            color: "var(--prism-tag)",
-          },
-          ".text-preview__code-container .token.boolean": {
-            color: "var(--prism-boolean)",
-          },
-          ".text-preview__code-container .token.number": {
-            color: "var(--prism-number)",
-          },
-          ".text-preview__code-container .token.constant": {
-            color: "var(--prism-number)",
-          },
-          ".text-preview__code-container .token.symbol": {
-            color: "var(--prism-number)",
-          },
-          ".text-preview__code-container .token.deleted": {
-            color: "var(--prism-keyword)",
-          },
-          ".text-preview__code-container .token.selector": {
-            color: "var(--prism-selector)",
-          },
-          ".text-preview__code-container .token.attr-name": {
-            color: "var(--prism-property)",
-          },
-          ".text-preview__code-container .token.string": {
-            color: "var(--prism-string)",
-          },
-          ".text-preview__code-container .token.char": {
-            color: "var(--prism-string)",
-          },
-          ".text-preview__code-container .token.builtin": {
-            color: "var(--prism-function)",
-          },
-          ".text-preview__code-container .token.inserted": {
-            color: "var(--prism-tag)",
-          },
-          ".text-preview__code-container .token.operator": {
-            color: "var(--prism-operator)",
-          },
-          ".text-preview__code-container .token.entity": {
-            color: "var(--prism-variable)",
-            cursor: "help",
-          },
-          ".text-preview__code-container .token.url": {
-            color: "var(--prism-string)",
-          },
-          ".text-preview__code-container .token.variable": {
-            color: "var(--prism-variable)",
-          },
-          ".text-preview__code-container .token.atrule": {
-            color: "var(--prism-selector)",
-          },
-          ".text-preview__code-container .token.attr-value": {
-            color: "var(--prism-string)",
-          },
-          ".text-preview__code-container .token.function": {
-            color: "var(--prism-function)",
-          },
-          ".text-preview__code-container .token.class-name": {
-            color: "var(--prism-class-name)",
-          },
-          ".text-preview__code-container .token.keyword": {
-            color: "var(--prism-keyword)",
-          },
-          ".text-preview__code-container .token.regex": {
-            color: "var(--prism-regex)",
-          },
-          ".text-preview__code-container .token.important": {
-            color: "var(--prism-keyword)",
-            fontWeight: "bold",
-          },
-          ".text-preview__code-container .token.bold": {
-            fontWeight: "bold",
-          },
-          ".text-preview__code-container .token.italic": {
-            fontStyle: "italic",
-          },
-        }}
-      />
-
       <Paper
         square
         elevation={0}
@@ -540,15 +269,13 @@ const TextPreviewContent: React.FC<TextPreviewContentProps> = ({
         <Box
           sx={{
             display: "flex",
-            flexDirection: "row",
             alignItems: { xs: "flex-start", sm: "center" },
             justifyContent: "space-between",
             gap: { xs: 1, sm: 1.5 },
-            flexWrap: "nowrap",
             px: { xs: 2, sm: 3 },
             py: { xs: 1.5, sm: 2 },
-            bgcolor: headerBg,
-            borderBottom: `1px solid ${borderColor}`,
+            bgcolor: alpha(theme.palette.background.paper, isLight ? 0.8 : 0.35),
+            borderBottom: `1px solid ${alpha(theme.palette.divider, 0.56)}`,
             backdropFilter: "blur(10px)",
           }}
         >
@@ -589,30 +316,15 @@ const TextPreviewContent: React.FC<TextPreviewContentProps> = ({
           </Box>
 
           <Box
-            sx={{
-              display: "flex",
-              alignItems: "center",
-              gap: { xs: 0.75, sm: 1 },
-              flexShrink: 0,
-            }}
+            sx={{ display: "flex", alignItems: "center", gap: { xs: 0.75, sm: 1 }, flexShrink: 0 }}
           >
             <Tooltip title={wrapText ? t("ui.text.disableWrap") : t("ui.text.enableWrap")}>
               <IconButton
                 size="small"
-                onClick={handleToggleWrap}
+                onClick={() => setWrapText((prev) => !prev)}
                 sx={{
-                  width: controlButtonSize,
-                  height: controlButtonSize,
-                  borderRadius: 2,
-                  border: `1px solid ${alpha(theme.palette.divider, 0.7)}`,
+                  ...controlBtnSx(wrapText, theme.palette.primary.main),
                   boxShadow: wrapText ? theme.shadows[2] : theme.shadows[0],
-                  color: wrapText ? theme.palette.primary.main : theme.palette.text.secondary,
-                  bgcolor: wrapText ? alpha(theme.palette.primary.main, 0.12) : "transparent",
-                  "&:hover": {
-                    bgcolor: wrapText
-                      ? alpha(theme.palette.primary.main, 0.16)
-                      : alpha(theme.palette.action.hover, 0.4),
-                  },
                 }}
               >
                 {wrapText ? (
@@ -622,23 +334,12 @@ const TextPreviewContent: React.FC<TextPreviewContentProps> = ({
                 )}
               </IconButton>
             </Tooltip>
-
             <Tooltip title={copied ? t("ui.text.copied") : t("ui.text.copyAll")}>
               <IconButton
                 size="small"
-                onClick={handleCopy}
+                onClick={() => void copy(content)}
                 sx={{
-                  width: controlButtonSize,
-                  height: controlButtonSize,
-                  borderRadius: 2,
-                  border: `1px solid ${alpha(theme.palette.divider, 0.7)}`,
-                  color: copied ? theme.palette.success.main : theme.palette.text.secondary,
-                  bgcolor: copied ? alpha(theme.palette.success.main, 0.12) : "transparent",
-                  "&:hover": {
-                    bgcolor: copied
-                      ? alpha(theme.palette.success.main, 0.16)
-                      : alpha(theme.palette.action.hover, 0.4),
-                  },
+                  ...controlBtnSx(copied, theme.palette.success.main),
                   transition: theme.transitions.create(
                     ["background-color", "box-shadow", "transform"],
                     {
@@ -665,36 +366,65 @@ const TextPreviewContent: React.FC<TextPreviewContentProps> = ({
             height: listHeight,
             maxHeight: maxContainerHeight,
             overflow: "hidden",
-            backgroundColor: prismTheme.background,
+            bgcolor: alpha(theme.palette.background.paper, isLight ? 0.95 : 0.16),
+            "& .text-preview__code-table": {
+              fontFamily: MONO_FONT_STACK,
+              fontSize: contentFontSize,
+              lineHeight: 1.6,
+              color: theme.palette.text.primary,
+            },
+            "& .token.comment": { color: p.comment, fontStyle: "italic" },
+            "& .token.prolog, & .token.doctype, & .token.cdata": { color: p.comment },
+            "& .token.punctuation": { color: p.punctuation },
+            "& .token.property, & .token.boolean, & .token.number, & .token.constant, & .token.symbol, & .token.attr-name":
+              { color: p.number },
+            "& .token.tag, & .token.inserted": { color: p.tag },
+            "& .token.deleted, & .token.operator, & .token.keyword": { color: p.keyword },
+            "& .token.important": { color: p.keyword, fontWeight: "bold" },
+            "& .token.selector, & .token.builtin, & .token.atrule, & .token.function, & .token.class-name":
+              { color: p.fn },
+            "& .token.string, & .token.char, & .token.url, & .token.attr-value, & .token.regex": {
+              color: p.string,
+            },
+            "& .token.variable": { color: p.variable },
+            "& .token.entity": { color: p.variable, cursor: "help" },
+            "& .token.bold": { fontWeight: "bold" },
+            "& .token.italic": { fontStyle: "italic" },
           }}
         >
-          {/* 行级虚拟化：仅渲染可见行，避免超大文件 DOM 爆炸 */}
           <VirtualList
-            rowCount={normalizedLines.length}
-            rowHeight={rowHeight}
+            rowCount={lineCount}
+            rowHeight={wrapText ? dynamicRowHeight : baseRowHeight}
             rowComponent={TextPreviewRow}
-            rowProps={rowProps}
+            rowProps={{
+              highlightedLines,
+              escapedLines,
+              wrapText,
+              isSmallScreen,
+              lineNumberColumnWidth,
+              lineNumberFontSize,
+              contentFontSize,
+              dividerColor: alpha(theme.palette.divider, 0.3),
+              lineNumberColor: alpha(theme.palette.text.secondary, 0.9),
+              lineNumberBg: alpha(theme.palette.background.default, 0.35),
+            }}
             defaultHeight={listHeight}
             overscanCount={6}
             className="text-preview__code-table"
-            style={{
-              height: listHeight,
-              width: "100%",
-              overflowX: wrapText ? "hidden" : "auto",
-            }}
+            style={{ height: listHeight, width: "100%", overflowX: wrapText ? "hidden" : "auto" }}
           />
         </Box>
       </Paper>
     </Box>
   );
-};
+}
 
-const TextPreview: React.FC<TextPreviewProps> = ({
+export default function TextPreview({
   content,
   loading,
   isSmallScreen,
   previewingItem,
-}) => {
+}: TextPreviewProps) {
   if (loading) {
     return (
       <Box
@@ -711,11 +441,9 @@ const TextPreview: React.FC<TextPreviewProps> = ({
       </Box>
     );
   }
-
   if (content === null) {
     return null;
   }
-
   return (
     <TextPreviewContent
       key={`${previewingItem?.path ?? ""}::${content}`}
@@ -724,8 +452,4 @@ const TextPreview: React.FC<TextPreviewProps> = ({
       previewingItem={previewingItem ?? null}
     />
   );
-};
-
-TextPreview.displayName = "TextPreview";
-
-export default TextPreview;
+}
