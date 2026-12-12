@@ -1,4 +1,4 @@
-import React, { useId, useState } from "react";
+import { useId, useState } from "react";
 import {
   Box,
   IconButton,
@@ -33,14 +33,14 @@ interface FileListItemProps {
   contents: GitHubContent[];
 }
 
-const FileListItem: React.FC<FileListItemProps> = ({
+export default function FileListItem({
   item,
   handleItemClick,
   handleDownloadClick,
   handleFolderDownloadClick,
   currentPath,
   contents,
-}) => {
+}: FileListItemProps) {
   const theme = useTheme();
   const { t } = useI18n();
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
@@ -56,6 +56,7 @@ const FileListItem: React.FC<FileListItemProps> = ({
   const isNarrowScreen = window.innerWidth < 768;
   const downloadLabel = t("ui.download.file", { name: item.name });
   const actionsLabel = t("ui.download.folderActions", { name: item.name });
+  const actionBtnSx = { padding: { xs: 1, sm: 1.5 } };
 
   return (
     <ListItem
@@ -81,10 +82,8 @@ const FileListItem: React.FC<FileListItemProps> = ({
                   aria-haspopup="menu"
                   aria-controls={menuAnchor !== null ? menuId : undefined}
                   aria-expanded={menuAnchor !== null}
-                  onClick={(event) => {
-                    setMenuAnchor(event.currentTarget);
-                  }}
-                  sx={{ padding: { xs: 1, sm: 1.5 } }}
+                  onClick={(event) => setMenuAnchor(event.currentTarget)}
+                  sx={actionBtnSx}
                 >
                   <MoreIcon fontSize="small" />
                 </IconButton>
@@ -92,9 +91,7 @@ const FileListItem: React.FC<FileListItemProps> = ({
               <Menu
                 anchorEl={menuAnchor}
                 open={menuAnchor !== null}
-                onClose={() => {
-                  setMenuAnchor(null);
-                }}
+                onClose={() => setMenuAnchor(null)}
                 slotProps={{ list: { id: menuId, "aria-labelledby": buttonId } }}
               >
                 <MenuItem
@@ -113,10 +110,8 @@ const FileListItem: React.FC<FileListItemProps> = ({
             <IconButton
               edge="end"
               aria-label={downloadLabel}
-              onClick={() => {
-                handleDownloadClick(item);
-              }}
-              sx={{ padding: { xs: 1, sm: 1.5 } }}
+              onClick={() => handleDownloadClick(item)}
+              sx={actionBtnSx}
             >
               <DownloadIcon fontSize="small" />
             </IconButton>
@@ -125,9 +120,7 @@ const FileListItem: React.FC<FileListItemProps> = ({
       }
     >
       <ListItemButton
-        onClick={() => {
-          handleItemClick(item);
-        }}
+        onClick={() => handleItemClick(item)}
         disableRipple={isNarrowScreen && contents.length > 50}
         disableTouchRipple={isNarrowScreen && contents.length > 100}
         sx={{
@@ -174,6 +167,4 @@ const FileListItem: React.FC<FileListItemProps> = ({
       </ListItemButton>
     </ListItem>
   );
-};
-
-export default FileListItem;
+}

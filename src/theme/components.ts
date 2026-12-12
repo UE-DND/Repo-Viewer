@@ -32,11 +32,6 @@ export const componentOverrides: Components<Theme> = {
       }),
     },
   },
-  MuiBreadcrumbs: {
-    styleOverrides: {
-      root: { "& .MuiBreadcrumbs-separator": { margin: "0 8px", [MOBILE]: { margin: "0 4px" } } },
-    },
-  },
   MuiToolbar: {
     styleOverrides: { root: { [MOBILE]: { minHeight: "56px", padding: "0 16px" } } },
   },
@@ -79,9 +74,6 @@ export const componentOverrides: Components<Theme> = {
     },
   },
   MuiDialogContent: { styleOverrides: { root: { padding: 24, [MOBILE]: { padding: 16 } } } },
-  MuiDialogActions: {
-    styleOverrides: { root: { padding: "12px 24px", [MOBILE]: { padding: "8px 16px" } } },
-  },
   MuiListItem: {
     styleOverrides: {
       root: {
@@ -107,10 +99,7 @@ export const componentOverrides: Components<Theme> = {
             theme.palette.mode === "light" ? 0.08 : 0.16,
           ),
         },
-        [MOBILE]: {
-          borderRadius: g3BorderRadius({ ...G3_PRESETS.fileListItem, radius: 8 }),
-          py: 0.75,
-        },
+        [MOBILE]: { borderRadius: g3BorderRadius({ ...G3_PRESETS.fileListItem, radius: 8 }) },
       }),
     },
   },

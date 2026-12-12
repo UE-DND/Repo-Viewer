@@ -1,5 +1,4 @@
-import { Box, Typography, useTheme, alpha, Paper, Stack, Button } from "@mui/material";
-import { g3BorderRadius, G3_PRESETS } from "@/theme/g3Curves";
+import { Box, Typography, useTheme, alpha, Paper, Button } from "@mui/material";
 import { scaleInAnimation } from "@/theme/animations";
 import {
   FolderOpen as FolderOpenIcon,
@@ -67,70 +66,65 @@ export default function EmptyState({
         minHeight: isSmallScreen ? 200 : 300,
       }}
     >
-      <Stack spacing={0} alignItems="center">
-        <Box
+      <Box
+        sx={{
+          width: isSmallScreen ? 80 : 120,
+          height: isSmallScreen ? 80 : 120,
+          borderRadius: "50%",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          mb: 3,
+          bgcolor: alpha(theme.palette.primary.main, 0.08),
+          border: `2px solid ${alpha(theme.palette.primary.main, 0.12)}`,
+        }}
+      >
+        <Icon sx={{ fontSize: isSmallScreen ? 40 : 56, color: config.color }} />
+      </Box>
+      <Typography
+        variant={isSmallScreen ? "h6" : "h5"}
+        component="h2"
+        sx={{
+          fontWeight: 600,
+          color: "text.primary",
+          mb: 1.5,
+          fontSize: isSmallScreen ? "1.1rem" : "1.25rem",
+        }}
+      >
+        {config.title}
+      </Typography>
+      <Typography
+        variant="body1"
+        sx={{
+          color: "text.secondary",
+          mb: onAction !== undefined ? 3 : 0,
+          maxWidth: isSmallScreen ? 280 : 400,
+          lineHeight: 1.6,
+          fontSize: isSmallScreen ? "0.875rem" : "1rem",
+        }}
+      >
+        {description?.trim() ? description : config.description}
+      </Typography>
+      {onAction !== undefined && (
+        <Button
+          variant="contained"
+          size={isSmallScreen ? "medium" : "large"}
+          startIcon={<RefreshIcon />}
+          onClick={onAction}
           sx={{
-            width: isSmallScreen ? 80 : 120,
-            height: isSmallScreen ? 80 : 120,
-            borderRadius: "50%",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            mb: 3,
-            bgcolor: alpha(theme.palette.primary.main, 0.08),
-            border: `2px solid ${alpha(theme.palette.primary.main, 0.12)}`,
+            px: isSmallScreen ? 2 : 3,
+            py: isSmallScreen ? 1 : 1.5,
+            boxShadow: theme.shadows[2],
+            "&:hover": { boxShadow: theme.shadows[4], transform: "translateY(-1px)" },
+            "&:active": { transform: "translateY(0px)" },
+            transition: theme.transitions.create(["box-shadow", "transform"], {
+              duration: theme.transitions.duration.short,
+            }),
           }}
         >
-          <Icon sx={{ fontSize: isSmallScreen ? 40 : 56, color: config.color }} />
-        </Box>
-        <Typography
-          variant={isSmallScreen ? "h6" : "h5"}
-          component="h2"
-          sx={{
-            fontWeight: 600,
-            color: "text.primary",
-            mb: 1.5,
-            fontSize: isSmallScreen ? "1.1rem" : "1.25rem",
-          }}
-        >
-          {config.title}
-        </Typography>
-        <Typography
-          variant="body1"
-          sx={{
-            color: "text.secondary",
-            mb: onAction !== undefined ? 3 : 0,
-            maxWidth: isSmallScreen ? 280 : 400,
-            lineHeight: 1.6,
-            fontSize: isSmallScreen ? "0.875rem" : "1rem",
-          }}
-        >
-          {description?.trim() ? description : config.description}
-        </Typography>
-        {onAction !== undefined && (
-          <Button
-            variant="contained"
-            size={isSmallScreen ? "medium" : "large"}
-            startIcon={<RefreshIcon />}
-            onClick={onAction}
-            sx={{
-              borderRadius: g3BorderRadius(G3_PRESETS.button),
-              px: isSmallScreen ? 2 : 3,
-              py: isSmallScreen ? 1 : 1.5,
-              fontWeight: 500,
-              textTransform: "none",
-              boxShadow: theme.shadows[2],
-              "&:hover": { boxShadow: theme.shadows[4], transform: "translateY(-1px)" },
-              "&:active": { transform: "translateY(0px)" },
-              transition: theme.transitions.create(["box-shadow", "transform"], {
-                duration: theme.transitions.duration.short,
-              }),
-            }}
-          >
-            {config.actionText}
-          </Button>
-        )}
-      </Stack>
+          {config.actionText}
+        </Button>
+      )}
     </Paper>
   );
 }

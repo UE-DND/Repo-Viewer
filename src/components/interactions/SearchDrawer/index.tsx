@@ -26,6 +26,10 @@ export default function SearchDrawer({ open, onClose }: { open: boolean; onClose
   const [extensionInput, setExtensionInput] = useState("");
   const [onlyHere, setOnlyHere] = useState(false);
   const { searchesContent, result, loading, failed, search } = useRepoSearch(repoBranch);
+  const toResultRoute = (path: string) => ({
+    path: getParentDirectory(path),
+    preview: getFileName(path),
+  });
 
   return (
     <Dialog
@@ -61,9 +65,7 @@ export default function SearchDrawer({ open, onClose }: { open: boolean; onClose
                 fullWidth
                 label={t(searchesContent ? "search.input.contentAndPath" : "search.input.path")}
                 value={keyword}
-                onChange={(event) => {
-                  setKeyword(event.target.value);
-                }}
+                onChange={(event) => setKeyword(event.target.value)}
               />
               <Button type="submit" disabled={keyword.trim() === "" || loading} variant="contained">
                 {t("search.actions.search")}
@@ -77,12 +79,7 @@ export default function SearchDrawer({ open, onClose }: { open: boolean; onClose
             {currentPath !== "" && (
               <FormControlLabel
                 control={
-                  <Switch
-                    checked={onlyHere}
-                    onChange={(_event, checked) => {
-                      setOnlyHere(checked);
-                    }}
-                  />
+                  <Switch checked={onlyHere} onChange={(_event, checked) => setOnlyHere(checked)} />
                 }
                 label={t("search.filter.currentFolder")}
               />
@@ -92,9 +89,7 @@ export default function SearchDrawer({ open, onClose }: { open: boolean; onClose
               label={t("search.filter.extensionLabel")}
               placeholder={t("search.filter.extensionPlaceholder")}
               value={extensionInput}
-              onChange={(event) => {
-                setExtensionInput(event.target.value);
-              }}
+              onChange={(event) => setExtensionInput(event.target.value)}
             />
           </Stack>
 
@@ -117,18 +112,10 @@ export default function SearchDrawer({ open, onClose }: { open: boolean; onClose
                       return;
                     }
                     event.preventDefault();
-                    navigateRoute({
-                      path: getParentDirectory(item.path),
-                      preview: getFileName(item.path),
-                    });
+                    navigateRoute(toResultRoute(item.path));
                     onClose();
                   }}
-                  getResultHref={(item) =>
-                    routeHref({
-                      path: getParentDirectory(item.path),
-                      preview: getFileName(item.path),
-                    })
-                  }
+                  getResultHref={(item) => routeHref(toResultRoute(item.path))}
                 />
               )}
             </>

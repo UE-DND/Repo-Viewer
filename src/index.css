@@ -27,7 +27,6 @@ body {
 
 .MuiContainer-root,
 .MuiAppBar-root,
-.MuiDrawer-paper,
 .MuiCard-root,
 .MuiPaper-root {
   transition:
@@ -63,7 +62,7 @@ body {
   opacity: 1;
 }
 
-@keyframes markdownFadeIn {
+@keyframes fadeIn {
   from {
     opacity: 0;
   }
@@ -73,7 +72,7 @@ body {
 }
 
 .markdown-fade-in {
-  animation: markdownFadeIn 0.25s ease forwards;
+  animation: fadeIn 0.25s ease forwards;
 }
 
 [data-theme="dark"] .markdown-body hr {
@@ -119,10 +118,6 @@ body {
 
 .image-preview-container {
   backface-visibility: hidden;
-}
-
-.image-preview-container img {
-  transition: opacity 0.4s ease;
 }
 
 @keyframes imageAppear {
@@ -210,17 +205,8 @@ body {
   content-visibility: auto;
 }
 
-@keyframes fileListFadeIn {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
 .file-list-fade-in {
-  animation: fileListFadeIn 0.15s ease-out;
+  animation: fadeIn 0.15s ease-out;
 }
 
 .file-list-item-container {
@@ -234,11 +220,6 @@ body {
   align-items: center;
 }
 
-.file-list-item-container .MuiListItem-root {
-  padding-top: 0;
-  padding-bottom: 0;
-}
-
 .file-list-container.few-items {
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03) !important;
   border-width: 1px !important;
@@ -249,23 +230,8 @@ body {
   border-color: rgba(255, 255, 255, 0.06) !important;
 }
 
-.file-list-container.few-items .virtual-file-list {
-  padding: 0;
-}
-
 .file-list-container.no-scroll {
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02) !important;
-}
-
-.file-list-container.no-scroll .file-list-item-container {
-  margin-bottom: 0 !important;
-}
-
-@media (min-height: 800px) {
-  .file-list-container .MuiListItemButton-root:nth-child(n + 20) .MuiTouchRipple-ripple {
-    transition-duration: 220ms !important;
-    opacity: 0.7;
-  }
 }
 
 @media (max-width: 768px) {

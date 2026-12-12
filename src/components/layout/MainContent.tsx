@@ -4,7 +4,6 @@ import BreadcrumbNavigation from "@/components/layout/BreadcrumbNavigation";
 import FileList from "@/components/file/FileList";
 import FilePreview from "@/components/layout/FilePreview";
 import { preloadPreviewComponents } from "@/utils/lazy-loading";
-import ErrorDisplay from "@/components/ui/ErrorDisplay";
 import { useContentContext, usePreviewContext, useDownloadContext } from "@/contexts/unified";
 import { FileListSkeleton } from "@/components/ui/skeletons";
 import PageSEO from "@/components/seo/PageSEO";
@@ -75,30 +74,25 @@ export default function MainContent({
   }, [loading, error, contents]);
 
   const rootLabel = t("ui.seo.rootDirectory");
+  const activeItem = previewState.previewingItem ?? previewState.previewingImageItem;
   const seoInfo =
-    previewState.previewingItem !== null
+    activeItem !== null
       ? {
-          title: previewState.previewingItem.name,
-          filePath: previewState.previewingItem.path,
+          title: activeItem.name,
+          filePath: activeItem.path,
           isDirectory: false,
-          fileType: previewState.previewingItem.name.split(".").pop() ?? "",
+          fileType:
+            previewState.previewingItem !== null
+              ? (activeItem.name.split(".").pop() ?? "")
+              : "Image",
         }
-      : previewState.previewingImageItem !== null
-        ? {
-            title: previewState.previewingImageItem.name,
-            filePath: previewState.previewingImageItem.path,
-            isDirectory: false,
-            fileType: "Image",
-          }
-        : {
-            title:
-              currentPath.trim().length > 0
-                ? (currentPath.split("/").pop() ?? rootLabel)
-                : rootLabel,
-            filePath: currentPath,
-            isDirectory: true,
-            fileType: "",
-          };
+      : {
+          title:
+            currentPath.trim().length > 0 ? (currentPath.split("/").pop() ?? rootLabel) : rootLabel,
+          filePath: currentPath,
+          isDirectory: true,
+          fileType: "",
+        };
 
   const sharedBreadcrumbProps = {
     breadcrumbSegments,
@@ -158,7 +152,14 @@ export default function MainContent({
       ) : loading ? (
         <FileListSkeleton isSmallScreen={isSmallScreen} itemCount={8} />
       ) : error !== null ? (
-        <ErrorDisplay errorMessage={error} onRetry={handleRetry} isSmallScreen={isSmallScreen} />
+        <EmptyState
+          type={
+            error.includes("网络") || error.includes("连接") ? "network-error" : "general-error"
+          }
+          description={error}
+          onAction={handleRetry}
+          isSmallScreen={isSmallScreen}
+        />
       ) : contents.length === 0 ? (
         <EmptyState type="empty-directory" onAction={handleRetry} isSmallScreen={isSmallScreen} />
       ) : (
@@ -186,16 +187,8 @@ export default function MainContent({
           isSmallScreen={isSmallScreen}
           hasPreviousImage={previousImage !== undefined}
           hasNextImage={nextImage !== undefined}
-          onPreviousImage={() => {
-            if (previousImage !== undefined) {
-              selectFile(previousImage);
-            }
-          }}
-          onNextImage={() => {
-            if (nextImage !== undefined) {
-              selectFile(nextImage);
-            }
-          }}
+          onPreviousImage={() => previousImage && selectFile(previousImage)}
+          onNextImage={() => nextImage && selectFile(nextImage)}
         />
       )}
 

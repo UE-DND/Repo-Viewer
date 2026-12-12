@@ -46,6 +46,8 @@ export default function Footer() {
     </>
   );
 
+  const captionFontSize = { xs: "0.6875rem", sm: "0.75rem" };
+
   return (
     <Box
       component="footer"
@@ -70,49 +72,45 @@ export default function Footer() {
             gap: { xs: left !== null ? 0.75 : 0, sm: 2 },
           }}
         >
-          {left !== null &&
-            (left.href !== null ? (
-              <Link
-                href={left.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                sx={{
-                  textDecoration: "none",
-                  fontSize: { xs: "0.6875rem", sm: "0.75rem" },
-                  color: "text.secondary",
-                  transition: "color 0.3s cubic-bezier(0.4, 0, 0.2, 1)",
-                  "&:hover": { color: theme.palette.primary.main },
-                }}
-              >
-                {left.content}
-              </Link>
-            ) : (
+          {left !== null && (
+            <>
+              {left.href !== null ? (
+                <Link
+                  href={left.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  sx={{
+                    textDecoration: "none",
+                    fontSize: captionFontSize,
+                    color: "text.secondary",
+                    transition: "color 0.3s cubic-bezier(0.4, 0, 0.2, 1)",
+                    "&:hover": { color: theme.palette.primary.main },
+                  }}
+                >
+                  {left.content}
+                </Link>
+              ) : (
+                <Typography
+                  variant="caption"
+                  color="text.secondary"
+                  sx={{ fontSize: captionFontSize }}
+                >
+                  {left.content}
+                </Typography>
+              )}
               <Typography
                 variant="caption"
                 color="text.secondary"
-                sx={{ fontSize: { xs: "0.6875rem", sm: "0.75rem" } }}
+                sx={{ display: { xs: "inline", sm: "none" }, fontSize: "0.6875rem", mx: 0.375 }}
               >
-                {left.content}
+                •
               </Typography>
-            ))}
-
-          {left !== null && (
-            <Typography
-              variant="caption"
-              color="text.secondary"
-              sx={{ display: { xs: "inline", sm: "none" }, fontSize: "0.6875rem", mx: 0.375 }}
-            >
-              •
-            </Typography>
+            </>
           )}
-
           <Typography
             variant="caption"
             color="text.secondary"
-            sx={{
-              fontSize: { xs: "0.6875rem", sm: "0.75rem" },
-              textAlign: { xs: "center", sm: "right" },
-            }}
+            sx={{ fontSize: captionFontSize, textAlign: { xs: "center", sm: "right" } }}
           >
             {credit}
           </Typography>

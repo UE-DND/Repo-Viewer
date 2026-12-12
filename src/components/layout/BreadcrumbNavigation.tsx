@@ -185,7 +185,6 @@ export default function BreadcrumbNavigation({
           overflowY: "visible",
           whiteSpace: "nowrap",
           scrollbarWidth: "none",
-          msOverflowStyle: "none",
           "&::-webkit-scrollbar": { display: "none" },
           flexGrow: 1,
           minWidth: 0,
@@ -243,11 +242,7 @@ export default function BreadcrumbNavigation({
             >
               <span>
                 <IconButton
-                  onClick={() => {
-                    if (parentSegment !== undefined) {
-                      handleBreadcrumbClick(parentSegment.path);
-                    }
-                  }}
+                  onClick={() => parentSegment && handleBreadcrumbClick(parentSegment.path)}
                   disabled={!canGoUp}
                   aria-label={t("ui.breadcrumb.back.aria")}
                   size={isSmallScreen ? "small" : "medium"}

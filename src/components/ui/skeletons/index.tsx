@@ -16,12 +16,7 @@ import { G3_PRESETS, g3BorderRadius, responsiveG3Styles } from "@/theme/g3Curves
 const getSkeletonStyles = (theme: Theme): CSSObject => ({
   backgroundColor: alpha(theme.palette.primary.main, 0.08),
   "&::after": { backgroundColor: alpha(theme.palette.primary.main, 0.12) },
-  animation: `$pulse 1.5s ease-in-out 0.5s infinite, ${fadeAnimation} 0.5s ease-in-out`,
-  "@keyframes pulse": {
-    "0%": { opacity: 1 },
-    "50%": { opacity: 0.5 },
-    "100%": { opacity: 1 },
-  },
+  animation: `${fadeAnimation} 0.5s ease-in-out`,
 });
 
 const FADE_IN_SX: CSSObject = {
@@ -63,20 +58,17 @@ export function FileListSkeleton({
         <ListItem
           key={i}
           disablePadding
-          sx={[
-            {
-              mb: 0.6,
-              "&:last-child": { mb: 0 },
-              overflow: "visible",
-              width: "100%",
-              position: "relative",
-              minHeight: { xs: "40px", sm: "48px" },
-              display: "flex",
-              alignItems: "flex-start",
-              justifyContent: "center",
-            },
-            FADE_IN_SX,
-          ]}
+          sx={{
+            mb: 0.6,
+            "&:last-child": { mb: 0 },
+            overflow: "visible",
+            width: "100%",
+            position: "relative",
+            minHeight: { xs: "40px", sm: "48px" },
+            display: "flex",
+            alignItems: "flex-start",
+            justifyContent: "center",
+          }}
           secondaryAction={
             <Box
               sx={{

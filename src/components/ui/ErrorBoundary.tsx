@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import {
   Alert,
   AlertTitle,
@@ -30,7 +30,6 @@ type ErrorBoundaryLevel = "page" | "feature";
 interface ErrorBoundaryState {
   error: Error | null;
   errorInfo: React.ErrorInfo | null;
-  showDetails: boolean;
   retryCount: number;
 }
 
@@ -38,12 +37,7 @@ class ErrorBoundary extends React.Component<
   { children: React.ReactNode; level: ErrorBoundaryLevel; componentName: string },
   ErrorBoundaryState
 > {
-  override state: ErrorBoundaryState = {
-    error: null,
-    errorInfo: null,
-    showDetails: false,
-    retryCount: 0,
-  };
+  override state: ErrorBoundaryState = { error: null, errorInfo: null, retryCount: 0 };
 
   static getDerivedStateFromError(error: Error): Partial<ErrorBoundaryState> {
     return { error };
@@ -59,15 +53,11 @@ class ErrorBoundary extends React.Component<
   }
 
   resetError = (): void => {
-    this.setState({ error: null, errorInfo: null, showDetails: false });
-  };
-
-  toggleDetails = (): void => {
-    this.setState((s) => ({ showDetails: !s.showDetails }));
+    this.setState({ error: null, errorInfo: null });
   };
 
   override render(): React.ReactNode {
-    const { error, errorInfo, showDetails, retryCount } = this.state;
+    const { error, errorInfo, retryCount } = this.state;
     return error === null ? (
       this.props.children
     ) : (
@@ -77,41 +67,9 @@ class ErrorBoundary extends React.Component<
         resetError={this.resetError}
         retryCount={retryCount}
         level={this.props.level}
-        toggleDetails={this.toggleDetails}
-        showDetails={showDetails}
       />
     );
   }
-}
-
-function StackTraceAlert({
-  title,
-  content,
-  mt = 0,
-}: {
-  title: string;
-  content: string;
-  mt?: number;
-}) {
-  return (
-    <Alert severity="info" sx={mt > 0 ? { mt } : undefined}>
-      <AlertTitle>{title}</AlertTitle>
-      <Box
-        component="pre"
-        sx={{
-          fontSize: "0.75rem",
-          maxHeight: 200,
-          overflow: "auto",
-          bgcolor: "grey.100",
-          p: 1,
-          borderRadius: g3BorderRadius(G3_PRESETS.card),
-          mt: 1,
-        }}
-      >
-        {content}
-      </Box>
-    </Alert>
-  );
 }
 
 function ErrorFallback({
@@ -120,23 +78,26 @@ function ErrorFallback({
   resetError,
   retryCount,
   level,
-  toggleDetails,
-  showDetails,
 }: {
   error: Error;
   errorInfo: React.ErrorInfo | null;
   resetError: () => void;
   retryCount: number;
   level: ErrorBoundaryLevel;
-  toggleDetails: () => void;
-  showDetails: boolean;
 }) {
+  const [showDetails, setShowDetails] = useState(false);
   const isPage = level === "page";
   const { t } = useI18n();
   const message =
     retryCount > 3
       ? t("error.boundary.retryExceeded")
       : error.message || t("error.boundary.unknownError");
+  const traces = [
+    { title: "错误堆栈", content: error.stack ?? "" },
+    ...(errorInfo?.componentStack
+      ? [{ title: "组件堆栈", content: errorInfo.componentStack }]
+      : []),
+  ];
 
   return (
     <Box
@@ -202,19 +163,34 @@ function ErrorFallback({
               <Box sx={{ width: "100%" }}>
                 <Button
                   startIcon={showDetails ? <ExpandLess /> : <ExpandMore />}
-                  onClick={toggleDetails}
+                  onClick={() => setShowDetails((prev) => !prev)}
                   size="small"
                   endIcon={<BugReport />}
                 >
                   {showDetails ? "隐藏" : "显示"}堆栈详情
                 </Button>
                 <Collapse in={showDetails}>
-                  <Box sx={{ mt: 2 }}>
-                    <StackTraceAlert title="错误堆栈" content={error.stack ?? ""} />
-                    {errorInfo?.componentStack && (
-                      <StackTraceAlert title="组件堆栈" content={errorInfo.componentStack} mt={1} />
-                    )}
-                  </Box>
+                  <Stack spacing={1} sx={{ mt: 2 }}>
+                    {traces.map((trace) => (
+                      <Alert key={trace.title} severity="info">
+                        <AlertTitle>{trace.title}</AlertTitle>
+                        <Box
+                          component="pre"
+                          sx={{
+                            fontSize: "0.75rem",
+                            maxHeight: 200,
+                            overflow: "auto",
+                            bgcolor: "grey.100",
+                            p: 1,
+                            borderRadius: g3BorderRadius(G3_PRESETS.card),
+                            mt: 1,
+                          }}
+                        >
+                          {trace.content}
+                        </Box>
+                      </Alert>
+                    ))}
+                  </Stack>
                 </Collapse>
               </Box>
             )}

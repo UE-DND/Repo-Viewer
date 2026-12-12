@@ -10,15 +10,8 @@ import Footer from "@/components/layout/Footer";
 import { PageErrorBoundary, FeatureErrorBoundary } from "@/components/ui/ErrorBoundary";
 import { OfflineStatusBanner } from "@/components/ui/OfflineStatusBanner";
 
-/**
- * 应用主组件
- *
- * 应用的根组件，包含顶部导航栏、主内容区和页脚。
- */
-const App = () => {
+export default function App() {
   const theme = useTheme();
-
-  // 使用自定义 Hook 监听滚动位置
   const showBreadcrumbInToolbar = useScrollVisibility(100);
 
   return (
@@ -28,13 +21,7 @@ const App = () => {
       <PageErrorBoundary>
         <LazyMotion features={domAnimation}>
           <AppContextProvider>
-            <Box
-              sx={{
-                display: "flex",
-                flexDirection: "column",
-                minHeight: "100vh",
-              }}
-            >
+            <Box sx={{ display: "flex", flexDirection: "column", minHeight: "100vh" }}>
               <AppBar
                 position="fixed"
                 elevation={0}
@@ -56,7 +43,6 @@ const App = () => {
                   >
                     <SiteTitle />
 
-                    {/* 面包屑导航（顶部栏）的容器 */}
                     <Collapse
                       in={showBreadcrumbInToolbar}
                       orientation="horizontal"
@@ -70,12 +56,7 @@ const App = () => {
                     >
                       <Box
                         id="toolbar-breadcrumb-container"
-                        sx={{
-                          display: "flex",
-                          alignItems: "center",
-                          minWidth: 0,
-                          flexGrow: 1,
-                        }}
+                        sx={{ display: "flex", alignItems: "center", minWidth: 0, flexGrow: 1 }}
                       />
                     </Collapse>
                   </Box>
@@ -83,14 +64,12 @@ const App = () => {
                 </Toolbar>
               </AppBar>
 
-              {/* 占位符，用于为固定的AppBar留出空间 */}
               <Toolbar />
 
               <FeatureErrorBoundary featureName="MainContent">
                 <MainContent showBreadcrumbInToolbar={showBreadcrumbInToolbar} />
               </FeatureErrorBoundary>
 
-              {/* 添加页脚组件 */}
               <Footer />
             </Box>
           </AppContextProvider>
@@ -98,7 +77,7 @@ const App = () => {
       </PageErrorBoundary>
     </>
   );
-};
+}
 
 function SiteTitle() {
   const { routeHref, navigateRoute } = useContentContext();
@@ -129,5 +108,3 @@ function SiteTitle() {
     </Typography>
   );
 }
-
-export default App;

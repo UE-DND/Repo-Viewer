@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactElement } from "react";
+import { useEffect, useRef, useState, type ReactElement } from "react";
 import { Box } from "@mui/material";
 import { List, useListCallbackRef, type RowComponentProps } from "react-window";
 import { AutoSizer } from "react-virtualized-auto-sizer";
@@ -11,7 +11,6 @@ import {
 } from "./utils/fileListLayout";
 import type { GitHubContent } from "@/types";
 import { responsiveG3Styles } from "@/theme/g3Curves";
-import { useOptimizedScroll } from "@/hooks/useOptimizedScroll";
 import { contentSectionSpacing } from "@/components/layout/BreadcrumbNavigation";
 import { useI18n } from "@/contexts/I18nContext";
 
@@ -85,10 +84,8 @@ export default function FileList({
   hasReadmePreview?: boolean;
 }) {
   const { t } = useI18n();
-  const { isScrolling, handleScroll: handleScrollEvent } = useOptimizedScroll({
-    maxSamples: 5,
-    scrollEndDelay: 1000,
-  });
+  const [isScrolling, setIsScrolling] = useState(false);
+  const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [listApi, setListApi] = useListCallbackRef(null);
   const [viewportHeight, setViewportHeight] = useState(() => window.innerHeight);
 
@@ -128,10 +125,21 @@ export default function FileList({
     if (element === null) {
       return;
     }
-    const onScroll = () => handleScrollEvent(element.scrollTop);
+    const onScroll = (): void => {
+      setIsScrolling(true);
+      if (scrollTimerRef.current !== null) {
+        clearTimeout(scrollTimerRef.current);
+      }
+      scrollTimerRef.current = setTimeout(() => setIsScrolling(false), 1000);
+    };
     element.addEventListener("scroll", onScroll, { passive: true });
-    return () => element.removeEventListener("scroll", onScroll);
-  }, [handleScrollEvent, listApi]);
+    return () => {
+      element.removeEventListener("scroll", onScroll);
+      if (scrollTimerRef.current !== null) {
+        clearTimeout(scrollTimerRef.current);
+      }
+    };
+  }, [listApi]);
 
   const itemData: FileListRowData = {
     contents,
@@ -142,40 +150,60 @@ export default function FileList({
     rowPaddingBottom,
   };
 
-  const containerStyle = {
-    width: "100%",
-    bgcolor: "background.paper",
-    borderRadius: responsiveG3Styles.fileListContainer(isSmallScreen),
-    mb: contentSectionSpacing,
-    overflow: "hidden",
-    boxShadow: "0px 2px 4px rgba(0, 0, 0, 0.05)",
-    border: "1px solid",
-    borderColor: "divider",
-    position: "relative" as const,
-    zIndex: 1,
-  };
-
-  if (!needsScrolling) {
-    return (
+  return (
+    <Box
+      sx={{
+        width: "100%",
+        bgcolor: "background.paper",
+        borderRadius: responsiveG3Styles.fileListContainer(isSmallScreen),
+        mb: contentSectionSpacing,
+        overflow: "hidden",
+        boxShadow: "0px 2px 4px rgba(0, 0, 0, 0.05)",
+        border: "1px solid",
+        borderColor: "divider",
+        position: "relative",
+        zIndex: 1,
+        ...(needsScrolling
+          ? { height: availableHeight, pl: { xs: 0.5, sm: 1.0 }, py: containerPadding }
+          : {
+              height:
+                contents.length * rowHeight + listPadding.paddingTop + listPadding.paddingBottom,
+              p: containerPadding,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+            }),
+      }}
+      className={`file-list-container ${hasFewItems ? "few-items" : ""}${needsScrolling ? "" : " no-scroll"}`}
+      role="list"
+      aria-label={t("ui.fileList.label", { count: contents.length })}
+    >
       <Box
-        sx={{
-          ...containerStyle,
-          height: contents.length * rowHeight + listPadding.paddingTop + listPadding.paddingBottom,
-          p: containerPadding,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-        className={`file-list-container ${hasFewItems ? "few-items" : ""} no-scroll`}
-        role="list"
-        aria-label={t("ui.fileList.label", { count: contents.length })}
+        style={
+          needsScrolling ? { height: "100%", width: "100%" } : { width: "100%", ...listPadding }
+        }
+        key={currentPath}
+        className="file-list-fade-in"
       >
-        <Box
-          style={{ width: "100%", ...listPadding }}
-          key={currentPath}
-          className="file-list-fade-in"
-        >
-          {contents.map((item, index) => (
+        {needsScrolling ? (
+          <AutoSizer
+            renderProp={({ width, height }) =>
+              width === undefined || height === undefined ? null : (
+                <List
+                  listRef={setListApi}
+                  rowCount={contents.length}
+                  rowHeight={rowHeight}
+                  rowProps={itemData}
+                  rowComponent={FileListRow}
+                  style={{ overflowX: "hidden", overflowY: "auto", ...listPadding, height, width }}
+                  overscanCount={10}
+                  className={`virtual-file-list ${isScrolling ? "is-scrolling" : ""}`}
+                />
+              )
+            }
+          />
+        ) : (
+          contents.map((item, index) => (
             <div key={`${item.name}-${index}`} style={{ height: rowHeight }}>
               <FileListRow
                 index={index}
@@ -188,45 +216,8 @@ export default function FileList({
                 {...itemData}
               />
             </div>
-          ))}
-        </Box>
-      </Box>
-    );
-  }
-
-  return (
-    <Box
-      sx={{
-        ...containerStyle,
-        height: availableHeight,
-        pl: { xs: 0.5, sm: 1.0 },
-        py: containerPadding,
-      }}
-      className={`file-list-container ${hasFewItems ? "few-items" : ""}`}
-      role="list"
-      aria-label={t("ui.fileList.label", { count: contents.length })}
-    >
-      <Box
-        style={{ height: "100%", width: "100%" }}
-        key={currentPath}
-        className="file-list-fade-in"
-      >
-        <AutoSizer
-          renderProp={({ width, height }) =>
-            width === undefined || height === undefined ? null : (
-              <List
-                listRef={setListApi}
-                rowCount={contents.length}
-                rowHeight={rowHeight}
-                rowProps={itemData}
-                rowComponent={FileListRow}
-                style={{ overflowX: "hidden", overflowY: "auto", ...listPadding, height, width }}
-                overscanCount={10}
-                className={`virtual-file-list ${isScrolling ? "is-scrolling" : ""}`}
-              />
-            )
-          }
-        />
+          ))
+        )}
       </Box>
     </Box>
   );
