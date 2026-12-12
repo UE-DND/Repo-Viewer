@@ -51,17 +51,20 @@ const PRISM_PALETTES = {
   },
 } as const;
 
-interface TextPreviewRowProps {
-  highlightedLines: string[];
-  escapedLines: string[];
+interface TextPreviewRowStyle {
   wrapText: boolean;
   isSmallScreen: boolean;
   lineNumberColumnWidth: string;
   lineNumberFontSize: string;
-  contentFontSize: string;
   dividerColor: string;
   lineNumberColor: string;
   lineNumberBg: string;
+}
+
+interface TextPreviewRowProps {
+  highlightedLines: string[];
+  escapedLines: string[];
+  rowStyle: TextPreviewRowStyle;
 }
 
 function TextPreviewRow({
@@ -70,15 +73,17 @@ function TextPreviewRow({
   ariaAttributes,
   highlightedLines,
   escapedLines,
-  wrapText,
-  isSmallScreen,
-  lineNumberColumnWidth,
-  lineNumberFontSize,
-  contentFontSize,
-  dividerColor,
-  lineNumberColor,
-  lineNumberBg,
+  rowStyle,
 }: RowComponentProps<TextPreviewRowProps>): React.ReactElement {
+  const {
+    wrapText,
+    isSmallScreen,
+    lineNumberColumnWidth,
+    lineNumberFontSize,
+    dividerColor,
+    lineNumberColor,
+    lineNumberBg,
+  } = rowStyle;
   return (
     <Box
       style={{ ...style, width: "100%" }}
@@ -113,9 +118,6 @@ function TextPreviewRow({
           component="span"
           sx={{
             display: "block",
-            fontFamily: MONO_FONT_STACK,
-            fontSize: contentFontSize,
-            lineHeight: 1.6,
             whiteSpace: wrapText ? "pre-wrap" : "pre",
             wordBreak: wrapText ? "break-word" : "normal",
             minWidth: wrapText ? "auto" : "max-content",
@@ -248,6 +250,7 @@ function TextPreviewContent({
     border: `1px solid ${alpha(theme.palette.divider, 0.7)}`,
     color: active ? activeColor : theme.palette.text.secondary,
     bgcolor: active ? alpha(activeColor, 0.12) : "transparent",
+    "& svg": { fontSize: controlIconSize },
     "&:hover": {
       bgcolor: active ? alpha(activeColor, 0.16) : alpha(theme.palette.action.hover, 0.4),
     },
@@ -327,11 +330,7 @@ function TextPreviewContent({
                   boxShadow: wrapText ? theme.shadows[2] : theme.shadows[0],
                 }}
               >
-                {wrapText ? (
-                  <TextRotationNoneIcon sx={{ fontSize: controlIconSize }} />
-                ) : (
-                  <WrapTextIcon sx={{ fontSize: controlIconSize }} />
-                )}
+                {wrapText ? <TextRotationNoneIcon /> : <WrapTextIcon />}
               </IconButton>
             </Tooltip>
             <Tooltip title={copied ? t("ui.text.copied") : t("ui.text.copyAll")}>
@@ -348,11 +347,7 @@ function TextPreviewContent({
                   ),
                 }}
               >
-                {copied ? (
-                  <CheckRoundedIcon sx={{ fontSize: controlIconSize }} />
-                ) : (
-                  <ContentCopyRoundedIcon sx={{ fontSize: controlIconSize }} />
-                )}
+                {copied ? <CheckRoundedIcon /> : <ContentCopyRoundedIcon />}
               </IconButton>
             </Tooltip>
           </Box>
@@ -360,7 +355,6 @@ function TextPreviewContent({
 
         <Box
           ref={containerRef}
-          className="text-preview__code-container"
           sx={{
             width: "100%",
             height: listHeight,
@@ -399,14 +393,15 @@ function TextPreviewContent({
             rowProps={{
               highlightedLines,
               escapedLines,
-              wrapText,
-              isSmallScreen,
-              lineNumberColumnWidth,
-              lineNumberFontSize,
-              contentFontSize,
-              dividerColor: alpha(theme.palette.divider, 0.3),
-              lineNumberColor: alpha(theme.palette.text.secondary, 0.9),
-              lineNumberBg: alpha(theme.palette.background.default, 0.35),
+              rowStyle: {
+                wrapText,
+                isSmallScreen,
+                lineNumberColumnWidth,
+                lineNumberFontSize,
+                dividerColor: alpha(theme.palette.divider, 0.3),
+                lineNumberColor: alpha(theme.palette.text.secondary, 0.9),
+                lineNumberBg: alpha(theme.palette.background.default, 0.35),
+              },
             }}
             defaultHeight={listHeight}
             overscanCount={6}

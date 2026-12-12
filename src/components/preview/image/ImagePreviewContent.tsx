@@ -40,11 +40,11 @@ interface ImagePreviewContentProps {
 
 export default function ImagePreviewContent({
   imageUrl,
-  fileName: displayFileName,
+  fileName,
   rotation,
-  scale: currentScale,
+  scale,
   loading,
-  error: hasError,
+  error,
   isSmallScreen,
   imgRef,
   handleRotateLeft,
@@ -87,8 +87,8 @@ export default function ImagePreviewContent({
     handleContainerMouseLeave,
   } = useImageNavigation({
     isSmallScreen,
-    currentScale,
-    hasError,
+    currentScale: scale,
+    hasError: error,
     loading,
     hasPrevious,
     hasNext,
@@ -98,9 +98,9 @@ export default function ImagePreviewContent({
   });
 
   const transformControlsRef = useRef<{
-    zoomIn: () => void;
-    zoomOut: () => void;
-    resetTransform: () => void;
+    zoomIn: () => unknown;
+    zoomOut: () => unknown;
+    resetTransform: () => unknown;
   } | null>(null);
 
   const navSides = [
@@ -146,7 +146,7 @@ export default function ImagePreviewContent({
           overflow: "hidden",
         }}
       >
-        {loading ? "正在加载图片" : hasError ? "图片加载失败" : `图片已加载：${displayFileName}`}
+        {loading ? "正在加载图片" : error ? "图片加载失败" : `图片已加载：${fileName}`}
       </Box>
 
       <Box
@@ -174,7 +174,7 @@ export default function ImagePreviewContent({
             px: 1,
           }}
         >
-          {displayFileName}
+          {fileName}
         </Typography>
         <PreviewCloseButton
           onClick={onClose}
@@ -209,7 +209,7 @@ export default function ImagePreviewContent({
           />
         )}
 
-        {hasError && (
+        {error && (
           <Box
             sx={{
               display: "flex",
@@ -243,17 +243,13 @@ export default function ImagePreviewContent({
           minScale={0.1}
           maxScale={5}
           centerOnInit={true}
-          wheel={{ disabled: hasError }}
-          pinch={{ disabled: hasError }}
-          panning={{ disabled: hasError || (isSmallScreen && currentScale === 1) }}
+          wheel={{ disabled: error }}
+          pinch={{ disabled: error }}
+          panning={{ disabled: error || (isSmallScreen && scale === 1) }}
           onTransform={(_ref, state) => onTransformed(state.scale)}
         >
           {({ zoomIn, zoomOut, resetTransform }) => {
-            transformControlsRef.current = {
-              zoomIn: () => void zoomIn(),
-              zoomOut: () => void zoomOut(),
-              resetTransform: () => void resetTransform(),
-            };
+            transformControlsRef.current = { zoomIn, zoomOut, resetTransform };
 
             return (
               <>
@@ -276,7 +272,7 @@ export default function ImagePreviewContent({
                     onTouchCancel: handleTouchEnd,
                   }}
                 >
-                  {!hasError && (
+                  {!error && (
                     <div
                       style={
                         loading
@@ -300,15 +296,9 @@ export default function ImagePreviewContent({
                       <img
                         ref={handleImageRef}
                         src={imageUrl !== "" ? imageUrl : undefined}
-                        alt={displayFileName}
+                        alt={fileName}
                         className={loading ? undefined : "loaded"}
-                        style={{
-                          width: "100%",
-                          height: "100%",
-                          objectFit: "contain",
-                          opacity: 1,
-                          transition: "opacity 0.3s ease",
-                        }}
+                        style={{ width: "100%", height: "100%", objectFit: "contain" }}
                         onLoad={(e) => {
                           processAspectRatioFromImage(e.currentTarget);
                           onLoad();
@@ -371,8 +361,8 @@ export default function ImagePreviewContent({
       </Box>
 
       <ImageToolbar
-        error={hasError}
-        scale={currentScale}
+        error={error}
+        scale={scale}
         isSmallScreen={isSmallScreen}
         handleRotateLeft={handleRotateLeft}
         handleRotateRight={handleRotateRight}

@@ -162,14 +162,9 @@ export const createMarkdownStyles = (
       "& .math": { fontSize: { xs: "1em", sm: "1.08em" }, margin: "0.5em 0" },
       "& .math-inline": { display: "inline-flex", alignItems: "center", margin: "0 0.25em" },
       "& .katex-display": {
-        margin: "1em 0",
-        padding: "0.5em 0",
-        overflowX: "auto",
-        overflowY: "hidden",
         borderRadius: g3BorderRadius(G3_PRESETS.card),
         ...(isDark ? { background: alpha(paper, 0.4) } : {}),
       },
-      ...(isDark ? { "& .katex": { color: "#e6e1e5" } } : {}),
       ...(latexCount > 50
         ? {
             "& .katex, & .katex-display": {

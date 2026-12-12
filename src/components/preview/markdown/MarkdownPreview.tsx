@@ -38,8 +38,6 @@ const KATEX_OPTIONS = {
     "\\C": "\\mathbb{C}",
     "\\Q": "\\mathbb{Q}",
   },
-  fleqn: false,
-  leqno: false,
   colorIsTextColor: true,
 } as const;
 
@@ -188,7 +186,7 @@ export default function MarkdownPreview({
                   />
                 ),
               code: MarkdownCode,
-              table: (props) => <MarkdownTable {...props} />,
+              table: MarkdownTable,
             }}
           >
             {readmeContent}

@@ -101,8 +101,6 @@ export function MarkdownImage({
         height: "auto",
         opacity: isImageLoaded ? 1 : 0.7,
         transition: "opacity 0.3s ease",
-        display: "block",
-        margin: "1em auto",
         ...style,
       }}
       alt={alt ?? "图片"}
