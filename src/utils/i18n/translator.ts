@@ -1,126 +1,108 @@
-import type {
-  Locale,
-  ILocaleJSON,
-  InterpolationOptions,
-  TranslatorOptions,
-  ITranslator,
-} from "./types";
+import { logger } from "@/utils/logging/logger";
 import { getLanguageCode } from "./locale";
 
-const DEFAULT_MISSING_FN: (key: string) => string = (key: string): string => `**${key}**`;
-const DEFAULT_INTERPOLATION_REGEX = /@@(.*?)@@/g;
+export interface ILocaleJSON {
+  [key: string]: string | ILocaleJSON;
+}
 
-/**
- * 字符串插值函数
- *
- * @param key - 翻译键
- * @param phrase - 待插值的字符串，如 "hello my name is @@name@@"
- * @param options - 插值选项，如 { name: "Joe" }
- * @param onMissingInterpolationFn - 缺失插值时的回调
- * @param locale - 语言代码
- * @returns 插值后的字符串，如 "hello my name is Joe"
- */
+export interface InterpolationOptions {
+  [key: string]: string | number | undefined;
+  count?: number;
+}
+
+export interface TranslatorOptions {
+  onMissingKeyFn?: (key: string) => string;
+  onMissingInterpolationFn?: (key: string, interpolation: string) => void;
+}
+
+const DEFAULT_MISSING_FN = (key: string): string => `**${key}**`;
+const INTERPOLATION_REGEX = /@@(.*?)@@/g;
+
 function interpolateString(
   key: string,
   phrase: string,
   options: InterpolationOptions,
   onMissingInterpolationFn: ((key: string, interpolation: string) => void) | null,
-  locale: Locale,
+  locale: string,
 ): string {
   const normalizedLocale = locale.replace(/_/g, "-");
-
-  return phrase.replace(DEFAULT_INTERPOLATION_REGEX, (expression: string, argument: string) => {
+  return phrase.replace(INTERPOLATION_REGEX, (expression, argument: string) => {
     const value = Object.hasOwn(options, argument) ? options[argument] : undefined;
     if (value === undefined) {
       onMissingInterpolationFn?.(key, expression);
       return expression;
     }
-
     return argument === "count" && typeof value === "number"
       ? value.toLocaleString([normalizedLocale, "en-US"])
       : String(value);
   });
 }
 
-/**
- * 获取复数形式的键
- * 简化版：只支持 'one' 和 'other' 两种形式
- *
- * @param count - 数量
- * @param key - 基础键
- * @param locale - 语言代码
- * @returns 复数形式的键，如 "item.one" 或 "item.other"
- */
-const getPlural = (count: number, key: string, locale: Locale): string => {
-  if (getLanguageCode(locale) === "en") {
-    return count === 1 ? `${key}.one` : `${key}.other`;
-  }
-
-  return key;
-};
-
-/**
- * 翻译器类
- * 管理翻译、复数规则和插值
- */
-class Translator implements ITranslator {
-  private readonly translationMap: Map<string, string>;
-  private readonly locale: Locale;
+class Translator {
+  private readonly translationMap = new Map<string, string>();
+  private readonly locale: string;
   private readonly onMissingKeyFn: (key: string) => string;
   private readonly onMissingInterpolationFn: ((key: string, interpolation: string) => void) | null;
 
-  constructor(locale: Locale, phrases: ILocaleJSON, options: TranslatorOptions = {}) {
-    const { onMissingKeyFn = DEFAULT_MISSING_FN, onMissingInterpolationFn = null } = options;
-
+  constructor(locale: string, phrases: ILocaleJSON, options: TranslatorOptions = {}) {
     this.locale = locale;
-
-    // 将嵌套对象扁平化为 Map
-    this.translationMap = new Map();
-    this.flattenTranslations(phrases, "");
-
-    this.onMissingKeyFn = onMissingKeyFn;
-    this.onMissingInterpolationFn = onMissingInterpolationFn;
+    this.flatten(phrases, "");
+    this.onMissingKeyFn = options.onMissingKeyFn ?? DEFAULT_MISSING_FN;
+    this.onMissingInterpolationFn = options.onMissingInterpolationFn ?? null;
   }
 
-  /**
-   * 将嵌套的翻译对象扁平化
-   */
-  private flattenTranslations(obj: ILocaleJSON, prefix: string): void {
+  private flatten(obj: ILocaleJSON, prefix: string): void {
     for (const [key, value] of Object.entries(obj)) {
       const fullKey = prefix !== "" ? `${prefix}.${key}` : key;
-
       if (typeof value === "string") {
         this.translationMap.set(fullKey, value);
       } else {
-        this.flattenTranslations(value, fullKey);
+        this.flatten(value, fullKey);
       }
     }
   }
 
-  /**
-   * 翻译字符串
-   * 支持插值和复数形式
-   */
   translate(key: string, options: InterpolationOptions = {}): string {
     const { count } = options;
-
     if (count !== undefined && !Number.isNaN(count)) {
-      const pluralKey = getPlural(count, key, this.locale);
-      const pluralValue =
+      const pluralKey =
+        getLanguageCode(this.locale) === "en" ? (count === 1 ? `${key}.one` : `${key}.other`) : key;
+      const value =
         this.translationMap.get(pluralKey) ??
         (pluralKey !== key ? this.translationMap.get(key) : undefined) ??
         this.translationMap.get(`${key}.other`);
-
-      return pluralValue !== undefined
-        ? interpolateString(key, pluralValue, options, this.onMissingInterpolationFn, this.locale)
+      return value !== undefined
+        ? interpolateString(key, value, options, this.onMissingInterpolationFn, this.locale)
         : this.onMissingKeyFn(pluralKey);
     }
 
-    const keyValue = this.translationMap.get(key);
-    return keyValue !== undefined
-      ? interpolateString(key, keyValue, options, this.onMissingInterpolationFn, this.locale)
+    const value = this.translationMap.get(key);
+    return value !== undefined
+      ? interpolateString(key, value, options, this.onMissingInterpolationFn, this.locale)
       : this.onMissingKeyFn(key);
   }
+}
+
+export function createTranslator(
+  locale = "zh-CN",
+  translation: ILocaleJSON = {},
+  isLoading = false,
+): (key: string, options?: number | InterpolationOptions) => string {
+  const translator = new Translator(locale, translation, {
+    onMissingKeyFn: (key) => {
+      if (!isLoading) {
+        logger.warn("i18n: key missing:", key);
+      }
+      return `**${key}**`;
+    },
+    onMissingInterpolationFn: (key, interpolation) => {
+      if (!isLoading) {
+        logger.warn(`i18n: key ${key} missing interpolation:`, interpolation);
+      }
+    },
+  });
+  return (key, options = {}) =>
+    translator.translate(key, typeof options === "number" ? { count: options } : options);
 }
 
 export default Translator;

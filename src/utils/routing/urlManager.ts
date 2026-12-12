@@ -22,34 +22,21 @@ export function getFileName(path: string): string {
   return path.slice(path.lastIndexOf("/") + 1);
 }
 
-function encodePathSegments(path: string): string {
-  return path.split("/").map(encodeURIComponent).join("/");
-}
-
-function decodeUrlPart(value: string): string {
+function decodeUrlPart(value: string, fallback = value): string {
   try {
     return decodeURIComponent(value);
   } catch {
-    return value;
+    return fallback;
   }
 }
 
 export function getPathFromUrl(): string {
-  const pathname = stripBasePath(window.location.pathname);
-  return decodeUrlPart(pathname.replace(/^\/+|\/+$/gu, ""));
+  return decodeUrlPart(stripBasePath(window.location.pathname).replace(/^\/+|\/+$/gu, ""));
 }
 
 export function getPreviewFromUrl(): string {
-  const prefix = "#preview=";
   const hash = window.location.hash;
-  if (!hash.startsWith(prefix)) {
-    return "";
-  }
-  try {
-    return decodeURIComponent(hash.slice(prefix.length));
-  } catch {
-    return "";
-  }
+  return hash.startsWith("#preview=") ? decodeUrlPart(hash.slice("#preview=".length), "") : "";
 }
 
 export function readRepoRoute(): RepoRoute {
@@ -74,7 +61,7 @@ export function readRepoRoute(): RepoRoute {
 }
 
 export function buildRepoHref(route: RepoRoute, baseUrl?: string): string {
-  const path = buildAppPath(encodePathSegments(route.path), baseUrl);
+  const path = buildAppPath(route.path.split("/").map(encodeURIComponent).join("/"), baseUrl);
   const params = new URLSearchParams();
   if (route.entry !== undefined) {
     params.set("entry", route.entry);
@@ -129,31 +116,23 @@ export function getRepoHistoryOptions(
   };
 }
 
-export function canClosePreviewWithBack(): boolean {
-  const state = window.history.state as RepoHistoryState | null;
-  return state?.returnToDirectory === true;
-}
+export const canClosePreviewWithBack = (): boolean =>
+  (window.history.state as RepoHistoryState | null)?.returnToDirectory === true;
 
-export function hasSameRepoRoute(a: RepoRoute, b: RepoRoute): boolean {
-  return (
-    a.path === b.path && a.preview === b.preview && a.anchor === b.anchor && a.entry === b.entry
-  );
-}
+export const hasSameRepoRoute = (a: RepoRoute, b: RepoRoute): boolean =>
+  a.path === b.path && a.preview === b.preview && a.anchor === b.anchor && a.entry === b.entry;
 
-export function isPlainLinkClick(event: {
+export const isPlainLinkClick = (event: {
   defaultPrevented: boolean;
   button: number;
   metaKey: boolean;
   ctrlKey: boolean;
   shiftKey: boolean;
   altKey: boolean;
-}): boolean {
-  return (
-    !event.defaultPrevented &&
-    event.button === 0 &&
-    !event.metaKey &&
-    !event.ctrlKey &&
-    !event.shiftKey &&
-    !event.altKey
-  );
-}
+}): boolean =>
+  !event.defaultPrevented &&
+  event.button === 0 &&
+  !event.metaKey &&
+  !event.ctrlKey &&
+  !event.shiftKey &&
+  !event.altKey;

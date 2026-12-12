@@ -1,1 +1,0 @@
-export { setupGlobalErrorHandlers } from "./globalErrorHandlers";

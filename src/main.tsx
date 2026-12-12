@@ -6,7 +6,7 @@ import "github-markdown-css/github-markdown.css";
 import ThemeProvider from "@/providers/ThemeProvider";
 import { ResponsiveSnackbarProvider } from "@/components/ui/ResponsiveSnackbarProvider";
 import { getGithubConfig, isStaticDataMode } from "@/config";
-import { setupGlobalErrorHandlers } from "@/utils/error";
+import { setupGlobalErrorHandlers } from "@/utils/error/globalErrorHandlers";
 import { prepareInitialContent } from "@/services/github/core/content/hydrationStore";
 import { readRepoRoute } from "@/utils/routing/urlManager";
 

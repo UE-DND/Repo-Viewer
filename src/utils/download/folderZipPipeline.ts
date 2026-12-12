@@ -1,8 +1,7 @@
 import { saveAs } from "file-saver";
 import { Zip, ZipDeflate, type DeflateOptions } from "fflate";
-
 import { LFS_MAX_POINTER_BYTES, parseGitLfsPointer } from "@/shared/staticSnapshot";
-import { createAbortError, isAbortError } from "@/utils/network/abort";
+import { isAbortError, throwIfAborted } from "@/utils/network/abort";
 
 const ZIP_MIME_TYPE = "application/zip";
 type ZipCompressionLevel = NonNullable<DeflateOptions["level"]>;
@@ -13,21 +12,11 @@ const ZIP_MAX_BYTES = 0xffff_ffff;
 const toArrayBufferView = (chunk: Uint8Array): Uint8Array<ArrayBuffer> =>
   chunk.buffer instanceof ArrayBuffer ? (chunk as Uint8Array<ArrayBuffer>) : new Uint8Array(chunk);
 
-interface SaveAsLike {
-  (data: Blob, filename: string): void;
-}
-
-interface SaveFilePickerOptionsLike {
+type SaveAsLike = (data: Blob, filename: string) => void;
+type ShowSaveFilePickerLike = (options?: {
   suggestedName?: string;
-  types?: Array<{
-    description?: string;
-    accept: Record<string, string[]>;
-  }>;
-}
-
-type ShowSaveFilePickerLike = (
-  options?: SaveFilePickerOptionsLike,
-) => Promise<FileSystemFileHandle>;
+  types?: Array<{ description?: string; accept: Record<string, string[]> }>;
+}) => Promise<FileSystemFileHandle>;
 
 export interface FolderDownloadEntry {
   path: string;
@@ -69,153 +58,62 @@ export class FolderZipFileError extends Error {
     super(`Unable to archive ${path}`, { cause });
   }
 }
-
 export class FolderZipLfsPointerError extends Error {}
-
 export class FolderZipSizeLimitError extends Error {}
 
-class BlobZipOutputSink implements ZipOutputSink {
-  private readonly chunks: Uint8Array<ArrayBuffer>[] = [];
-  private closed = false;
-  private aborted = false;
-
-  constructor(
-    private readonly archiveName: string,
-    private readonly saveAsImpl: SaveAsLike,
-  ) {}
-
-  async write(chunk: Uint8Array): Promise<void> {
-    if (this.closed || this.aborted) {
-      return;
-    }
-
-    this.chunks.push(toArrayBufferView(chunk));
-  }
-
-  async close(): Promise<void> {
-    if (this.closed || this.aborted) {
-      return;
-    }
-
-    this.saveAsImpl(new Blob(this.chunks, { type: ZIP_MIME_TYPE }), this.archiveName);
-    this.closed = true;
-    this.chunks.length = 0;
-  }
-
-  async abort(): Promise<void> {
-    this.aborted = true;
-    this.chunks.length = 0;
-  }
-}
-
-class NativeFileZipOutputSink implements ZipOutputSink {
-  private closed = false;
-  private aborted = false;
-
-  constructor(private readonly writable: FileSystemWritableFileStream) {}
-
-  async write(chunk: Uint8Array): Promise<void> {
-    if (this.closed || this.aborted) {
-      return;
-    }
-
-    await this.writable.write(toArrayBufferView(chunk));
-  }
-
-  async close(): Promise<void> {
-    if (this.closed || this.aborted) {
-      return;
-    }
-
-    await this.writable.close();
-    this.closed = true;
-  }
-
-  async abort(reason?: unknown): Promise<void> {
-    if (this.closed || this.aborted) {
-      return;
-    }
-
-    this.aborted = true;
-
-    await this.writable.abort(reason);
-  }
-}
-
-class ZipChunkWriter {
-  private pending: Promise<void> = Promise.resolve();
-  private writtenBytes = 0;
-
-  constructor(
-    private readonly sink: ZipOutputSink,
-    private readonly signal: AbortSignal,
-  ) {}
-
-  enqueue(chunk: Uint8Array): Promise<void> {
-    this.pending = this.pending.then(async () => {
-      throwIfAborted(this.signal);
-      this.writtenBytes += chunk.byteLength;
-      if (this.writtenBytes >= ZIP_MAX_BYTES) {
-        throw new FolderZipSizeLimitError("ZIP size limit exceeded (ZIP64 is unsupported)");
-      }
-      await this.sink.write(chunk);
-    });
-
-    return this.pending;
-  }
-
-  async flush(): Promise<void> {
-    await this.pending;
-  }
-}
-
-const throwIfAborted = (signal: AbortSignal): void => {
-  if (signal.aborted) {
-    throw createAbortError("Download aborted");
-  }
-};
-
-const toError = (error: unknown): Error => {
-  if (error instanceof Error) {
-    return error;
-  }
-
-  return new Error(String(error));
-};
+const toError = (error: unknown): Error =>
+  error instanceof Error ? error : new Error(String(error));
 
 const getDefaultShowSaveFilePicker = (): ShowSaveFilePickerLike | null => {
-  const picker = (
-    globalThis as typeof globalThis & {
-      showSaveFilePicker?: ShowSaveFilePickerLike;
-    }
-  ).showSaveFilePicker;
-
+  const picker = (globalThis as typeof globalThis & { showSaveFilePicker?: ShowSaveFilePickerLike })
+    .showSaveFilePicker;
   return typeof picker === "function" ? picker.bind(globalThis) : null;
 };
 
-const createZipOutputSink = async (
-  archiveName: string,
-  saveAsImpl: SaveAsLike,
-  showSaveFilePickerImpl: ShowSaveFilePickerLike | null,
-): Promise<ZipOutputSink> => {
-  if (showSaveFilePickerImpl === null) {
-    return new BlobZipOutputSink(archiveName, saveAsImpl);
-  }
+const createBlobSink = (archiveName: string, saveAsImpl: SaveAsLike): ZipOutputSink => {
+  const chunks: Uint8Array<ArrayBuffer>[] = [];
+  let done = false;
+  return {
+    async write(chunk) {
+      if (!done) {
+        chunks.push(toArrayBufferView(chunk));
+      }
+    },
+    async close() {
+      if (!done) {
+        saveAsImpl(new Blob(chunks, { type: ZIP_MIME_TYPE }), archiveName);
+        done = true;
+        chunks.length = 0;
+      }
+    },
+    async abort() {
+      done = true;
+      chunks.length = 0;
+    },
+  };
+};
 
-  const fileHandle = await showSaveFilePickerImpl({
-    suggestedName: archiveName,
-    types: [
-      {
-        description: "ZIP archive",
-        accept: {
-          [ZIP_MIME_TYPE]: [".zip"],
-        },
-      },
-    ],
-  });
-
-  const writable = await fileHandle.createWritable();
-  return new NativeFileZipOutputSink(writable);
+const createNativeFileSink = (writable: FileSystemWritableFileStream): ZipOutputSink => {
+  let done = false;
+  return {
+    async write(chunk) {
+      if (!done) {
+        await writable.write(toArrayBufferView(chunk));
+      }
+    },
+    async close() {
+      if (!done) {
+        await writable.close();
+        done = true;
+      }
+    },
+    async abort(reason) {
+      if (!done) {
+        done = true;
+        await writable.abort(reason);
+      }
+    },
+  };
 };
 
 export const prepareZipOutputSink = async ({
@@ -225,23 +123,32 @@ export const prepareZipOutputSink = async ({
 }: Pick<
   DownloadFolderAsZipOptions,
   "archiveName" | "saveAsImpl" | "showSaveFilePickerImpl"
->): Promise<ZipOutputSink> => createZipOutputSink(archiveName, saveAsImpl, showSaveFilePickerImpl);
+>): Promise<ZipOutputSink> => {
+  if (showSaveFilePickerImpl === null) {
+    return createBlobSink(archiveName, saveAsImpl);
+  }
+  const handle = await showSaveFilePickerImpl({
+    suggestedName: archiveName,
+    types: [{ description: "ZIP archive", accept: { [ZIP_MIME_TYPE]: [".zip"] } }],
+  });
+  return createNativeFileSink(await handle.createWritable());
+};
 
 const appendFileToZip = async (
   zip: Zip,
-  writer: ZipChunkWriter,
+  flushWriter: () => Promise<void>,
   file: FolderDownloadEntry,
   fetchImpl: FetchFile,
   signal: AbortSignal,
   compressionLevel: ZipCompressionLevel,
 ): Promise<void> => {
-  throwIfAborted(signal);
+  throwIfAborted(signal, "Download aborted");
 
-  const expectedSha = file.gitBlobSha;
+  const { gitBlobSha: expectedSha, size: expectedSize } = file;
   let normalizedExpectedSha: string | null = null;
   let verificationContent: Uint8Array<ArrayBuffer> | null = null;
   let headerLength = 0;
-  const expectedSize = file.size;
+
   if (expectedSize !== undefined && expectedSize >= ZIP_MAX_BYTES) {
     throw new FolderZipSizeLimitError("ZIP entry size limit exceeded");
   }
@@ -257,18 +164,16 @@ const appendFileToZip = async (
       throw new Error("Cannot verify mutable snapshot file");
     }
     normalizedExpectedSha = expectedSha.toLowerCase();
-    const header = new TextEncoder().encode("blob " + expectedSize.toString() + "\0");
+    const header = new TextEncoder().encode(`blob ${expectedSize}\0`);
     headerLength = header.byteLength;
     verificationContent = new Uint8Array(headerLength + expectedSize);
     verificationContent.set(header);
   }
 
   const response = await fetchImpl(file.url, { signal }, file);
-
   if (!response.ok) {
-    throw new Error(`下载失败: ${String(response.status)} ${response.statusText}`);
+    throw new Error(`下载失败: ${response.status} ${response.statusText}`);
   }
-
   if (response.body === null) {
     throw new Error("当前浏览器不支持流式读取下载内容");
   }
@@ -282,11 +187,11 @@ const appendFileToZip = async (
 
   try {
     while (true) {
-      throwIfAborted(signal);
+      throwIfAborted(signal, "Download aborted");
       const { done, value } = await reader.read();
 
       if (done) {
-        throwIfAborted(signal);
+        throwIfAborted(signal, "Download aborted");
         if (
           byteCount <= pointerBytes.length &&
           parseGitLfsPointer(pointerBytes.subarray(0, byteCount)) !== null
@@ -298,16 +203,16 @@ const appendFileToZip = async (
         }
         if (verificationContent !== null) {
           const digest = await crypto.subtle.digest("SHA-1", verificationContent);
-          const hash = Array.from(new Uint8Array(digest), (byte) =>
-            byte.toString(16).padStart(2, "0"),
+          const hash = Array.from(new Uint8Array(digest), (b) =>
+            b.toString(16).padStart(2, "0"),
           ).join("");
           if (hash !== normalizedExpectedSha) {
             throw new Error("Downloaded file does not match the static snapshot");
           }
-          throwIfAborted(signal);
+          throwIfAborted(signal, "Download aborted");
         }
         zipEntry.push(new Uint8Array(0), true);
-        await writer.flush();
+        await flushWriter();
         return;
       }
 
@@ -325,7 +230,7 @@ const appendFileToZip = async (
         }
         byteCount = nextByteCount;
         zipEntry.push(value, false);
-        await writer.flush();
+        await flushWriter();
       }
     }
   } catch (error) {
@@ -334,7 +239,6 @@ const appendFileToZip = async (
     } catch {
       // Ignore reader cancellation failures during cleanup.
     }
-
     throw error;
   } finally {
     reader.releaseLock();
@@ -354,26 +258,36 @@ export const downloadFolderAsZip = async ({
   showSaveFilePickerImpl = getDefaultShowSaveFilePicker(),
 }: DownloadFolderAsZipOptions): Promise<void> => {
   if (outputSink === undefined) {
-    throwIfAborted(signal);
+    throwIfAborted(signal, "Download aborted");
   }
   const sink =
-    outputSink ?? (await createZipOutputSink(archiveName, saveAsImpl, showSaveFilePickerImpl));
-  const writer = new ZipChunkWriter(sink, signal);
+    outputSink ?? (await prepareZipOutputSink({ archiveName, saveAsImpl, showSaveFilePickerImpl }));
+
+  let pendingWrite = Promise.resolve();
+  let writtenBytes = 0;
   let zipCallbackError: Error | null = null;
+  const flushWriter = () => pendingWrite;
 
   const zip = new Zip((error, chunk) => {
     if (error !== null) {
       zipCallbackError = toError(error);
       return;
     }
-
-    void writer.enqueue(chunk).catch((writerError) => {
+    pendingWrite = pendingWrite.then(async () => {
+      throwIfAborted(signal, "Download aborted");
+      writtenBytes += chunk.byteLength;
+      if (writtenBytes >= ZIP_MAX_BYTES) {
+        throw new FolderZipSizeLimitError("ZIP size limit exceeded (ZIP64 is unsupported)");
+      }
+      await sink.write(chunk);
+    });
+    void pendingWrite.catch((writerError) => {
       zipCallbackError = toError(writerError);
     });
   });
 
   try {
-    throwIfAborted(signal);
+    throwIfAborted(signal, "Download aborted");
     if (files.length >= ZIP_MAX_ENTRIES) {
       throw new FolderZipSizeLimitError("ZIP entry count limit exceeded");
     }
@@ -381,45 +295,38 @@ export const downloadFolderAsZip = async ({
     let processedCount = 0;
 
     for (const file of files) {
-      throwIfAborted(signal);
-
+      throwIfAborted(signal, "Download aborted");
       try {
-        const segments = file.path.split("/");
         if (
-          segments.some((segment) => segment === "" || segment === "." || segment === "..") ||
-          file.path.includes("\\") ||
-          file.path.includes("\0") ||
+          file.path.split("/").some((s) => s === "" || s === "." || s === "..") ||
+          /[\\\0]/u.test(file.path) ||
           /^[a-z]:/iu.test(file.path) ||
           paths.has(file.path)
         ) {
           throw new Error("Invalid or duplicate ZIP path");
         }
         paths.add(file.path);
-        await appendFileToZip(zip, writer, file, fetchImpl, signal, compressionLevel);
+        await appendFileToZip(zip, flushWriter, file, fetchImpl, signal, compressionLevel);
         processedCount += 1;
         onFileComplete?.(processedCount, files.length);
       } catch (error) {
         if (isAbortError(error)) {
           throw error;
         }
-
         throw new FolderZipFileError(file.path, error);
       }
-
       if (zipCallbackError !== null) {
         throw zipCallbackError;
       }
     }
 
     zip.end();
-    await writer.flush();
-
+    await flushWriter();
     if (zipCallbackError !== null) {
       throw zipCallbackError;
     }
-
     await beforeSave?.();
-    throwIfAborted(signal);
+    throwIfAborted(signal, "Download aborted");
     await sink.close();
   } catch (error) {
     zip.terminate();
@@ -428,11 +335,9 @@ export const downloadFolderAsZip = async ({
     } catch {
       // Preserve the original error and leave the unfinished archive uncommitted.
     }
-
     if (isAbortError(error)) {
       throw error;
     }
-
     throw toError(error);
   }
 };

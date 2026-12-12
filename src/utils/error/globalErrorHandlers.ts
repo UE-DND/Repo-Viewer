@@ -16,7 +16,9 @@ export function setupGlobalErrorHandlers(): void {
 
   window.addEventListener("unhandledrejection", (event) => {
     const reason: unknown = event.reason;
-    const error = reason instanceof Error ? reason : new Error(String(reason));
-    logger.error("[window] unhandled_promise_rejection", error);
+    logger.error(
+      "[window] unhandled_promise_rejection",
+      reason instanceof Error ? reason : new Error(String(reason)),
+    );
   });
 }

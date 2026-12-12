@@ -1,15 +1,22 @@
-import { shouldLog } from "./filters";
-import type { CoreLogLevel, Logger } from "./types";
-import { getLoggingConfig } from "@/config";
+import { getLoggingConfig, type LogLevel } from "@/config";
 
-const configuredLevel = getLoggingConfig().level;
+type CoreLogLevel = "debug" | "info" | "warn" | "error";
+
+const PRIORITY: Record<CoreLogLevel | LogLevel, number> = {
+  silent: 0,
+  error: 1,
+  warn: 2,
+  info: 3,
+  debug: 4,
+};
+
+const configuredPriority = PRIORITY[getLoggingConfig().level];
 const nativeConsole = globalThis.console;
 
 function emit(level: CoreLogLevel, args: unknown[]): void {
-  if (!shouldLog(level, configuredLevel)) {
+  if (PRIORITY[level] > configuredPriority) {
     return;
   }
-
   const [first, ...rest] = args;
   if (typeof first === "string") {
     nativeConsole[level](`[App] ${first}`, ...rest);
@@ -18,17 +25,9 @@ function emit(level: CoreLogLevel, args: unknown[]): void {
   }
 }
 
-export const logger: Logger = {
-  debug: (...args) => {
-    emit("debug", args);
-  },
-  info: (...args) => {
-    emit("info", args);
-  },
-  warn: (...args) => {
-    emit("warn", args);
-  },
-  error: (...args) => {
-    emit("error", args);
-  },
+export const logger = {
+  debug: (...args: unknown[]) => emit("debug", args),
+  info: (...args: unknown[]) => emit("info", args),
+  warn: (...args: unknown[]) => emit("warn", args),
+  error: (...args: unknown[]) => emit("error", args),
 };

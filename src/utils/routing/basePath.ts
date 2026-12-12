@@ -1,21 +1,15 @@
-const ROOT_PATH = "/";
-
 export function normalizeBaseUrl(baseUrl: string): string {
   const trimmed = baseUrl.trim();
-
-  if (trimmed === "" || trimmed === ROOT_PATH) {
-    return ROOT_PATH;
+  if (trimmed === "" || trimmed === "/") {
+    return "/";
   }
-
-  const withLeadingSlash = trimmed.startsWith(ROOT_PATH) ? trimmed : `${ROOT_PATH}${trimmed}`;
-  const collapsed = withLeadingSlash.replace(/\/{2,}/gu, ROOT_PATH);
-
-  return collapsed.endsWith(ROOT_PATH) ? collapsed : `${collapsed}${ROOT_PATH}`;
+  const collapsed = (trimmed.startsWith("/") ? trimmed : `/${trimmed}`).replace(/\/{2,}/gu, "/");
+  return collapsed.endsWith("/") ? collapsed : `${collapsed}/`;
 }
 
 export function getAppBasePath(baseUrl: string = import.meta.env.BASE_URL): string {
-  const normalizedBaseUrl = normalizeBaseUrl(baseUrl);
-  return normalizedBaseUrl === ROOT_PATH ? "" : normalizedBaseUrl.slice(0, -1);
+  const normalized = normalizeBaseUrl(baseUrl);
+  return normalized === "/" ? "" : normalized.slice(0, -1);
 }
 
 export function stripBasePath(
@@ -23,46 +17,29 @@ export function stripBasePath(
   baseUrl: string = import.meta.env.BASE_URL,
 ): string {
   const basePath = getAppBasePath(baseUrl);
-
   if (basePath === "") {
     return pathname;
   }
-
   if (pathname === basePath) {
-    return ROOT_PATH;
+    return "/";
   }
-
-  if (pathname.startsWith(`${basePath}${ROOT_PATH}`)) {
-    return pathname.slice(basePath.length);
-  }
-
-  return pathname;
+  return pathname.startsWith(`${basePath}/`) ? pathname.slice(basePath.length) : pathname;
 }
 
 export function buildAppPath(path = "", baseUrl: string = import.meta.env.BASE_URL): string {
-  const basePath = getAppBasePath(baseUrl);
-  const normalizedPath = path.replace(/^\/+/u, "");
-
-  return `${basePath}${ROOT_PATH}${normalizedPath}`;
+  return `${getAppBasePath(baseUrl)}/${path.replace(/^\/+/u, "")}`;
 }
 
 export function buildAbsoluteAppUrl(
   path = "",
-  options?: {
-    baseUrl?: string;
-    origin?: string;
-  },
+  options?: { baseUrl?: string; origin?: string },
 ): string {
   const appPath = buildAppPath(path, options?.baseUrl);
-  const origin = options?.origin;
-
-  if (origin !== undefined && origin.trim().length > 0) {
+  const origin = options?.origin?.trim();
+  if (origin !== undefined && origin.length > 0) {
     return new URL(appPath, origin).toString();
   }
-
-  if (typeof window === "undefined") {
-    return appPath;
-  }
-
-  return new URL(appPath, window.location.origin).toString();
+  return typeof window === "undefined"
+    ? appPath
+    : new URL(appPath, window.location.origin).toString();
 }
