@@ -1,12 +1,12 @@
-import { useState, useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getDataConfig, isStaticDataMode } from "@/config";
-import type { GitHubContent } from "@/types";
+import type { DirectoryReadme, GitHubContent } from "@/types";
 import { GitHub } from "@/services/github";
-import { GITHUB_REPO_OWNER, GITHUB_REPO_NAME } from "@/services/github/core/Config";
+import { GITHUB_REPO_NAME, GITHUB_REPO_OWNER } from "@/services/github/core/Config";
+import { encodeStaticPathSegments } from "@/services/github/providers";
 import { findDirectoryReadme } from "@/shared/directoryReadme";
 import { logger } from "@/utils/logging/logger";
 import { isAbortError } from "@/utils/network/abort";
-import type { DirectoryReadme } from "./types";
 
 interface ReadmeFetchState {
   key: string;
@@ -15,40 +15,16 @@ interface ReadmeFetchState {
   content: string | null;
 }
 
-const appendCacheBuster = (url: string, value: string): string => {
-  const separator = url.includes("?") ? "&" : "?";
-  return `${url}${separator}v=${encodeURIComponent(value)}`;
-};
+const preservedContent = (state: ReadmeFetchState | null, branch: string, path: string) =>
+  state?.branch === branch && state.path === path && state.content?.trim() ? state.content : null;
 
-const getPreservedReadmeContent = (
-  state: ReadmeFetchState | null,
-  branch: string,
-  path: string,
-): string | null => {
-  if (state?.branch !== branch || state.path !== path) {
-    return null;
-  }
-
-  return state.content?.trim() ? state.content : null;
-};
-
-/**
- * README 内容管理 Hook
- *
- * 管理 README 文件的加载和状态
- *
- * @param contents - 当前目录的内容列表
- * @param currentPath - 当前路径
- * @param currentBranch - 当前分支
- * @returns README 内容状态
- */
 export function useReadmeContent(
   contents: GitHubContent[],
   currentPath: string,
   currentBranch: string,
 ): DirectoryReadme | null {
   const [fetchState, setFetchState] = useState<ReadmeFetchState | null>(null);
-  const currentPathRef = useRef<string>(currentPath);
+  const currentPathRef = useRef(currentPath);
 
   useEffect(() => {
     currentPathRef.current = currentPath;
@@ -60,80 +36,56 @@ export function useReadmeContent(
   const readmeSize = readmeItem?.size;
   const readmeDownloadUrl = readmeItem?.download_url ?? null;
   const readmeStorage = readmeItem?.staticStorage;
-  const targetReadmeKey =
+  const targetKey =
     readmeItem !== undefined
       ? `${currentBranch}:${readmePath}:${readmeSha}:${readmeDownloadUrl ?? ""}`
       : null;
 
   useEffect(() => {
-    if (targetReadmeKey === null) {
+    if (targetKey === null) {
       return;
     }
-
     const readmeDir = readmePath.includes("/") ? readmePath.split("/").slice(0, -1).join("/") : "";
-    const abortController = new AbortController();
+    const controller = new AbortController();
 
-    const fetchReadme = async (): Promise<void> => {
+    void (async () => {
       try {
-        const maxTextBytes = getDataConfig().maxTextPreviewBytes;
-        if (readmeStorage === "lfs" || (readmeSize !== undefined && readmeSize > maxTextBytes)) {
+        if (
+          readmeStorage === "lfs" ||
+          (readmeSize !== undefined && readmeSize > getDataConfig().maxTextPreviewBytes)
+        ) {
           logger.warn(`跳过自动渲染超大或 LFS README: ${readmePath}`);
-          setFetchState({
-            key: targetReadmeKey,
-            branch: currentBranch,
-            path: readmePath,
-            content: null,
-          });
+          setFetchState({ key: targetKey, branch: currentBranch, path: readmePath, content: null });
           return;
         }
-
-        const encodedPath = readmePath
-          .split("/")
-          .map((segment) => encodeURIComponent(segment))
-          .join("/");
-        const cacheTag = readmeSha.length > 0 ? readmeSha : targetReadmeKey;
-        const defaultRawUrl = `https://raw.githubusercontent.com/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/${encodeURIComponent(currentBranch)}/${encodedPath}`;
+        const defaultRawUrl = `https://raw.githubusercontent.com/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/${encodeURIComponent(currentBranch)}/${encodeStaticPathSegments(readmePath)}`;
         const baseUrl =
           isStaticDataMode() && readmeDownloadUrl !== null && readmeDownloadUrl.trim() !== ""
             ? readmeDownloadUrl
             : defaultRawUrl;
-        const fileUrl = appendCacheBuster(baseUrl, cacheTag);
-        const content = await GitHub.Content.getFileContent(fileUrl, abortController.signal, {
+        const fileUrl = `${baseUrl}${baseUrl.includes("?") ? "&" : "?"}v=${encodeURIComponent(readmeSha || targetKey)}`;
+        const content = await GitHub.Content.getFileContent(fileUrl, controller.signal, {
           branch: currentBranch,
           path: readmePath,
         });
-
-        // 检查请求是否已取消或路径是否已经变更
-        if (abortController.signal.aborted || currentPathRef.current !== readmeDir) {
-          logger.debug(`README 路径已变更，忽略: ${readmePath}`);
-          return;
+        if (!controller.signal.aborted && currentPathRef.current === readmeDir) {
+          setFetchState({ key: targetKey, branch: currentBranch, path: readmePath, content });
         }
-
-        setFetchState({
-          key: targetReadmeKey,
-          branch: currentBranch,
-          path: readmePath,
-          content,
-        });
       } catch (e: unknown) {
-        if (abortController.signal.aborted || isAbortError(e)) {
+        if (controller.signal.aborted || isAbortError(e)) {
           return;
         }
         logger.error("加载 README 内容失败:", e);
         setFetchState((prev) => ({
-          key: targetReadmeKey,
+          key: targetKey,
           branch: currentBranch,
           path: readmePath,
-          content: getPreservedReadmeContent(prev, currentBranch, readmePath),
+          content: preservedContent(prev, currentBranch, readmePath),
         }));
       }
-    };
+    })();
 
-    void fetchReadme();
-
-    return () => {
-      abortController.abort();
-    };
+    return () => controller.abort();
   }, [
     currentBranch,
     readmeDownloadUrl,
@@ -141,24 +93,17 @@ export function useReadmeContent(
     readmeSha,
     readmeSize,
     readmeStorage,
-    targetReadmeKey,
+    targetKey,
   ]);
 
   if (readmeItem === undefined) {
     return null;
   }
-
-  if (fetchState?.key === targetReadmeKey) {
-    return {
-      item: readmeItem,
-      content: fetchState.content,
-      loading: false,
-    };
-  }
-
-  return {
-    item: readmeItem,
-    content: getPreservedReadmeContent(fetchState, currentBranch, readmePath),
-    loading: true,
-  };
+  return fetchState?.key === targetKey
+    ? { item: readmeItem, content: fetchState.content, loading: false }
+    : {
+        item: readmeItem,
+        content: preservedContent(fetchState, currentBranch, readmePath),
+        loading: true,
+      };
 }

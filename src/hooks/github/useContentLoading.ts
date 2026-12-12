@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { GitHubContent } from "@/types";
 import { GitHub } from "@/services/github";
 import { logger } from "@/utils/logging/logger";
@@ -6,12 +6,9 @@ import {
   getNetworkAwareErrorMessage,
   isOfflineEnvironment,
 } from "@/utils/network/apiResponseGuards";
-import { processContents } from "@/utils/content";
+import { processContents } from "@/utils/content/contentFilters";
 import { getFeaturesConfig, isStaticDataMode } from "@/config";
 import { isAbortError } from "@/utils/network/abort";
-import type { ContentLoadingState } from "./types";
-
-type ContentSource = "cache" | "hydration" | "network";
 
 interface LoadedDirectory {
   path: string;
@@ -23,11 +20,7 @@ interface LoadedDirectory {
 
 const EMPTY_CONTENTS: GitHubContent[] = [];
 
-export function useContentLoading(
-  path: string,
-  branch: string,
-  enabled: boolean,
-): ContentLoadingState {
+export function useContentLoading(path: string, branch: string, enabled: boolean) {
   const [directory, setDirectory] = useState<LoadedDirectory | null>(null);
   const [refreshRequest, setRefreshRequest] = useState<object | null>(null);
   const handledRefresh = useRef<object | null>(null);
@@ -39,15 +32,15 @@ export function useContentLoading(
     const controller = new AbortController();
     const { signal } = controller;
     const forceRefresh = refreshRequest !== handledRefresh.current;
-    const source: { current: ContentSource } = { current: "network" };
+    let source: "cache" | "hydration" | "network" = "network";
 
-    const load = async () => {
+    void (async () => {
       try {
         const data = await GitHub.Content.getContents(path, signal, {
           branch,
           forceRefresh,
-          onSource: (nextSource) => {
-            source.current = nextSource;
+          onSource: (s) => {
+            source = s;
           },
         });
         if (signal.aborted) {
@@ -58,7 +51,7 @@ export function useContentLoading(
         if (
           !forceRefresh &&
           path === "" &&
-          source.current !== "network" &&
+          source !== "network" &&
           !isStaticDataMode() &&
           !isOfflineEnvironment()
         ) {
@@ -92,27 +85,19 @@ export function useContentLoading(
           handledRefresh.current = refreshRequest;
         }
       }
-    };
-    void load();
-    return () => {
-      controller.abort();
-    };
+    })();
+
+    return () => controller.abort();
   }, [path, branch, refreshRequest, enabled]);
 
   const active = directory?.path === path && directory.branch === branch ? directory : null;
   const allContents = active?.contents ?? EMPTY_CONTENTS;
-  const contents = useMemo(() => {
-    const { homepageFilter } = getFeaturesConfig();
-    return processContents(allContents, path === "", homepageFilter);
-  }, [allContents, path]);
 
   return {
-    contents,
+    contents: processContents(allContents, path === "", getFeaturesConfig().homepageFilter),
     allContents,
     loading: active === null || active.refreshRequest !== refreshRequest,
     error: active?.error ?? null,
-    refresh: () => {
-      setRefreshRequest({});
-    },
+    refresh: () => setRefreshRequest({}),
   };
 }

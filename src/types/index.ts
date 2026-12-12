@@ -1,14 +1,23 @@
-/**
- * 类型定义统一导出
- *
- * 将所有类型定义按功能域拆分到不同文件中，并在此统一导出。
- */
+import type { GitHubContent } from "./github";
 
-// 导出预览相关类型
-export type * from "./preview";
-
-// 导出下载相关类型
-export type * from "./download";
-
-// 导出 GitHub 相关类型
 export type * from "./github";
+
+export interface PreviewState {
+  previewContent: string | null;
+  previewingItem: GitHubContent | null;
+  loadingPreview: boolean;
+  previewType: "markdown" | "text" | "pdf" | "external" | null;
+  imagePreviewUrl: string | null;
+  previewingImageItem: GitHubContent | null;
+}
+
+export type DownloadState =
+  | { name: string; phase: "preparing" | "downloading" | "saving" | "cancelling" }
+  | { name: string; phase: "archiving"; completed: number; total: number }
+  | null;
+
+export interface DirectoryReadme {
+  item: GitHubContent;
+  content: string | null;
+  loading: boolean;
+}

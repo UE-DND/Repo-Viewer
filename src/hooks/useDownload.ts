@@ -5,7 +5,7 @@ import { useI18n } from "@/contexts/I18nContext";
 import { GitHub } from "@/services/github";
 import { fetchResponseWithStaticHybridFallback } from "@/services/github/core/content/remoteFetch";
 import { buildRepoFileContentApiUrl } from "@/services/github/core/content/serverApiUrls";
-import { encodeStaticPathSegments, getStaticSnapshotId } from "@/services/github/providers";
+import { buildGitHubRawUrl, getStaticSnapshotId } from "@/services/github/providers";
 import type { DownloadState, GitHubContent } from "@/types";
 import {
   downloadFolderAsZip,
@@ -19,11 +19,16 @@ import {
 import { logger } from "@/utils/logging/logger";
 import { isAbortError } from "@/utils/network/abort";
 
-const isCommitSha = (value: string): boolean => /^[a-f0-9]{40}$/iu.test(value);
+const isCommitSha = (v: string): boolean => /^[a-f0-9]{40}$/iu.test(v);
 
 function buildRawUrl(path: string, revision: string): string {
   const { repoOwner, repoName } = getGithubConfig();
-  return `https://raw.githubusercontent.com/${encodeURIComponent(repoOwner)}/${encodeURIComponent(repoName)}/${encodeStaticPathSegments(revision)}/${encodeStaticPathSegments(path)}`;
+  return buildGitHubRawUrl(
+    encodeURIComponent(repoOwner),
+    encodeURIComponent(repoName),
+    revision,
+    path,
+  );
 }
 
 function isCommitPinnedRawUrl(url: string): boolean {
@@ -45,11 +50,11 @@ async function fetchDynamicFile(
   signal: AbortSignal,
 ): Promise<Response> {
   try {
-    const response = await fetch(buildRepoFileContentApiUrl(path, revision), { signal });
-    if (response.ok) {
-      return response;
+    const res = await fetch(buildRepoFileContentApiUrl(path, revision), { signal });
+    if (res.ok) {
+      return res;
     }
-    await response.body?.cancel();
+    await res.body?.cancel();
   } catch (error) {
     if (isAbortError(error)) {
       throw error;
@@ -108,7 +113,6 @@ export const useDownload = (repoBranch: string, onError: (message: string) => vo
       window.open(downloadUrl, "_blank", "noopener,noreferrer");
       return;
     }
-
     const signal = startTask({ name: item.name, phase: "downloading" });
     if (signal === null) {
       return;
@@ -118,7 +122,7 @@ export const useDownload = (repoBranch: string, onError: (message: string) => vo
         ? await fetchResponseWithStaticHybridFallback(downloadUrl, signal)
         : await fetchDynamicFile(item.path, repoBranch, signal);
       if (!response.ok) {
-        throw new Error(`HTTP ${response.status.toString()} ${response.statusText}`);
+        throw new Error(`HTTP ${response.status} ${response.statusText}`);
       }
       const blob = await response.blob();
       signal.throwIfAborted();
@@ -126,8 +130,11 @@ export const useDownload = (repoBranch: string, onError: (message: string) => vo
     } catch (error) {
       if (!signal.aborted && !isAbortError(error)) {
         logger.error("下载文件失败:", error);
-        const message = error instanceof Error ? error.message : t("error.unknown");
-        onError(t("error.file.downloadFailed", { message }));
+        onError(
+          t("error.file.downloadFailed", {
+            message: error instanceof Error ? error.message : t("error.unknown"),
+          }),
+        );
       }
     } finally {
       finishTask(signal);
@@ -139,7 +146,6 @@ export const useDownload = (repoBranch: string, onError: (message: string) => vo
     if (signal === null) {
       return;
     }
-
     const archiveName = `${folderName}.zip`;
     let outputSink: ZipOutputSink | null = null;
 
@@ -165,7 +171,7 @@ export const useDownload = (repoBranch: string, onError: (message: string) => vo
 
       const files: FolderDownloadEntry[] = [];
       const directories = [path];
-      const visitedPaths = new Set(directories);
+      const visited = new Set(directories);
       for (const directory of directories) {
         await verifySnapshot();
         let contents: GitHubContent[];
@@ -192,14 +198,12 @@ export const useDownload = (repoBranch: string, onError: (message: string) => vo
             basename === "" ||
             basename === "." ||
             basename === ".." ||
-            basename.includes("/") ||
-            basename.includes("\\") ||
-            basename.includes("\0") ||
-            visitedPaths.has(item.path)
+            /[/\\\0]/u.test(basename) ||
+            visited.has(item.path)
           ) {
             throw new FolderZipFileError(item.path, new Error("Invalid directory entry"));
           }
-          visitedPaths.add(item.path);
+          visited.add(item.path);
           if (item.type === "dir") {
             directories.push(item.path);
             continue;
@@ -207,12 +211,10 @@ export const useDownload = (repoBranch: string, onError: (message: string) => vo
           if (item.staticStorage === "lfs") {
             throw new FolderZipFileError(item.path, new FolderZipLfsPointerError());
           }
-
           const url = staticMode ? item.download_url : buildRawUrl(item.path, revision);
           if (url === null || url === "") {
             throw new FolderZipFileError(item.path, new Error("Missing download URL"));
           }
-
           files.push({
             path: path === "" ? item.path : item.path.slice(path.length + 1),
             url,
@@ -269,17 +271,19 @@ export const useDownload = (repoBranch: string, onError: (message: string) => vo
       if (!signal.aborted && !isAbortError(error)) {
         logger.error("下载文件夹失败:", error);
         const cause = error instanceof FolderZipFileError ? error.cause : error;
-        let message = error instanceof Error ? error.message : t("error.unknown");
-        if (cause instanceof FolderZipSizeLimitError) {
-          message = t("error.file.folderZipLimit");
-        } else if (error instanceof FolderZipFileError) {
-          message = t(
-            cause instanceof FolderZipLfsPointerError
-              ? "error.file.folderLfsUnavailable"
-              : "error.file.folderEntryUnavailable",
-            { path: error.path },
-          );
-        }
+        const message =
+          cause instanceof FolderZipSizeLimitError
+            ? t("error.file.folderZipLimit")
+            : error instanceof FolderZipFileError
+              ? t(
+                  cause instanceof FolderZipLfsPointerError
+                    ? "error.file.folderLfsUnavailable"
+                    : "error.file.folderEntryUnavailable",
+                  { path: error.path },
+                )
+              : error instanceof Error
+                ? error.message
+                : t("error.unknown");
         onError(t("error.file.folderDownloadFailed", { message }));
       }
     } finally {

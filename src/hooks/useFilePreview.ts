@@ -8,7 +8,7 @@ import { getPreviewType } from "@/utils/files/fileHelpers";
 import { formatFileSize } from "@/utils/format/formatters";
 import { isAbortError } from "@/utils/network/abort";
 
-const emptyPreview: PreviewState = {
+const EMPTY_PREVIEW: PreviewState = {
   previewContent: null,
   previewingItem: null,
   loadingPreview: false,
@@ -42,23 +42,24 @@ export function useFilePreview(
     if (textKey === null || path === undefined) {
       return;
     }
-
     const controller = new AbortController();
     const limit = getDataConfig().maxTextPreviewBytes;
+    const fail = (key: string, params?: Record<string, string>) => {
+      reportError(key, params);
+      setLoaded({ key: textKey, content: null });
+    };
 
-    const load = async () => {
+    void (async () => {
       try {
         if (!downloadUrl) {
-          reportError("error.preview.downloadLinkUnavailable");
-          setLoaded({ key: textKey, content: null });
+          fail("error.preview.downloadLinkUnavailable");
           return;
         }
         if (size !== undefined && size > limit) {
-          reportError("error.preview.fileTooLarge", {
+          fail("error.preview.fileTooLarge", {
             size: formatFileSize(size),
             limit: formatFileSize(limit),
           });
-          setLoaded({ key: textKey, content: null });
           return;
         }
         const content = await GitHub.Content.getFileContent(downloadUrl, controller.signal, {
@@ -69,42 +70,42 @@ export function useFilePreview(
           setLoaded({ key: textKey, content });
         }
       } catch (error) {
-        if (controller.signal.aborted || isAbortError(error)) {
-          return;
+        if (!controller.signal.aborted && !isAbortError(error)) {
+          fail(
+            type === "markdown"
+              ? "error.preview.markdownLoadFailed"
+              : "error.preview.textLoadFailed",
+            { message: error instanceof Error ? error.message : String(error) },
+          );
         }
-        const message = error instanceof Error ? error.message : String(error);
-        reportError(
-          type === "markdown" ? "error.preview.markdownLoadFailed" : "error.preview.textLoadFailed",
-          {
-            message,
-          },
-        );
-        setLoaded({ key: textKey, content: null });
       }
-    };
+    })();
 
-    void load();
     return () => controller.abort();
   }, [branch, downloadUrl, path, size, textKey, type]);
 
   if (item?.type !== "file") {
-    return emptyPreview;
+    return EMPTY_PREVIEW;
   }
   if (type === "image" && downloadUrl) {
     const imagePreviewUrl = isBundledStaticAssetUrl(downloadUrl)
       ? downloadUrl
       : (GitHub.Proxy.transformImageUrl(downloadUrl, item.path, branch) ?? downloadUrl);
-    return { ...emptyPreview, previewingImageItem: item, imagePreviewUrl };
+    return { ...EMPTY_PREVIEW, previewingImageItem: item, imagePreviewUrl };
   }
   if (type === "markdown" || type === "text") {
     const current = loaded?.key === textKey ? loaded : null;
     return {
-      ...emptyPreview,
+      ...EMPTY_PREVIEW,
       previewingItem: item,
       previewType: type,
       previewContent: current?.content ?? null,
       loadingPreview: current === null,
     };
   }
-  return { ...emptyPreview, previewingItem: item, previewType: type === "pdf" ? type : "external" };
+  return {
+    ...EMPTY_PREVIEW,
+    previewingItem: item,
+    previewType: type === "pdf" ? type : "external",
+  };
 }

@@ -13,8 +13,11 @@ export function useGitHubContent() {
   const staticMode = isStaticDataMode();
   const { t } = useI18n();
   const [snapshot, setSnapshot] = useState<SnapshotState>({ status: "loading" });
-  const snapshotMetadata = snapshot.status === "ready" ? snapshot : undefined;
-  const repo = staticMode ? snapshotMetadata : getGithubConfig();
+  const repo = staticMode
+    ? snapshot.status === "ready"
+      ? snapshot
+      : undefined
+    : getGithubConfig();
   const repositoryReady = repo !== undefined;
   const repoBranch = repo?.repoBranch ?? "";
   const { route, navigate, closePreview } = usePathManagement(repositoryReady);
@@ -27,22 +30,19 @@ export function useGitHubContent() {
       return;
     }
     let cancelled = false;
-
-    const loadSnapshot = async (): Promise<void> => {
-      try {
-        const metadata = await staticDataProvider.getRepoInfo();
+    void staticDataProvider
+      .getRepoInfo()
+      .then((metadata) => {
         if (!cancelled) {
           setSnapshot({ ...metadata, status: "ready" });
         }
-      } catch (error) {
+      })
+      .catch((error: unknown) => {
         if (!cancelled) {
           logger.error("静态仓库清单加载失败:", error);
           setSnapshot({ status: "failed" });
         }
-      }
-    };
-
-    void loadSnapshot();
+      });
     return () => {
       cancelled = true;
     };

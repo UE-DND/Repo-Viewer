@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { RepoSearchApiItem, RepoSearchCodeItem } from "./types";
-import { mergeSearchResults, sanitizeExtensions } from "./utils";
+import {
+  mergeSearchResults,
+  sanitizeExtensions,
+  type RepoSearchApiItem,
+  type RepoSearchCodeItem,
+} from "./useRepoSearch";
 
 const codeItem = (path: string): RepoSearchCodeItem => ({
   branch: "main",

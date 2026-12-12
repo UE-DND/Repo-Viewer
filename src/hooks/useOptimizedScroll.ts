@@ -1,139 +1,51 @@
-import { useRef, useState, useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 
-/**
- * 滚动数据点接口
- */
-interface ScrollDataPoint {
-  offset: number;
-  time: number;
-}
-
-/**
- * 滚动速度计算选项
- */
 interface ScrollSpeedOptions {
-  /**
-   * 采样点数量，用于计算平均速度
-   * @default 5
-   */
   maxSamples?: number;
-
-  /**
-   * 滚动停止检测延迟（毫秒）
-   * @default 150
-   */
   scrollEndDelay?: number;
 }
 
-/**
- * 优化的滚动处理Hook
- *
- * 提供高性能的滚动速度计算和状态管理。
- * 使用移动平均算法平滑速度计算，减少抖动。
- *
- * @param options - 滚动配置选项
- * @returns 滚动状态和处理函数
- *
- * @example
- * const { isScrolling, scrollSpeed, handleScroll } = useOptimizedScroll();
- *
- * <FixedSizeList
- *   onScroll={handleScroll}
- * />
- */
-export function useOptimizedScroll(options: ScrollSpeedOptions = {}): {
-  isScrolling: boolean;
-  scrollSpeed: number;
-  handleScroll: (scrollOffset: number) => void;
-} {
-  const { maxSamples = 5, scrollEndDelay = 150 } = options;
-  const speedEpsilon = 0.001;
-
-  // 滚动状态
+export function useOptimizedScroll({
+  maxSamples = 5,
+  scrollEndDelay = 150,
+}: ScrollSpeedOptions = {}) {
   const [isScrolling, setIsScrolling] = useState(false);
   const [scrollSpeed, setScrollSpeed] = useState(0);
-
-  // 滚动数据缓存
-  const scrollDataRef = useRef<{
-    positions: ScrollDataPoint[];
-    timer: NodeJS.Timeout | null;
+  const dataRef = useRef<{
+    positions: Array<{ offset: number; time: number }>;
+    timer: ReturnType<typeof setTimeout> | null;
     rafId: number | null;
     isScrolling: boolean;
     speed: number;
-  }>({
-    positions: [],
-    timer: null,
-    rafId: null,
-    isScrolling: false,
-    speed: 0,
-  });
+  }>({ positions: [], timer: null, rafId: null, isScrolling: false, speed: 0 });
 
-  const recordSample = (offset: number): void => {
-    const now = Date.now();
-    const data = scrollDataRef.current;
-
-    data.positions.push({ offset, time: now });
-
+  const handleScroll = (scrollOffset: number): void => {
+    const data = dataRef.current;
+    data.positions.push({ offset: scrollOffset, time: Date.now() });
     if (data.positions.length > maxSamples) {
       data.positions.shift();
     }
-  };
 
-  /**
-   * 计算滚动速度
-   *
-   * 使用移动平均算法，基于最近的 maxSamples 个数据点计算平均速度。
-   *
-   * @returns 标准化的滚动速度（像素/毫秒）
-   */
-  const calculateSpeed = (): number => {
-    const data = scrollDataRef.current;
-
-    const first = data.positions[0];
-    const last = data.positions.at(-1);
-
-    if (first === undefined || last === undefined) {
-      return 0;
-    }
-
-    const distance = Math.abs(last.offset - first.offset);
-    const time = last.time - first.time;
-
-    // 避免除以零
-    return time > 0 ? distance / time : 0;
-  };
-
-  /**
-   * 处理滚动事件
-   *
-   * @param scrollOffset - 滚动偏移量
-   */
-  const handleScroll = (scrollOffset: number): void => {
-    const data = scrollDataRef.current;
-    recordSample(scrollOffset);
-
-    // 设置滚动状态
     if (!data.isScrolling) {
       data.isScrolling = true;
       setIsScrolling(true);
     }
 
-    // rAF 合并状态更新，避免每次 scroll 事件触发 setState
     data.rafId ??= requestAnimationFrame(() => {
       data.rafId = null;
-      const speed = calculateSpeed();
-      if (Math.abs(speed - data.speed) >= speedEpsilon) {
+      const first = data.positions[0];
+      const last = data.positions.at(-1);
+      const dt = first && last ? last.time - first.time : 0;
+      const speed = dt > 0 && first && last ? Math.abs(last.offset - first.offset) / dt : 0;
+      if (Math.abs(speed - data.speed) >= 0.001) {
         data.speed = speed;
         setScrollSpeed(speed);
       }
     });
 
-    // 清除之前的定时器
     if (data.timer !== null) {
       clearTimeout(data.timer);
     }
-
-    // 设置新的定时器，检测滚动停止
     data.timer = setTimeout(() => {
       data.isScrolling = false;
       if (data.speed !== 0) {
@@ -141,13 +53,12 @@ export function useOptimizedScroll(options: ScrollSpeedOptions = {}): {
         setScrollSpeed(0);
       }
       setIsScrolling(false);
-      // 清空样本数据
       data.positions = [];
     }, scrollEndDelay);
   };
 
   useEffect(() => {
-    const data = scrollDataRef.current;
+    const data = dataRef.current;
     return () => {
       if (data.timer !== null) {
         clearTimeout(data.timer);
@@ -158,12 +69,5 @@ export function useOptimizedScroll(options: ScrollSpeedOptions = {}): {
     };
   }, []);
 
-  return {
-    /** 是否正在滚动 */
-    isScrolling,
-    /** 当前滚动速度（像素/毫秒） */
-    scrollSpeed,
-    /** 滚动事件处理函数 */
-    handleScroll,
-  };
+  return { isScrolling, scrollSpeed, handleScroll };
 }
