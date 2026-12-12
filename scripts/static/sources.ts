@@ -15,6 +15,7 @@ import {
   shouldExcludeStaticPath,
 } from "../../src/shared/staticSnapshot.ts";
 import { parseTarStream } from "./tarReader.ts";
+import { encodePathSegments } from "../utils/env.ts";
 
 const execFileAsync = promisify(execFile);
 
@@ -56,32 +57,13 @@ interface GitTreeBlobCandidate {
   path: string;
 }
 
-function encodePathSegments(value: string): string {
-  return value
-    .split("/")
-    .map((segment) => encodeURIComponent(segment))
-    .join("/");
-}
-
-function getBasename(relPath: string): string {
-  const idx = relPath.lastIndexOf("/");
-  return idx === -1 ? relPath : relPath.slice(idx + 1);
-}
+const getBasename = (relPath: string): string => relPath.slice(relPath.lastIndexOf("/") + 1);
 
 function getFileExtension(fileName: string): string {
   const dotIdx = fileName.lastIndexOf(".");
-  if (dotIdx <= 0 || dotIdx === fileName.length - 1) {
-    return "";
-  }
-  return fileName.slice(dotIdx + 1).toLowerCase();
-}
-
-function isRemoteByExtension(relPath: string, remoteExtensions: ReadonlySet<string>): boolean {
-  if (remoteExtensions.size === 0) {
-    return false;
-  }
-  const ext = getFileExtension(getBasename(relPath));
-  return ext !== "" && remoteExtensions.has(ext);
+  return dotIdx <= 0 || dotIdx === fileName.length - 1
+    ? ""
+    : fileName.slice(dotIdx + 1).toLowerCase();
 }
 
 function shouldUseRemote(
@@ -89,11 +71,11 @@ function shouldUseRemote(
   size: number,
   options: StaticSourceReaderOptions,
 ): boolean {
-  return (
-    options.maxFileSize === 0 ||
-    size > options.maxFileSize ||
-    isRemoteByExtension(relPath, options.remoteExtensions)
-  );
+  if (options.maxFileSize === 0 || size > options.maxFileSize) {
+    return true;
+  }
+  const ext = options.remoteExtensions.size > 0 ? getFileExtension(getBasename(relPath)) : "";
+  return ext !== "" && options.remoteExtensions.has(ext);
 }
 
 // Serve source files as text. Only allow extensions for passive media to reach the host unchanged.
@@ -121,28 +103,26 @@ const PASSIVE_EXTENSIONS = new Set([
   "pdf",
 ]);
 
-function buildRemoteRawUrl(owner: string, repo: string, ref: string, relPath: string): string {
-  return `https://raw.githubusercontent.com/${owner}/${repo}/${encodePathSegments(ref)}/${encodePathSegments(relPath)}`;
-}
+const buildRemoteRawUrl = (owner: string, repo: string, ref: string, relPath: string): string =>
+  `https://raw.githubusercontent.com/${owner}/${repo}/${encodePathSegments(ref)}/${encodePathSegments(relPath)}`;
 
-function buildGitHubRawUrl(owner: string, repo: string, branch: string, relPath: string): string {
-  return `https://github.com/${owner}/${repo}/raw/${encodePathSegments(branch)}/${encodePathSegments(relPath)}`;
-}
+const buildGitHubUrl = (
+  kind: "raw" | "blob",
+  owner: string,
+  repo: string,
+  branch: string,
+  relPath: string,
+): string =>
+  `https://github.com/${owner}/${repo}/${kind}/${encodePathSegments(branch)}/${encodePathSegments(relPath)}`;
 
-function buildGitHubBlobUrl(owner: string, repo: string, branch: string, relPath: string): string {
-  return `https://github.com/${owner}/${repo}/blob/${encodePathSegments(branch)}/${encodePathSegments(relPath)}`;
-}
+const buildGitHubRawUrl = (owner: string, repo: string, branch: string, relPath: string): string =>
+  buildGitHubUrl("raw", owner, repo, branch, relPath);
 
-function resolveRemoteRef(
+const resolveRemoteRef = (
   branch: string,
   commitSha: string | undefined,
   strategy: RemoteRefStrategy,
-): string {
-  if (strategy === "commit" && commitSha !== undefined && commitSha.length > 0) {
-    return commitSha;
-  }
-  return branch;
-}
+): string => (strategy === "commit" && commitSha ? commitSha : branch);
 
 async function writeBundledFile(
   options: StaticSourceReaderOptions,
@@ -163,29 +143,20 @@ async function writeBundledFile(
   return `${options.filesUrlPath}/${fileName}`;
 }
 
-function createFileEntry(
-  options: StaticSourceReaderOptions,
-  relPath: string,
-  sha: string,
-  size: number,
-): StaticTreeEntry {
-  return {
-    name: getBasename(relPath),
-    path: relPath,
-    type: "file",
-    sha,
-    size,
-    htmlUrl: buildGitHubBlobUrl(options.owner, options.repo, options.branch, relPath),
-  };
-}
-
 async function buildFileEntry(
   options: StaticSourceReaderOptions,
   file: GitTreeBlobCandidate,
   content: Buffer | null,
   remoteRef: string,
 ): Promise<StaticTreeEntry> {
-  const entry = createFileEntry(options, file.path, file.sha, file.size);
+  const entry: StaticTreeEntry = {
+    name: getBasename(file.path),
+    path: file.path,
+    type: "file",
+    sha: file.sha,
+    size: file.size,
+    htmlUrl: buildGitHubUrl("blob", options.owner, options.repo, options.branch, file.path),
+  };
   const lfs = content === null ? null : parseGitLfsPointer(content);
   if (lfs !== null) {
     return {
@@ -263,23 +234,10 @@ function computeBufferGitBlobSha(content: Buffer): string {
 }
 
 function parseGitHubRemoteUrl(remoteUrl: string): { owner: string; name: string } | null {
-  const trimmed = remoteUrl.trim();
-  const httpsMatch = /^https?:\/\/[^/]+\/([^/]+)\/([^/]+?)(?:\.git)?\/?$/iu.exec(trimmed);
-  if (httpsMatch !== null) {
-    return { owner: httpsMatch[1], name: httpsMatch[2] };
-  }
-
-  const sshMatch = /^git@[^:]+:([^/]+)\/([^/]+?)(?:\.git)?$/iu.exec(trimmed);
-  if (sshMatch !== null) {
-    return { owner: sshMatch[1], name: sshMatch[2] };
-  }
-
-  const sshProtoMatch = /^ssh:\/\/[^/]+\/([^/]+)\/([^/]+?)(?:\.git)?\/?$/iu.exec(trimmed);
-  if (sshProtoMatch !== null) {
-    return { owner: sshProtoMatch[1], name: sshProtoMatch[2] };
-  }
-
-  return null;
+  const match = /^(?:(?:https?|ssh):\/\/[^/]+\/|git@[^:]+:)([^/]+)\/([^/]+?)(?:\.git)?\/?$/iu.exec(
+    remoteUrl.trim(),
+  );
+  return match !== null ? { owner: match[1], name: match[2] } : null;
 }
 
 async function runGitCommand(cwd: string, args: string[]): Promise<string> {

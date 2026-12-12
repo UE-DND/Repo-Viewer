@@ -7,16 +7,8 @@ import type { Connect, Plugin } from "vite";
 import { loadEnv } from "vite-plus";
 import { findStaticSnapshotOutputs } from "../../scripts/static/output";
 import { REPO_VIEWER_CONFIG_FILENAME } from "../../src/shared/repoConfig";
-import { generate404Html } from "../../src/shared/spaRedirect";
+import { escapeHtml, generate404Html } from "../../src/shared/spaRedirect";
 import { viteLogColors, type ViteLogger } from "./logger";
-
-const escapeHtml = (v: string): string =>
-  v
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
 
 export const createHtmlMetadataPlugin = ({
   siteTitle,

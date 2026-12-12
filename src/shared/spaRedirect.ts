@@ -10,10 +10,6 @@ export function normalizeSpaBaseUrl(baseUrl: string): string {
   return collapsed.endsWith("/") ? collapsed : `${collapsed}/`;
 }
 
-function getBasePathWithoutTrailingSlash(baseUrl: string): string {
-  return normalizeSpaBaseUrl(baseUrl).slice(0, -1);
-}
-
 /**
  * Encodes a deep-link pathname/search/hash into a static-host-safe 404 redirect URL.
  */
@@ -69,11 +65,10 @@ export function resolveRestoredSpaUrl(
     return null;
   }
 
-  const baseNoSlash = getBasePathWithoutTrailingSlash(baseUrl);
-  return `${baseNoSlash}${rawTarget}${hash}`;
+  return `${normalizeSpaBaseUrl(baseUrl).slice(0, -1)}${rawTarget}${hash}`;
 }
 
-function escapeHtml(value: string): string {
+export function escapeHtml(value: string): string {
   return value
     .replace(/&/gu, "&amp;")
     .replace(/</gu, "&lt;")

@@ -28,22 +28,21 @@ const GITHUB_ASSET_ALLOWED_HOSTS = new Set([
 const configuredLogLevel = parseLogLevel(process.env["LOG_LEVEL"]);
 const LOG_RANK = { silent: 0, error: 1, warn: 2, debug: 3 } as const;
 
-function apiLog(level: "info" | "warn" | "error", ...args: unknown[]): void {
-  const minRank = level === "info" ? 3 : level === "warn" ? 2 : 1;
-  if (LOG_RANK[configuredLogLevel] < minRank) {
+const LOG_META = {
+  info: { rank: 3, color: "\x1b[36m" },
+  warn: { rank: 2, color: "\x1b[33m" },
+  error: { rank: 1, color: "\x1b[31m" },
+} as const;
+
+function apiLog(level: keyof typeof LOG_META, ...args: unknown[]): void {
+  const { rank, color } = LOG_META[level];
+  if (LOG_RANK[configuredLogLevel] < rank) {
     return;
   }
   const ts = `\x1b[2m${new Date().toLocaleTimeString("zh-CN", { hour12: false })}\x1b[0m`;
-  const color = level === "info" ? "\x1b[36m" : level === "warn" ? "\x1b[33m" : "\x1b[31m";
   const tag = `\x1b[1m${color}[api]\x1b[0m`;
-  if (level === "info") {
-    // oxlint-disable-next-line no-console
-    console.log(ts, tag, ...args);
-  } else if (level === "warn") {
-    console.warn(ts, tag, ...args);
-  } else {
-    console.error(ts, tag, ...args);
-  }
+  // oxlint-disable-next-line no-console
+  console[level === "info" ? "log" : level](ts, tag, ...args);
 }
 
 const tokenManager = new TokenRotator();
@@ -244,13 +243,16 @@ function handleUpstreamError(
     .json(includeMessage ? { error: errorLabel, message } : { error: errorLabel });
 }
 
+const sendError = (res: VercelResponse, status: number, error: string): void => {
+  res.status(status).json({ error });
+};
+
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
   try {
     const { action, path: rawPath, url, branch, page, per_page } = req.query;
     const actionParam = getSingleQueryParam(action);
     if (actionParam === undefined || actionParam.length === 0) {
-      res.status(400).json({ error: "Missing action parameter" });
-      return;
+      return sendError(res, 400, "Missing action parameter");
     }
 
     if (actionParam === "getConfig") {
@@ -303,10 +305,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     }
 
     if (actionParam === "getGitRef") {
-      const refParam = getSingleQueryParam(req.query["ref"]);
-      if (refParam === undefined || refParam.trim().length === 0) {
-        res.status(400).json({ error: "Missing ref parameter" });
-        return;
+      const refParam = getSingleQueryParam(req.query["ref"])?.trim() ?? "";
+      if (refParam.length === 0) {
+        return sendError(res, 400, "Missing ref parameter");
       }
       const { repoOwner, repoName } = requireRepoEnvConfig();
       try {
@@ -316,8 +317,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         res.status(200).json(data);
       } catch (error) {
         if ((error as AxiosErrorResponse).response?.status === 404) {
-          res.status(404).json({ error: "ref_not_found" });
-          return;
+          return sendError(res, 404, "ref_not_found");
         }
         handleUpstreamError(res, error, "Failed to fetch Git ref");
       }
@@ -325,10 +325,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     }
 
     if (actionParam === "getTree") {
-      const branchParam = getSingleQueryParam(req.query["branch"]);
-      if (branchParam === undefined || branchParam.trim().length === 0) {
-        res.status(400).json({ error: "Missing branch parameter" });
-        return;
+      const branchParam = getSingleQueryParam(req.query["branch"])?.trim() ?? "";
+      if (branchParam.length === 0) {
+        return sendError(res, 400, "Missing branch parameter");
       }
       const recursive = ["1", "true", "yes", "on"].includes(
         getSingleQueryParam(req.query["recursive"])?.trim().toLowerCase() ?? "",
@@ -336,7 +335,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       const { repoOwner, repoName } = requireRepoEnvConfig();
       try {
         const { data } = await githubGet(
-          `${GITHUB_API_BASE}/repos/${repoOwner}/${repoName}/git/trees/${encodePathSegments(branchParam.trim())}${recursive ? "?recursive=1" : ""}`,
+          `${GITHUB_API_BASE}/repos/${repoOwner}/${repoName}/git/trees/${encodePathSegments(branchParam)}${recursive ? "?recursive=1" : ""}`,
         );
         res.status(200).json(data);
       } catch (error) {
@@ -346,16 +345,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     }
 
     if (actionParam === "searchCode") {
-      const keywordParam = getSingleQueryParam(req.query["keyword"]);
-      if (keywordParam === undefined || keywordParam.trim().length === 0) {
-        res.status(400).json({ error: "Missing keyword parameter" });
-        return;
+      const keywordParam = getSingleQueryParam(req.query["keyword"])?.trim() ?? "";
+      if (keywordParam.length === 0) {
+        return sendError(res, 400, "Missing keyword parameter");
       }
       const { repoOwner, repoName } = requireRepoEnvConfig();
       const query = buildCodeSearchQuery(
         repoOwner,
         repoName,
-        keywordParam.trim(),
+        keywordParam,
         getSingleQueryParam(req.query["pathPrefix"]) ?? "",
         parseStringList(getSingleQueryParam(req.query["extensions"])),
       );
@@ -393,8 +391,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 
     if (actionParam === "getContents") {
       if (typeof rawPath !== "string") {
-        res.status(400).json({ error: "Missing path parameter" });
-        return;
+        return sendError(res, 400, "Missing path parameter");
       }
       const { repoOwner, repoName, repoBranch } = requireRepoEnvConfig();
       const branchToUse = normalizeEnvValue(getSingleQueryParam(branch)) ?? repoBranch;
@@ -412,28 +409,26 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 
     if (actionParam === "getFileContent") {
       if (getSingleQueryParam(url) !== undefined) {
-        res.status(400).json({
-          error: "The url parameter is deprecated. Use path and optional branch instead.",
-        });
-        return;
+        return sendError(
+          res,
+          400,
+          "The url parameter is deprecated. Use path and optional branch instead.",
+        );
       }
       const normalizedPath = getSingleQueryParam(rawPath)?.trim().replace(/^\/+/u, "") ?? "";
       if (normalizedPath.length === 0) {
-        res.status(400).json({ error: "Missing path parameter" });
-        return;
+        return sendError(res, 400, "Missing path parameter");
       }
       const { repoOwner, repoName, repoBranch } = requireRepoEnvConfig();
       const branchToUse = normalizeEnvValue(getSingleQueryParam(branch)) ?? repoBranch;
       if (
         [normalizedPath, branchToUse].some((v) => v.split("/").some((s) => s === "." || s === ".."))
       ) {
-        res.status(400).json({ error: "Invalid repository file path or branch" });
-        return;
+        return sendError(res, 400, "Invalid repository file path or branch");
       }
       const inlinePdf = getSingleQueryParam(req.query["inline"]) === "pdf";
       if (inlinePdf && !/\.pdf$/iu.test(normalizedPath)) {
-        res.status(400).json({ error: "PDF preview requires a .pdf path" });
-        return;
+        return sendError(res, 400, "PDF preview requires a .pdf path");
       }
 
       const rawUrl = `https://raw.githubusercontent.com/${repoOwner}/${repoName}/${encodePathSegments(branchToUse)}/${encodePathSegments(normalizedPath)}`;
@@ -447,8 +442,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         const buffer = Buffer.from(response.data);
         if (inlinePdf) {
           if (!buffer.subarray(0, 5).equals(Buffer.from("%PDF-"))) {
-            res.status(415).json({ error: "File does not have a PDF header" });
-            return;
+            return sendError(res, 415, "File does not have a PDF header");
           }
           res.setHeader("Content-Type", "application/pdf");
           res.setHeader("Content-Disposition", "inline");
@@ -472,25 +466,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     }
 
     if (actionParam === "getGitHubAsset") {
-      const urlParam = getSingleQueryParam(url);
-      if (urlParam === undefined || urlParam.trim().length === 0) {
-        res.status(400).json({ error: "Missing url parameter" });
-        return;
+      const urlParam = getSingleQueryParam(url)?.trim() ?? "";
+      if (urlParam.length === 0) {
+        return sendError(res, 400, "Missing url parameter");
       }
       let parsedUrl: URL;
       try {
         parsedUrl = new URL(urlParam);
       } catch {
-        res.status(400).json({ error: "Invalid url parameter" });
-        return;
+        return sendError(res, 400, "Invalid url parameter");
       }
       if (parsedUrl.protocol !== "https:") {
-        res.status(400).json({ error: "Only https protocol is allowed" });
-        return;
+        return sendError(res, 400, "Only https protocol is allowed");
       }
       if (!GITHUB_ASSET_ALLOWED_HOSTS.has(parsedUrl.hostname.toLowerCase())) {
-        res.status(400).json({ error: "Host is not allowed" });
-        return;
+        return sendError(res, 400, "Host is not allowed");
       }
       try {
         const response = await axios.get<ArrayBuffer>(parsedUrl.toString(), {

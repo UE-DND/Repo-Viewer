@@ -256,11 +256,20 @@ export function getLocalStorageKeys(storageKey: string): string[] {
   return keys;
 }
 
-export function loadItemFromLocalStorage(
+function runLocalStorage<T>(label: string, fallback: T, fn: () => T): T {
+  try {
+    return fn();
+  } catch (error) {
+    logger.warn(label, error);
+    return fallback;
+  }
+}
+
+export const loadItemFromLocalStorage = (
   config: CacheConfig,
   key: string,
-): CacheItemMeta | undefined {
-  try {
+): CacheItemMeta | undefined =>
+  runLocalStorage("从localStorage加载缓存项失败", undefined, () => {
     const raw = localStorage.getItem(`${config.storageKey}_${key}`);
     if (raw === null) {
       return undefined;
@@ -271,38 +280,25 @@ export function loadItemFromLocalStorage(
       return undefined;
     }
     return parsed;
-  } catch (error) {
-    logger.warn("从localStorage加载缓存项失败", error);
-    return undefined;
-  }
-}
+  });
 
-export function saveItemToLocalStorage(
+export const saveItemToLocalStorage = (
   config: CacheConfig,
   key: string,
   item: CacheItemMeta,
-): void {
-  try {
-    localStorage.setItem(`${config.storageKey}_${key}`, JSON.stringify(item));
-  } catch (error) {
-    logger.warn("保存缓存项到localStorage失败", error);
-  }
-}
+): void =>
+  runLocalStorage("保存缓存项到localStorage失败", undefined, () =>
+    localStorage.setItem(`${config.storageKey}_${key}`, JSON.stringify(item)),
+  );
 
-export function deleteItemFromLocalStorage(config: CacheConfig, key: string): void {
-  try {
-    localStorage.removeItem(`${config.storageKey}_${key}`);
-  } catch (error) {
-    logger.warn("从localStorage删除缓存项失败", error);
-  }
-}
+export const deleteItemFromLocalStorage = (config: CacheConfig, key: string): void =>
+  runLocalStorage("从localStorage删除缓存项失败", undefined, () =>
+    localStorage.removeItem(`${config.storageKey}_${key}`),
+  );
 
-export function clearLocalStorage(config: CacheConfig): void {
-  try {
+export const clearLocalStorage = (config: CacheConfig): void =>
+  runLocalStorage("清除localStorage失败", undefined, () => {
     for (const key of getLocalStorageKeys(config.storageKey)) {
       localStorage.removeItem(`${config.storageKey}_${key}`);
     }
-  } catch (error) {
-    logger.warn("清除localStorage失败", error);
-  }
-}
+  });
