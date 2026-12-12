@@ -10,8 +10,7 @@ vi.mock("@/config", async (importOriginal) => {
   };
 });
 
-import { getCurrentProxyService } from "./ProxyService";
-import { proxyHealthManager } from "./ProxyHealthManager";
+import { getCurrentProxyService, proxyHealthManager } from "./ProxyHealthManager";
 import { fetchResponseWithStaticHybridFallback } from "../core/content/remoteFetch";
 
 describe("ProxyHealthManager", () => {

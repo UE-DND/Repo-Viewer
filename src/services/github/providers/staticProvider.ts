@@ -1,152 +1,81 @@
 import { getDataConfig } from "@/config";
 import type {
   GitHubContent,
-  StaticBranchManifestEntry,
   StaticBranchTreePayload,
   StaticFileStorage,
   StaticRepoManifest,
   StaticTreeEntry,
 } from "@/types";
-import { createAbortError } from "@/utils/network/abort";
+import { throwIfAborted } from "@/utils/network/abort";
 import { buildAbsoluteAppUrl, buildAppPath } from "@/utils/routing/basePath";
 
 import { INITIAL_CONTENT_EXCLUDE_FILES } from "../core/content/hydrationStore";
 import { normalizeFilePath } from "../core/content/pathUtils";
 import type { GitTreeItem } from "../core/search/trees";
-import { filterAndNormalizeGitHubContents } from "../schemas/dataTransformers";
-import { encodeStaticPathSegments } from "./staticAssetUrl";
-import type { RepoDataProvider, RepoMetadata, ResolvedAssetLocation } from "./types";
+import { filterAndNormalizeGitHubContents } from "../schemas/apiSchemas";
+import { buildGitHubRawUrl, buildGitHubWebUrl, encodeStaticPathSegments } from "./staticAssetUrl";
 
-interface StaticIndexedFile {
-  item: GitHubContent;
+export interface RepoMetadata {
+  repoOwner: string;
+  repoName: string;
+  repoBranch: string;
+}
+
+export interface ResolvedAssetLocation {
+  url: string;
   storage: StaticFileStorage;
 }
 
 interface BranchIndex {
   branch: string;
   directoryMap: Map<string, GitHubContent[]>;
-  fileMap: Map<string, StaticIndexedFile>;
+  fileMap: Map<string, { item: GitHubContent; storage: StaticFileStorage }>;
   gitTreeItems: GitTreeItem[];
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
+const isStorage = (v: unknown): v is StaticFileStorage =>
+  v === "bundled" || v === "remote" || v === "lfs";
 
-const isStorageType = (value: unknown): value is StaticFileStorage =>
-  value === "bundled" || value === "remote" || value === "lfs";
-
-function isStaticRepoManifest(value: unknown): value is StaticRepoManifest {
-  if (!isRecord(value)) {
-    return false;
-  }
-
-  const repo = value["repo"];
-  const branches = value["branches"];
-  if (!isRecord(repo) || !isRecord(branches)) {
-    return false;
-  }
-
-  if (
-    typeof value["version"] !== "number" ||
-    typeof value["generatedAt"] !== "string" ||
-    typeof value["maxFileSize"] !== "number" ||
-    typeof repo["owner"] !== "string" ||
-    typeof repo["name"] !== "string" ||
-    typeof repo["defaultBranch"] !== "string" ||
-    repo["defaultBranch"].trim() === "" ||
-    !Object.hasOwn(branches, repo["defaultBranch"])
-  ) {
-    return false;
-  }
-
-  return Object.values(branches).every(
-    (entry) =>
-      isRecord(entry) &&
-      typeof entry["branchKey"] === "string" &&
-      typeof entry["treePath"] === "string" &&
-      (entry["commitSha"] === undefined || typeof entry["commitSha"] === "string"),
+const isStaticRepoManifest = (v: unknown): v is StaticRepoManifest =>
+  isRecord(v) &&
+  typeof v["version"] === "number" &&
+  typeof v["generatedAt"] === "string" &&
+  typeof v["maxFileSize"] === "number" &&
+  isRecord(v["repo"]) &&
+  typeof v["repo"]["owner"] === "string" &&
+  typeof v["repo"]["name"] === "string" &&
+  typeof v["repo"]["defaultBranch"] === "string" &&
+  v["repo"]["defaultBranch"].trim() !== "" &&
+  isRecord(v["branches"]) &&
+  Object.hasOwn(v["branches"], v["repo"]["defaultBranch"]) &&
+  Object.values(v["branches"]).every(
+    (e) =>
+      isRecord(e) &&
+      typeof e["branchKey"] === "string" &&
+      typeof e["treePath"] === "string" &&
+      (e["commitSha"] === undefined || typeof e["commitSha"] === "string"),
   );
-}
 
-function getBranchEntry(
-  manifest: StaticRepoManifest,
-  branch: string,
-): StaticBranchManifestEntry | undefined {
-  return Object.hasOwn(manifest.branches, branch) ? manifest.branches[branch] : undefined;
-}
+const isStaticTreeEntry = (v: unknown): v is StaticTreeEntry =>
+  isRecord(v) &&
+  typeof v["name"] === "string" &&
+  typeof v["path"] === "string" &&
+  (v["type"] === "file" || v["type"] === "dir") &&
+  typeof v["sha"] === "string" &&
+  (v["storage"] === undefined || isStorage(v["storage"])) &&
+  (v["downloadPath"] === undefined || typeof v["downloadPath"] === "string") &&
+  (v["remoteUrl"] === undefined || typeof v["remoteUrl"] === "string");
 
-function isStaticTreeEntry(value: unknown): value is StaticTreeEntry {
-  if (!isRecord(value)) {
-    return false;
-  }
-
-  const entryType = value["type"];
-  if (
-    typeof value["name"] !== "string" ||
-    typeof value["path"] !== "string" ||
-    (entryType !== "file" && entryType !== "dir") ||
-    typeof value["sha"] !== "string"
-  ) {
-    return false;
-  }
-
-  if (
-    (value["storage"] !== undefined && !isStorageType(value["storage"])) ||
-    (value["downloadPath"] !== undefined && typeof value["downloadPath"] !== "string") ||
-    (value["remoteUrl"] !== undefined && typeof value["remoteUrl"] !== "string")
-  ) {
-    return false;
-  }
-
-  return true;
-}
-
-function isStaticBranchTreePayload(value: unknown): value is StaticBranchTreePayload {
-  if (!isRecord(value)) {
-    return false;
-  }
-
-  if (
-    typeof value["version"] !== "number" ||
-    typeof value["generatedAt"] !== "string" ||
-    typeof value["branch"] !== "string" ||
-    typeof value["branchKey"] !== "string" ||
-    (value["commitSha"] !== undefined && typeof value["commitSha"] !== "string") ||
-    !Array.isArray(value["entries"])
-  ) {
-    return false;
-  }
-
-  return value["entries"].every(isStaticTreeEntry);
-}
-
-function normalizeStaticLookupDir(path: string): string {
-  return path.replace(/^\/+|\/+$/u, "").replace(/\/+/gu, "/");
-}
-
-function resolveParentDir(entryPath: string): string {
-  const lastSlash = entryPath.lastIndexOf("/");
-  return lastSlash === -1 ? "" : entryPath.slice(0, lastSlash);
-}
-
-function buildRemoteRawUrl(owner: string, name: string, ref: string, entryPath: string): string {
-  const encodedRef = encodeStaticPathSegments(ref);
-  const encodedPath = encodeStaticPathSegments(entryPath);
-  return `https://raw.githubusercontent.com/${owner}/${name}/${encodedRef}/${encodedPath}`;
-}
-
-function buildGitHubHtmlUrl(
-  owner: string,
-  name: string,
-  branch: string,
-  entryPath: string,
-  entryType: "file" | "dir",
-): string {
-  const encodedBranch = encodeStaticPathSegments(branch);
-  const encodedPath = encodeStaticPathSegments(entryPath);
-  const kind = entryType === "dir" ? "tree" : "blob";
-  return `https://github.com/${owner}/${name}/${kind}/${encodedBranch}/${encodedPath}`;
-}
+const isStaticBranchTreePayload = (v: unknown): v is StaticBranchTreePayload =>
+  isRecord(v) &&
+  typeof v["version"] === "number" &&
+  typeof v["generatedAt"] === "string" &&
+  typeof v["branch"] === "string" &&
+  typeof v["branchKey"] === "string" &&
+  (v["commitSha"] === undefined || typeof v["commitSha"] === "string") &&
+  Array.isArray(v["entries"]) &&
+  v["entries"].every(isStaticTreeEntry);
 
 function resolveEntryDownloadUrl(
   entry: StaticTreeEntry,
@@ -158,7 +87,6 @@ function resolveEntryDownloadUrl(
   if (entry.type === "dir") {
     return { downloadUrl: null, storage: "bundled" };
   }
-
   const storage: StaticFileStorage = entry.storage ?? "bundled";
   if (storage === "bundled" && entry.downloadPath !== undefined && entry.downloadPath !== "") {
     return {
@@ -166,17 +94,12 @@ function resolveEntryDownloadUrl(
       storage: "bundled",
     };
   }
-
   if (entry.remoteUrl !== undefined && entry.remoteUrl.trim() !== "") {
-    return {
-      downloadUrl: entry.remoteUrl.trim(),
-      storage,
-    };
+    return { downloadUrl: entry.remoteUrl.trim(), storage };
   }
-
   const ref = commitSha !== undefined && commitSha.trim() !== "" ? commitSha.trim() : branch;
   return {
-    downloadUrl: buildRemoteRawUrl(manifest.repo.owner, manifest.repo.name, ref, cleanPath),
+    downloadUrl: buildGitHubRawUrl(manifest.repo.owner, manifest.repo.name, ref, cleanPath),
     storage,
   };
 }
@@ -186,18 +109,17 @@ function buildBranchIndex(
   manifest: StaticRepoManifest,
 ): BranchIndex {
   const directoryMap = new Map<string, GitHubContent[]>([["", []]]);
-  const fileMap = new Map<string, StaticIndexedFile>();
+  const fileMap = new Map<string, { item: GitHubContent; storage: StaticFileStorage }>();
   const gitTreeItems: GitTreeItem[] = [];
   const { owner, name } = manifest.repo;
 
-  const ensureDirBucket = (dirPath: string): GitHubContent[] => {
-    const existing = directoryMap.get(dirPath);
-    if (existing !== undefined) {
-      return existing;
+  const ensureDir = (dir: string): GitHubContent[] => {
+    let bucket = directoryMap.get(dir);
+    if (bucket === undefined) {
+      bucket = [];
+      directoryMap.set(dir, bucket);
     }
-    const created: GitHubContent[] = [];
-    directoryMap.set(dirPath, created);
-    return created;
+    return bucket;
   };
 
   for (const entry of payload.entries) {
@@ -205,30 +127,29 @@ function buildBranchIndex(
     if (cleanPath === "") {
       continue;
     }
-
-    const parentDir = resolveParentDir(cleanPath);
+    const slash = cleanPath.lastIndexOf("/");
+    const parentDir = slash === -1 ? "" : cleanPath.slice(0, slash);
     const htmlUrl =
-      entry.htmlUrl ?? buildGitHubHtmlUrl(owner, name, payload.branch, cleanPath, entry.type);
+      entry.htmlUrl ??
+      buildGitHubWebUrl(
+        owner,
+        name,
+        payload.branch,
+        cleanPath,
+        entry.type === "dir" ? "tree" : "blob",
+      );
 
     if (entry.type === "dir") {
-      ensureDirBucket(cleanPath);
-
-      const dirItem: GitHubContent = {
+      ensureDir(cleanPath);
+      ensureDir(parentDir).push({
         name: entry.name,
         path: cleanPath,
         type: "dir",
         sha: entry.sha,
         download_url: null,
         html_url: htmlUrl,
-      };
-      ensureDirBucket(parentDir).push(dirItem);
-
-      gitTreeItems.push({
-        path: cleanPath,
-        type: "tree",
-        sha: entry.sha,
-        htmlUrl,
       });
+      gitTreeItems.push({ path: cleanPath, type: "tree", sha: entry.sha, htmlUrl });
       continue;
     }
 
@@ -239,7 +160,7 @@ function buildBranchIndex(
       payload.branch,
       payload.commitSha,
     );
-
+    const sizeField = entry.size !== undefined ? { size: entry.size } : {};
     const fileItem: GitHubContent = {
       name: entry.name,
       path: cleanPath,
@@ -248,12 +169,10 @@ function buildBranchIndex(
       download_url: downloadUrl,
       staticStorage: storage,
       html_url: htmlUrl,
-      ...(entry.size !== undefined ? { size: entry.size } : {}),
+      ...sizeField,
     };
-
-    ensureDirBucket(parentDir).push(fileItem);
+    ensureDir(parentDir).push(fileItem);
     fileMap.set(cleanPath, { item: fileItem, storage });
-
     gitTreeItems.push({
       path: cleanPath,
       type: "blob",
@@ -261,148 +180,128 @@ function buildBranchIndex(
       downloadUrl,
       htmlUrl,
       staticStorage: storage,
-      ...(entry.size !== undefined ? { size: entry.size } : {}),
+      ...sizeField,
     });
   }
 
-  return {
-    branch: payload.branch,
-    directoryMap,
-    fileMap,
-    gitTreeItems,
-  };
+  return { branch: payload.branch, directoryMap, fileMap, gitTreeItems };
+}
+
+interface CacheSlot<T> {
+  value: T | null;
+  inFlight: Promise<T> | null;
 }
 
 function createSnapshotCache() {
   return {
-    manifest: null as StaticRepoManifest | null,
-    inFlightManifest: null as Promise<StaticRepoManifest> | null,
-    branchIndex: null as BranchIndex | null,
-    inFlightBranchIndex: null as Promise<BranchIndex> | null,
+    manifest: { value: null, inFlight: null } as CacheSlot<StaticRepoManifest>,
+    branchIndex: { value: null, inFlight: null } as CacheSlot<BranchIndex>,
   };
 }
 
-type SnapshotCache = ReturnType<typeof createSnapshotCache>;
 let snapshotCache = createSnapshotCache();
 
-function throwIfAborted(signal?: AbortSignal): void {
-  if (signal?.aborted === true) {
-    throw createAbortError("Request aborted");
-  }
-}
-
-async function fetchJsonWithSignal(
+async function fetchJson(
   url: string,
   signal?: AbortSignal,
   cache?: RequestCache,
 ): Promise<unknown> {
-  const response = await fetch(url, {
+  const res = await fetch(url, {
     method: "GET",
     ...(signal !== undefined ? { signal } : {}),
     ...(cache !== undefined ? { cache } : {}),
   });
-
-  if (!response.ok) {
-    throw new Error(`HTTP ${response.status.toString()} ${response.statusText}`);
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status} ${res.statusText}`);
   }
-
-  const data: unknown = await response.json();
+  const data: unknown = await res.json();
   throwIfAborted(signal);
   return data;
 }
 
-async function getManifest(
-  cache: SnapshotCache,
+function loadCachedOnce<T>(
+  slot: CacheSlot<T>,
+  loader: () => Promise<T>,
   signal?: AbortSignal,
-): Promise<StaticRepoManifest> {
+): Promise<T> {
   throwIfAborted(signal);
-  if (cache.manifest !== null) {
-    return cache.manifest;
+  if (slot.value !== null) {
+    return Promise.resolve(slot.value);
   }
-
-  if (signal === undefined && cache.inFlightManifest !== null) {
-    return cache.inFlightManifest;
+  if (signal === undefined && slot.inFlight !== null) {
+    return slot.inFlight;
   }
-
-  const manifestPath = `${getDataConfig().staticBasePath}/manifest.json`;
-  const manifestUrl = buildAbsoluteAppUrl(manifestPath);
-
-  const task = fetchJsonWithSignal(manifestUrl, signal, "no-cache").then((data) => {
-    if (!isStaticRepoManifest(data)) {
-      throw new Error("静态仓库清单 manifest.json 格式无效");
-    }
-    cache.manifest ??= data;
-    return cache.manifest;
+  const task = loader().then((result) => {
+    slot.value ??= result;
+    return slot.value;
   });
-
   if (signal === undefined) {
-    cache.inFlightManifest = task.finally(() => {
-      cache.inFlightManifest = null;
+    slot.inFlight = task.finally(() => {
+      slot.inFlight = null;
     });
-    return cache.inFlightManifest;
+    return slot.inFlight;
   }
-
   return task;
 }
 
-export async function getStaticSnapshotId(signal?: AbortSignal): Promise<string> {
-  const manifest = await getManifest(snapshotCache, signal);
-  return JSON.stringify([
-    manifest.version,
-    manifest.generatedAt,
-    manifest.repo.owner,
-    manifest.repo.name,
-  ]);
+function getManifest(
+  cache: ReturnType<typeof createSnapshotCache>,
+  signal?: AbortSignal,
+): Promise<StaticRepoManifest> {
+  return loadCachedOnce(
+    cache.manifest,
+    async () => {
+      const data = await fetchJson(
+        buildAbsoluteAppUrl(`${getDataConfig().staticBasePath}/manifest.json`),
+        signal,
+        "no-cache",
+      );
+      if (!isStaticRepoManifest(data)) {
+        throw new Error("静态仓库清单 manifest.json 格式无效");
+      }
+      return data;
+    },
+    signal,
+  );
 }
 
-async function loadBranchIndex(
-  cache: SnapshotCache,
+function loadBranchIndex(
+  cache: ReturnType<typeof createSnapshotCache>,
   manifest: StaticRepoManifest,
   signal?: AbortSignal,
 ): Promise<BranchIndex> {
-  throwIfAborted(signal);
-  if (cache.branchIndex !== null) {
-    return cache.branchIndex;
-  }
+  return loadCachedOnce(
+    cache.branchIndex,
+    async () => {
+      const branch = manifest.repo.defaultBranch;
+      const branchEntry = Object.hasOwn(manifest.branches, branch)
+        ? manifest.branches[branch]
+        : undefined;
+      if (branchEntry === undefined) {
+        throw new Error(`静态快照未包含分支: ${branch}`);
+      }
+      const rawTree = await fetchJson(buildAbsoluteAppUrl(branchEntry.treePath), signal);
+      if (!isStaticBranchTreePayload(rawTree)) {
+        throw new Error(`静态分支索引格式无效: ${branch}`);
+      }
+      if (
+        rawTree.version !== manifest.version ||
+        rawTree.generatedAt !== manifest.generatedAt ||
+        rawTree.branch !== branch ||
+        rawTree.branchKey !== branchEntry.branchKey ||
+        rawTree.commitSha !== branchEntry.commitSha
+      ) {
+        throw new Error(`静态分支索引与快照清单不匹配: ${branch}`);
+      }
+      return buildBranchIndex(rawTree, manifest);
+    },
+    signal,
+  );
+}
 
-  if (signal === undefined && cache.inFlightBranchIndex !== null) {
-    return cache.inFlightBranchIndex;
-  }
-
-  const branch = manifest.repo.defaultBranch;
-  const task = (async (): Promise<BranchIndex> => {
-    const branchEntry = getBranchEntry(manifest, branch);
-    if (branchEntry === undefined) {
-      throw new Error(`静态快照未包含分支: ${branch}`);
-    }
-
-    const treeUrl = buildAbsoluteAppUrl(branchEntry.treePath);
-    const rawTree = await fetchJsonWithSignal(treeUrl, signal);
-    if (!isStaticBranchTreePayload(rawTree)) {
-      throw new Error(`静态分支索引格式无效: ${branch}`);
-    }
-    if (
-      rawTree.version !== manifest.version ||
-      rawTree.generatedAt !== manifest.generatedAt ||
-      rawTree.branch !== branch ||
-      rawTree.branchKey !== branchEntry.branchKey ||
-      rawTree.commitSha !== branchEntry.commitSha
-    ) {
-      throw new Error(`静态分支索引与快照清单不匹配: ${branch}`);
-    }
-
-    cache.branchIndex = buildBranchIndex(rawTree, manifest);
-    return cache.branchIndex;
-  })();
-
-  if (signal === undefined) {
-    cache.inFlightBranchIndex = task.finally(() => {
-      cache.inFlightBranchIndex = null;
-    });
-    return cache.inFlightBranchIndex;
-  }
-
-  return task;
+export async function getStaticSnapshotId(signal?: AbortSignal): Promise<string> {
+  const m = await getManifest(snapshotCache, signal);
+  return JSON.stringify([m.version, m.generatedAt, m.repo.owner, m.repo.name]);
 }
 
 export function clearStaticDataProviderCache(): void {
@@ -410,31 +309,25 @@ export function clearStaticDataProviderCache(): void {
   snapshotCache = createSnapshotCache();
 }
 
-export const staticDataProvider: RepoDataProvider = {
+export const staticDataProvider = {
   async getRepoInfo(signal?: AbortSignal): Promise<RepoMetadata> {
     const { repo } = await getManifest(snapshotCache, signal);
-    return {
-      repoOwner: repo.owner,
-      repoName: repo.name,
-      repoBranch: repo.defaultBranch,
-    };
+    return { repoOwner: repo.owner, repoName: repo.name, repoBranch: repo.defaultBranch };
   },
 
   async getContents(path: string, branch?: string, signal?: AbortSignal): Promise<GitHubContent[]> {
     const cache = snapshotCache;
     const manifest = await getManifest(cache, signal);
-    const requestedBranch = branch?.trim() ?? "";
-    if (requestedBranch !== "" && requestedBranch !== manifest.repo.defaultBranch) {
+    const requested = branch?.trim() ?? "";
+    if (requested !== "" && requested !== manifest.repo.defaultBranch) {
       throw new Error(`静态快照只提供默认分支: ${manifest.repo.defaultBranch}`);
     }
     const index = await loadBranchIndex(cache, manifest, signal);
-    const lookupDir = normalizeStaticLookupDir(path);
-
+    const lookupDir = path.replace(/^\/+|\/+$/u, "").replace(/\/+/gu, "/");
     const items = index.directoryMap.get(lookupDir);
     if (items === undefined) {
       throw new Error(`目录不存在: ${lookupDir}`);
     }
-
     return filterAndNormalizeGitHubContents(items, {
       excludeHidden: false,
       excludeFiles: INITIAL_CONTENT_EXCLUDE_FILES,
@@ -446,35 +339,23 @@ export const staticDataProvider: RepoDataProvider = {
     if (trimmed === "") {
       return null;
     }
-
     const cache = snapshotCache;
     const manifest = await getManifest(cache, signal);
     if (trimmed !== manifest.repo.defaultBranch) {
       return null;
     }
-
-    const index = await loadBranchIndex(cache, manifest, signal);
-    return index.gitTreeItems;
+    return (await loadBranchIndex(cache, manifest, signal)).gitTreeItems;
   },
 
   resolveAssetUrl(repoRelativePath: string, branch: string): ResolvedAssetLocation | null {
-    const index = snapshotCache.branchIndex;
-    const requestedBranch = branch.trim();
-    if (index === null || (requestedBranch !== "" && requestedBranch !== index.branch)) {
+    const index = snapshotCache.branchIndex.value;
+    const requested = branch.trim();
+    if (index === null || (requested !== "" && requested !== index.branch)) {
       return null;
     }
-
-    const normalizedPath = normalizeFilePath(repoRelativePath).replace(/\/+$/u, "");
-    const entry = index.fileMap.get(normalizedPath);
-    const downloadUrl = entry?.item.download_url ?? null;
-    if (entry === undefined || downloadUrl === null) {
-      return null;
-    }
-
-    return {
-      url: downloadUrl,
-      storage: entry.storage,
-    };
+    const entry = index.fileMap.get(normalizeFilePath(repoRelativePath).replace(/\/+$/u, ""));
+    const url = entry?.item.download_url ?? null;
+    return entry !== undefined && url !== null ? { url, storage: entry.storage } : null;
   },
 
   clearCache: clearStaticDataProviderCache,

@@ -11,7 +11,7 @@ vi.mock("./CacheManager", () => ({
   },
 }));
 
-vi.mock("../proxy/ProxyService", () => ({
+vi.mock("../proxy/ProxyHealthManager", () => ({
   resetFailedProxyServices: vi.fn(),
 }));
 

@@ -1,13 +1,6 @@
 import { GITHUB_REPO_BRANCH, GITHUB_REPO_NAME, GITHUB_REPO_OWNER } from "../Config";
 
-interface ParsedConfiguredRepoRawUrl {
-  branch: string;
-  path: string;
-}
-
-const RAW_GITHUB_HOST = "raw.githubusercontent.com";
-
-const decodePathSegment = (segment: string): string => {
+const decodeSegment = (segment: string): string => {
   try {
     return decodeURIComponent(segment);
   } catch {
@@ -15,23 +8,15 @@ const decodePathSegment = (segment: string): string => {
   }
 };
 
-const sanitizeFilePath = (filePath: string): string => filePath.trim().replace(/^\/+/, "");
-
-const splitBranchSegments = (branch: string): string[] =>
-  branch
-    .trim()
-    .split("/")
-    .filter((segment) => segment.length > 0);
-
 export function buildRepoFileContentApiUrl(
   filePath: string,
   branch?: string,
   options?: { inlinePdf?: boolean },
 ): string {
-  const params = new URLSearchParams();
-  params.set("action", "getFileContent");
-  params.set("path", sanitizeFilePath(filePath));
-
+  const params = new URLSearchParams({
+    action: "getFileContent",
+    path: filePath.trim().replace(/^\/+/, ""),
+  });
   const branchToUse = (branch ?? GITHUB_REPO_BRANCH).trim();
   if (branchToUse.length > 0) {
     params.set("branch", branchToUse);
@@ -39,76 +24,39 @@ export function buildRepoFileContentApiUrl(
   if (options?.inlinePdf === true) {
     params.set("inline", "pdf");
   }
-
   return `/api/github?${params.toString()}`;
-}
-
-function buildGitHubAssetApiUrl(url: string): string {
-  const params = new URLSearchParams();
-  params.set("action", "getGitHubAsset");
-  params.set("url", url);
-  return `/api/github?${params.toString()}`;
-}
-
-function parseConfiguredRepoRawUrl(
-  rawUrl: string,
-  preferredBranch: string,
-): ParsedConfiguredRepoRawUrl | null {
-  try {
-    const parsed = new URL(rawUrl);
-    if (parsed.hostname !== RAW_GITHUB_HOST) {
-      return null;
-    }
-
-    const segments = parsed.pathname
-      .split("/")
-      .filter((segment) => segment.length > 0)
-      .map((segment) => decodePathSegment(segment));
-
-    if (segments.length < 4) {
-      return null;
-    }
-
-    if (segments[0] !== GITHUB_REPO_OWNER || segments[1] !== GITHUB_REPO_NAME) {
-      return null;
-    }
-
-    const branchAndPath = segments.slice(2);
-    const preferredBranchSegments = splitBranchSegments(preferredBranch);
-
-    if (
-      preferredBranchSegments.length > 0 &&
-      branchAndPath.length > preferredBranchSegments.length &&
-      preferredBranchSegments.every((segment, index) => branchAndPath[index] === segment)
-    ) {
-      return {
-        branch: preferredBranch,
-        path: branchAndPath.slice(preferredBranchSegments.length).join("/"),
-      };
-    }
-
-    const [fallbackBranch, ...restPath] = branchAndPath;
-    if (fallbackBranch === undefined || restPath.length === 0) {
-      return null;
-    }
-
-    return {
-      branch: fallbackBranch,
-      path: restPath.join("/"),
-    };
-  } catch {
-    return null;
-  }
 }
 
 export function buildServerApiUrlForGitHubResource(
   url: string,
   preferredBranch = GITHUB_REPO_BRANCH,
 ): string {
-  const parsedRepoFile = parseConfiguredRepoRawUrl(url, preferredBranch);
-  if (parsedRepoFile !== null) {
-    return buildRepoFileContentApiUrl(parsedRepoFile.path, parsedRepoFile.branch);
+  try {
+    const parsed = new URL(url);
+    if (parsed.hostname === "raw.githubusercontent.com") {
+      const segments = parsed.pathname.split("/").filter(Boolean).map(decodeSegment);
+      if (
+        segments.length >= 4 &&
+        segments[0] === GITHUB_REPO_OWNER &&
+        segments[1] === GITHUB_REPO_NAME
+      ) {
+        const rest = segments.slice(2);
+        const prefSegs = preferredBranch.trim().split("/").filter(Boolean);
+        if (
+          prefSegs.length > 0 &&
+          rest.length > prefSegs.length &&
+          prefSegs.every((s, i) => rest[i] === s)
+        ) {
+          return buildRepoFileContentApiUrl(rest.slice(prefSegs.length).join("/"), preferredBranch);
+        }
+        const [fallbackBranch, ...pathSegs] = rest;
+        if (fallbackBranch !== undefined && pathSegs.length > 0) {
+          return buildRepoFileContentApiUrl(pathSegs.join("/"), fallbackBranch);
+        }
+      }
+    }
+  } catch {
+    // Fall through to generic asset endpoint
   }
-
-  return buildGitHubAssetApiUrl(url);
+  return `/api/github?${new URLSearchParams({ action: "getGitHubAsset", url }).toString()}`;
 }

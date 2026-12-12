@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import type { GitHubContent } from "@/types";
+import { hashStringSync } from "@/utils/crypto/hashUtils";
 import { createAbortError } from "@/utils/network/abort";
 
 const {
@@ -74,14 +75,11 @@ vi.mock("../Config", () => ({
 
 vi.mock("../../schemas/apiSchemas", () => ({
   safeValidateGitHubContentsResponse: vi.fn((data: unknown) => ({ success: true, data })),
-}));
-
-vi.mock("../../schemas/dataTransformers", () => ({
   filterAndNormalizeGitHubContents: vi.fn((data: unknown) => data),
   transformGitHubContentsResponse: vi.fn((data: unknown) => data),
 }));
 
-vi.mock("../../proxy/ProxyService", () => ({
+vi.mock("../../proxy/ProxyHealthManager", () => ({
   getCurrentProxyService: getCurrentProxyServiceMock,
   getAvailableProxyServices: getAvailableProxyServicesMock,
   markProxyServiceFailed: markProxyServiceFailedMock,
@@ -103,10 +101,6 @@ vi.mock("./cacheState", () => ({
   isCacheAvailable: vi.fn(() => false),
   storeDirectoryContents: vi.fn(async () => {}),
   storeFileContent: vi.fn<(key: string, content: string) => Promise<void>>(async () => {}),
-}));
-
-vi.mock("./cacheKeys", () => ({
-  buildContentsCacheKey: vi.fn((path: string, branch: string) => `${branch}:${path}`),
 }));
 
 vi.mock("./hydrationStore", () => ({
@@ -150,7 +144,9 @@ describe("content service", () => {
 
     await expect(getContents("docs", undefined, { branch: "release/v2" })).resolves.toEqual([]);
 
-    expect(getCachedDirectoryContents).toHaveBeenCalledWith("release/v2:docs");
+    expect(getCachedDirectoryContents).toHaveBeenCalledWith(
+      `content:v2:${hashStringSync("release/v2:docs")}`,
+    );
     expect(axiosGetMock).toHaveBeenCalledWith(
       "/api/github?action=getContents&path=docs&branch=release%2Fv2",
       undefined,

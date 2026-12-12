@@ -3,14 +3,6 @@ import { getGithubConfig, isStaticDataMode } from "@/config";
 import { GITHUB_REPO_BRANCH } from "../core/Config";
 import { isBundledStaticAssetUrl, staticDataProvider } from "../providers";
 
-function shouldEncodePart(part: string): boolean {
-  return /[^\w.-]/u.test(part);
-}
-
-function isGithubHost(hostname: string): boolean {
-  return /(^|\.)github(?:usercontent)?\.com$/u.test(hostname);
-}
-
 function applyProxyToUrl(url: string, proxyUrl: string): string {
   const trimmedProxyUrl = proxyUrl.trim();
   if (trimmedProxyUrl === "") {
@@ -18,25 +10,17 @@ function applyProxyToUrl(url: string, proxyUrl: string): string {
   }
 
   let processedUrl = url;
-
   try {
-    const decodedUrl = decodeURIComponent(url);
-    if (decodedUrl === url) {
-      const needsEncoding = /[^\w./:-]/u.test(url);
-      if (needsEncoding) {
-        // 先分离 query/hash，只对路径段编码，避免 ? 与 # 被编入路径
-        const queryHashIndex = url.search(/[?#]/u);
-        const pathUrl = queryHashIndex === -1 ? url : url.slice(0, queryHashIndex);
-        const suffix = queryHashIndex === -1 ? "" : url.slice(queryHashIndex);
-
-        const [protocol, , domain, ...pathParts] = pathUrl.split("/");
-        if (protocol && domain) {
-          const encodedPath = pathParts
-            .map((part) => (shouldEncodePart(part) ? encodeURIComponent(part) : part))
-            .join("/");
-          processedUrl = `${protocol}//${domain}/${encodedPath}${suffix}`;
-          logger.debug("编码后的URL:", processedUrl);
-        }
+    if (decodeURIComponent(url) === url && /[^\w./:-]/u.test(url)) {
+      const idx = url.search(/[?#]/u);
+      const pathUrl = idx === -1 ? url : url.slice(0, idx);
+      const suffix = idx === -1 ? "" : url.slice(idx);
+      const [protocol, , domain, ...pathParts] = pathUrl.split("/");
+      if (protocol && domain) {
+        const encoded = pathParts
+          .map((part) => (/[^\w.-]/u.test(part) ? encodeURIComponent(part) : part))
+          .join("/");
+        processedUrl = `${protocol}//${domain}/${encoded}${suffix}`;
       }
     }
   } catch (error) {
@@ -48,16 +32,31 @@ function applyProxyToUrl(url: string, proxyUrl: string): string {
   }
 
   if (trimmedProxyUrl.includes("staticdn")) {
-    if (processedUrl.includes("raw.githubusercontent.com")) {
-      const [, rawPath] = processedUrl.split("raw.githubusercontent.com/");
-      if (rawPath !== undefined && rawPath !== "") {
-        return `${trimmedProxyUrl}/${rawPath}`;
-      }
-    }
-    return processedUrl;
+    const [, rawPath] = processedUrl.split("raw.githubusercontent.com/");
+    return rawPath !== undefined && rawPath !== "" ? `${trimmedProxyUrl}/${rawPath}` : processedUrl;
   }
 
   return `${trimmedProxyUrl}/${processedUrl.replace(/^https?:\/\//u, "")}`;
+}
+
+function resolveRelativeRepoPath(markdownFilePath: string, normalizedSrc: string): string {
+  const slash = markdownFilePath.lastIndexOf("/");
+  const baseSegments = slash === -1 ? [] : markdownFilePath.slice(0, slash).split("/");
+  const combined = normalizedSrc.startsWith("/")
+    ? normalizedSrc.split("/")
+    : [...baseSegments, ...normalizedSrc.split("/")];
+  const resolved: string[] = [];
+  for (const segment of combined) {
+    if (segment === "" || segment === ".") {
+      continue;
+    }
+    if (segment === "..") {
+      resolved.pop();
+    } else {
+      resolved.push(segment);
+    }
+  }
+  return resolved.join("/");
 }
 
 function transformImageUrl(
@@ -69,86 +68,38 @@ function transformImageUrl(
   if (src === undefined || src === "") {
     return undefined;
   }
-
   const normalizedSrc = src.replace(/\\/g, "/");
-
   if (isBundledStaticAssetUrl(normalizedSrc)) {
     return normalizedSrc;
   }
 
-  const githubConfig = getGithubConfig();
-  const staticMode = isStaticDataMode();
-
-  if (normalizedSrc.startsWith("http://") || normalizedSrc.startsWith("https://")) {
+  if (/^https?:\/\//u.test(normalizedSrc)) {
     try {
-      const host = new URL(normalizedSrc).hostname;
-      if (!isGithubHost(host)) {
+      if (!/(^|\.)github(?:usercontent)?\.com$/u.test(new URL(normalizedSrc).hostname)) {
         return normalizedSrc;
       }
     } catch {
       logger.warn("解析图片URL主机失败，按原逻辑处理");
     }
-
     return getProxiedUrlSync(normalizedSrc);
   }
 
-  const dirPath = getDirectoryPath(markdownFilePath);
-  logger.debug("Markdown目录路径:", dirPath);
-
-  let fullPath: string;
-
-  if (normalizedSrc.startsWith("./")) {
-    fullPath = `${dirPath}/${normalizedSrc.substring(2)}`;
-    logger.debug("当前目录相对路径 (./):", fullPath);
-  } else if (normalizedSrc.startsWith("../")) {
-    const pathSegments = dirPath === "" ? [] : dirPath.split("/");
-    let parentDirCount = 0;
-    let remainingSrc = normalizedSrc;
-
-    while (remainingSrc.startsWith("../")) {
-      parentDirCount += 1;
-      remainingSrc = remainingSrc.substring(3);
-    }
-
-    const newPathLength = Math.max(0, pathSegments.length - parentDirCount);
-    const newBasePath = pathSegments.slice(0, newPathLength).join("/");
-    fullPath = newBasePath === "" ? remainingSrc : `${newBasePath}/${remainingSrc}`;
-    logger.debug("上级目录相对路径 (../):", fullPath);
-  } else if (normalizedSrc.startsWith("/")) {
-    fullPath = normalizedSrc.substring(1);
-    logger.debug("根目录绝对路径 (/):", fullPath);
-  } else {
-    fullPath = dirPath === "" ? normalizedSrc : `${dirPath}/${normalizedSrc}`;
-    logger.debug("当前目录相对路径(无前缀):", fullPath);
-  }
-
-  fullPath = fullPath.replace(/\/+/gu, "/").replace(/^\/+/u, "");
-
+  const fullPath = resolveRelativeRepoPath(markdownFilePath, normalizedSrc);
   const activeBranch = branch ?? GITHUB_REPO_BRANCH;
 
-  if (staticMode) {
-    const resolvedAsset = staticDataProvider.resolveAssetUrl(fullPath, activeBranch);
-    if (resolvedAsset !== null) {
-      if (resolvedAsset.storage === "bundled" || resolvedAsset.storage === "lfs") {
-        return resolvedAsset.url;
-      }
-      return getProxiedUrlSync(resolvedAsset.url);
+  if (isStaticDataMode()) {
+    const resolved = staticDataProvider.resolveAssetUrl(fullPath, activeBranch);
+    if (resolved !== null) {
+      return resolved.storage === "bundled" || resolved.storage === "lfs"
+        ? resolved.url
+        : getProxiedUrlSync(resolved.url);
     }
   }
 
-  const rawUrl = `https://raw.githubusercontent.com/${githubConfig.repoOwner}/${githubConfig.repoName}/${activeBranch}/${fullPath}`;
-  logger.debug("使用的分支:", activeBranch);
-  logger.debug("构建的原始URL:", rawUrl);
-
-  return getProxiedUrlSync(rawUrl);
-}
-
-function getDirectoryPath(filePath: string): string {
-  const lastSlashIndex = filePath.lastIndexOf("/");
-  if (lastSlashIndex === -1) {
-    return "";
-  }
-  return filePath.substring(0, lastSlashIndex);
+  const { repoOwner, repoName } = getGithubConfig();
+  return getProxiedUrlSync(
+    `https://raw.githubusercontent.com/${repoOwner}/${repoName}/${activeBranch}/${fullPath}`,
+  );
 }
 
 export const ProxyUrlTransformer = {

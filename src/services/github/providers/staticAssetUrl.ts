@@ -1,59 +1,44 @@
 import { getDataConfig } from "@/config";
 import { buildAppPath } from "@/utils/routing/basePath";
 
-/**
- * Encodes each path segment using `encodeURIComponent` while preserving `/` separators.
- */
-export function encodeStaticPathSegments(filePath: string): string {
-  const normalized = filePath.replace(/^\/+/u, "");
-  return normalized
-    .split("/")
-    .map((segment) => encodeURIComponent(segment))
-    .join("/");
-}
+export const encodeStaticPathSegments = (filePath: string): string =>
+  filePath.replace(/^\/+/u, "").split("/").map(encodeURIComponent).join("/");
 
-/**
- * Returns the app-relative base path prefix for static snapshot files (e.g. `/static-repo` or `/Repo-Viewer/static-repo`).
- */
-export function getStaticBaseAppPath(): string {
-  const appPath = buildAppPath(getDataConfig().staticBasePath);
-  return appPath.replace(/\/+$/u, "");
-}
+export const buildGitHubRawUrl = (owner: string, name: string, ref: string, path: string): string =>
+  `https://raw.githubusercontent.com/${owner}/${name}/${encodeStaticPathSegments(ref)}/${encodeStaticPathSegments(path)}`;
 
-/**
- * Checks whether a URL refers to a same-origin bundled static snapshot asset.
- */
+export const buildGitHubWebUrl = (
+  owner: string,
+  name: string,
+  branch: string,
+  path: string,
+  kind: "blob" | "tree" = "blob",
+): string =>
+  `https://github.com/${owner}/${name}/${kind}/${encodeStaticPathSegments(branch)}/${encodeStaticPathSegments(path)}`;
+
+export const getStaticBaseAppPath = (): string =>
+  buildAppPath(getDataConfig().staticBasePath).replace(/\/+$/u, "");
+
 export function isBundledStaticAssetUrl(url: string): boolean {
   const trimmed = url.trim();
-  if (trimmed === "") {
-    return false;
-  }
-
   const staticBase = getStaticBaseAppPath();
-  if (staticBase === "") {
+  if (trimmed === "" || staticBase === "") {
     return false;
   }
-
-  const prefixWithSlash = `${staticBase}/`;
-
+  const prefix = `${staticBase}/`;
   if (trimmed.startsWith("/")) {
-    return trimmed.startsWith(prefixWithSlash);
+    return trimmed.startsWith(prefix);
   }
-
-  if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+  if (/^https?:\/\//u.test(trimmed)) {
     if (typeof window === "undefined" || window.location?.origin === undefined) {
       return false;
     }
-
     try {
       const parsed = new URL(trimmed);
-      return (
-        parsed.origin === window.location.origin && parsed.pathname.startsWith(prefixWithSlash)
-      );
+      return parsed.origin === window.location.origin && parsed.pathname.startsWith(prefix);
     } catch {
       return false;
     }
   }
-
   return false;
 }

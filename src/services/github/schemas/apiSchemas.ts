@@ -1,18 +1,7 @@
-/**
- * GitHub API Schema定义模块
- *
- * 使用Zod定义GitHub API响应的数据结构和验证规则。
- */
-
 import { z } from "zod";
+import type { GitHubContent } from "@/types";
 
-export const GitHubLinksSchema = z.object({
-  self: z.string(),
-  git: z.string(),
-  html: z.string(),
-});
-
-export const GitHubContentItemSchema = z.object({
+const GitHubContentItemSchema = z.object({
   name: z.string(),
   path: z.string(),
   sha: z.string(),
@@ -22,31 +11,46 @@ export const GitHubContentItemSchema = z.object({
   git_url: z.string(),
   download_url: z.string().nullable(),
   type: z.enum(["file", "dir"]),
-  _links: GitHubLinksSchema.optional(),
+  _links: z.object({ self: z.string(), git: z.string(), html: z.string() }).optional(),
 });
 
-export const GitHubContentsResponseSchema = z.union([
+const GitHubContentsResponseSchema = z.union([
   GitHubContentItemSchema,
   z.array(GitHubContentItemSchema),
 ]);
 
-export type GitHubContentItem = z.infer<typeof GitHubContentItemSchema>;
+type GitHubContentItem = z.infer<typeof GitHubContentItemSchema>;
 export type GitHubContentsResponse = z.infer<typeof GitHubContentsResponseSchema>;
 
-/**
- * 安全验证GitHub内容响应
- */
-export function safeValidateGitHubContentsResponse(data: unknown):
-  | {
-      success: true;
-      data: GitHubContentsResponse;
-    }
-  | {
-      success: false;
-      error: string;
-    } {
-  const validation = GitHubContentsResponseSchema.safeParse(data);
-  return validation.success
-    ? { success: true, data: validation.data }
-    : { success: false, error: validation.error.message };
+export function safeValidateGitHubContentsResponse(
+  data: unknown,
+): { success: true; data: GitHubContentsResponse } | { success: false; error: string } {
+  const result = GitHubContentsResponseSchema.safeParse(data);
+  return result.success
+    ? { success: true, data: result.data }
+    : { success: false, error: result.error.message };
+}
+
+function transformItem({ _links: _ignored, size, ...rest }: GitHubContentItem): GitHubContent {
+  return size !== undefined ? { ...rest, size } : rest;
+}
+
+export function transformGitHubContentsResponse(
+  apiResponse: GitHubContentsResponse,
+): GitHubContent[] {
+  return Array.isArray(apiResponse) ? apiResponse.map(transformItem) : [transformItem(apiResponse)];
+}
+
+export function filterAndNormalizeGitHubContents(
+  contents: GitHubContent[],
+  {
+    excludeHidden = true,
+    excludeFiles = [],
+  }: { excludeHidden?: boolean; excludeFiles?: readonly string[] } = {},
+): GitHubContent[] {
+  return contents.filter(
+    (item) =>
+      (!excludeHidden || !item.name.startsWith(".")) &&
+      (excludeFiles.length === 0 || !excludeFiles.includes(item.name)),
+  );
 }

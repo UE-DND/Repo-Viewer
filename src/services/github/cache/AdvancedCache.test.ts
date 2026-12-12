@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import type { CacheConfig, CacheItemMeta } from "./CacheTypes";
+import type { CacheConfig, CacheItemMeta } from "./CachePersistence";
 
 const {
   initIndexedDBMock,

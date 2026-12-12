@@ -1,57 +1,46 @@
 import { logger } from "@/utils/logging/logger";
-import { createAbortError, isAbortError } from "@/utils/network/abort";
-
+import { isAbortError, throwIfAborted } from "@/utils/network/abort";
 import { isBundledStaticAssetUrl } from "../../providers";
 import {
   getAvailableProxyServices,
   markProxyServiceFailed,
   markProxyServiceSucceeded,
-} from "../../proxy/ProxyService";
+} from "../../proxy/ProxyHealthManager";
 import { ProxyUrlTransformer } from "../../proxy/ProxyUrlTransformer";
 
-function throwIfAborted(signal?: AbortSignal): void {
-  if (signal?.aborted === true) {
-    throw createAbortError("Request aborted");
-  }
-}
-
 /**
- * 静态/混合模式下的文件拉取策略：
- * - 同源静态打包文件直接 fetch（不走代理，允许离线 SW 命中）
- * - 远端大文件优先按配置尝试健康代理，失败后自动降级至访客本机 IP 直连 raw.githubusercontent.com
- * - 绝不回退到 /api/github
+ * 静态/混合模式拉取策略：同源静态文件直连（允许 SW 命中），远端大文件先尝试健康代理，
+ * 失败后降级至浏览器直连 raw.githubusercontent.com，绝不回退到 /api/github。
  */
 export async function fetchResponseWithStaticHybridFallback(
   url: string,
   signal?: AbortSignal,
 ): Promise<Response> {
   throwIfAborted(signal);
+  const fetchInit = signal !== undefined ? { signal } : undefined;
 
   if (isBundledStaticAssetUrl(url)) {
-    const response = await fetch(url, signal !== undefined ? { signal } : undefined);
+    const response = await fetch(url, fetchInit);
     if (!response.ok) {
-      throw new Error(`HTTP ${response.status.toString()} ${response.statusText}`);
+      throw new Error(`HTTP ${response.status} ${response.statusText}`);
     }
     return response;
   }
 
   for (const proxyService of getAvailableProxyServices()) {
     throwIfAborted(signal);
-
     const proxiedUrl = ProxyUrlTransformer.applyProxyToUrl(url, proxyService);
     if (proxiedUrl === url) {
       continue;
     }
 
     try {
-      const response = await fetch(proxiedUrl, signal !== undefined ? { signal } : undefined);
+      const response = await fetch(proxiedUrl, fetchInit);
       if (response.ok) {
         markProxyServiceSucceeded(proxyService);
         return response;
       }
-      logger.warn(
-        `代理请求返回异常状态 (${response.status.toString()})，尝试下一个节点: ${proxiedUrl}`,
-      );
+      logger.warn(`代理请求返回异常状态 (${response.status})，尝试下一个节点: ${proxiedUrl}`);
       markProxyServiceFailed(proxyService);
     } catch (error) {
       if (isAbortError(error)) {
@@ -63,9 +52,9 @@ export async function fetchResponseWithStaticHybridFallback(
   }
 
   throwIfAborted(signal);
-  const directResponse = await fetch(url, signal !== undefined ? { signal } : undefined);
+  const directResponse = await fetch(url, fetchInit);
   if (!directResponse.ok) {
-    throw new Error(`HTTP ${directResponse.status.toString()} ${directResponse.statusText}`);
+    throw new Error(`HTTP ${directResponse.status} ${directResponse.statusText}`);
   }
   return directResponse;
 }
@@ -74,6 +63,5 @@ export async function fetchTextWithStaticHybridFallback(
   url: string,
   signal?: AbortSignal,
 ): Promise<string> {
-  const response = await fetchResponseWithStaticHybridFallback(url, signal);
-  return response.text();
+  return (await fetchResponseWithStaticHybridFallback(url, signal)).text();
 }

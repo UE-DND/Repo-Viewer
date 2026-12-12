@@ -11,7 +11,6 @@ vi.mock("@/config", async (importOriginal) => {
   return {
     ...actual,
     getGithubConfig: () => ({ repoOwner: "o", repoName: "r", repoBranch: "main" }),
-    getRuntimeConfig: () => ({ isDev: false }),
     isStaticDataMode: isStaticDataModeMock,
     getDataConfig: () => ({
       mode: isStaticDataModeMock() ? "static" : "api",

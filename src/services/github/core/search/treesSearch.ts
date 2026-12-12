@@ -1,37 +1,11 @@
-/**
- * 本地文件搜索模块
- *
- * 使用 Git Trees API 搜索指定分支中的文件。
- *
- * @module search/treesSearch
- */
-
 import type { GitHubContent } from "@/types";
-import { createAbortError } from "@/utils/network/abort";
-
+import { throwIfAborted } from "@/utils/network/abort";
+import { buildGitHubRawUrl, buildGitHubWebUrl } from "../../providers";
 import { GITHUB_REPO_NAME, GITHUB_REPO_OWNER } from "../Config";
+import { getBranchTreeListing } from "./trees";
 
 type FileTypeFilter = string | string[] | undefined;
 
-function normalizeFileTypeFilters(fileTypeFilter: FileTypeFilter): Set<string> {
-  const values = Array.isArray(fileTypeFilter) ? fileTypeFilter : [fileTypeFilter];
-  const normalized = new Set<string>();
-
-  for (const value of values) {
-    const trimmed = value?.trim().toLowerCase();
-    if (trimmed === undefined || trimmed === "") {
-      continue;
-    }
-
-    normalized.add(trimmed.startsWith(".") ? trimmed.slice(1) : trimmed);
-  }
-
-  return normalized;
-}
-
-/**
- * 在单个分支中使用 Trees API 搜索
- */
 export async function searchBranchWithTreesApi(
   searchTerm: string,
   branch: string,
@@ -39,75 +13,58 @@ export async function searchBranchWithTreesApi(
   fileTypeFilter?: FileTypeFilter,
   signal?: AbortSignal,
 ): Promise<{ items: GitHubContent[]; truncated: boolean }> {
-  if (signal?.aborted === true) {
-    throw createAbortError("Request aborted");
-  }
+  throwIfAborted(signal);
 
-  const { getBranchTreeListing } = await import("./trees");
   const listing = await getBranchTreeListing(branch, signal);
   if (listing === null) {
     throw new Error("Branch tree unavailable");
   }
 
-  const normalizedSearchTerm = searchTerm.trim().toLowerCase();
+  const normalizedTerm = searchTerm.trim().toLowerCase();
   const normalizedPrefix = pathPrefix.replace(/\/+$/u, "");
-  const normalizedFileTypeFilters = normalizeFileTypeFilters(fileTypeFilter);
+  const extFilters = new Set(
+    (Array.isArray(fileTypeFilter) ? fileTypeFilter : [fileTypeFilter])
+      .map((v) => v?.trim().toLowerCase().replace(/^\./, "") ?? "")
+      .filter(Boolean),
+  );
 
-  const results: GitHubContent[] = [];
-
+  const items: GitHubContent[] = [];
   for (const item of listing.tree) {
     if (item.type !== "blob") {
       continue;
     }
-
     const itemPath = item.path ?? "";
-    const fileName = itemPath.includes("/")
-      ? itemPath.slice(itemPath.lastIndexOf("/") + 1)
-      : itemPath;
-
-    if (!itemPath.toLowerCase().includes(normalizedSearchTerm)) {
+    if (!itemPath.toLowerCase().includes(normalizedTerm)) {
       continue;
     }
-
     if (normalizedPrefix !== "" && !itemPath.startsWith(`${normalizedPrefix}/`)) {
       continue;
     }
 
-    if (normalizedFileTypeFilters.size > 0) {
-      const ext = fileName.includes(".")
-        ? fileName.slice(fileName.lastIndexOf(".") + 1).toLowerCase()
-        : "";
-      if (!normalizedFileTypeFilters.has(ext)) {
+    const fileName = itemPath.slice(itemPath.lastIndexOf("/") + 1);
+    if (extFilters.size > 0) {
+      const dot = fileName.lastIndexOf(".");
+      if (!extFilters.has(dot !== -1 ? fileName.slice(dot + 1).toLowerCase() : "")) {
         continue;
       }
     }
 
-    const safeBranchSegments = branch.split("/").map(encodeURIComponent).join("/");
-    const normalizedPath = itemPath.replace(/^\/+/u, "");
-    const encodedPath = normalizedPath.split("/").map(encodeURIComponent).join("/");
-
-    const result: GitHubContent = {
+    items.push({
       name: fileName,
       path: itemPath,
       type: "file",
       sha: item.sha ?? "",
       url: item.url ?? "",
       html_url:
-        item.htmlUrl ??
-        `https://github.com/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/blob/${safeBranchSegments}/${encodedPath}`,
+        item.htmlUrl ?? buildGitHubWebUrl(GITHUB_REPO_OWNER, GITHUB_REPO_NAME, branch, itemPath),
       download_url:
         item.downloadUrl !== undefined
           ? item.downloadUrl
-          : `https://raw.githubusercontent.com/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/${safeBranchSegments}/${encodedPath}`,
+          : buildGitHubRawUrl(GITHUB_REPO_OWNER, GITHUB_REPO_NAME, branch, itemPath),
       ...(item.staticStorage !== undefined ? { staticStorage: item.staticStorage } : {}),
-    };
-
-    if (item.size !== undefined) {
-      result.size = item.size;
-    }
-
-    results.push(result);
+      ...(item.size !== undefined ? { size: item.size } : {}),
+    });
   }
 
-  return { items: results, truncated: listing.truncated };
+  return { items, truncated: listing.truncated };
 }
