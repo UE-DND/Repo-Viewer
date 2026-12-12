@@ -24,22 +24,34 @@ export const loadEnvFiles = (rootDir: string, files: string[] = DEFAULT_ENV_FILE
 };
 
 export const loadRepoViewerConfigFile = (rootDir: string): RepoViewerFileConfig | null => {
-  const configPath = path.join(rootDir, REPO_VIEWER_CONFIG_FILENAME);
-  if (!fs.existsSync(configPath)) {
-    return null;
+  const configPath = path.resolve(rootDir, REPO_VIEWER_CONFIG_FILENAME);
+  let rawText: string;
+  try {
+    rawText = fs.readFileSync(configPath, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return null;
+    }
+    throw error;
   }
-
-  const rawText = fs.readFileSync(configPath, "utf8");
   let parsed: unknown;
   try {
     parsed = JSON.parse(rawText);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    throw new Error(`[config] Failed to parse ${REPO_VIEWER_CONFIG_FILENAME}: ${message}`);
+    throw new Error(
+      `[config] Failed to parse ${REPO_VIEWER_CONFIG_FILENAME}: ${error instanceof Error ? error.message : String(error)}`,
+    );
   }
-
   return validateRepoViewerFileConfig(parsed);
 };
 
 export const collectTokens = (env: NodeJS.ProcessEnv = process.env): string[] =>
   parseTokenList(env["GITHUB_TOKEN"]);
+
+export const encodePathSegments = (input: string): string =>
+  input.split("/").map(encodeURIComponent).join("/");
+
+export const serializeJson = (value: unknown): string =>
+  `${JSON.stringify(value, null, 2)
+    .replace(/\u2028/gu, "\\u2028")
+    .replace(/\u2029/gu, "\\u2029")}\n`;

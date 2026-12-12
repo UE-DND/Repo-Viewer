@@ -1,6 +1,6 @@
 import type { LogLevel } from "../../src/shared/repoConfig";
 
-const colors = {
+export const viteLogColors = {
   reset: "\x1b[0m",
   bright: "\x1b[1m",
   dim: "\x1b[2m",
@@ -20,35 +20,30 @@ export interface ViteLogger {
   info: (...args: unknown[]) => void;
 }
 
-const getTimestamp = (): string => new Date().toLocaleTimeString("zh-CN", { hour12: false });
+const prefix = (color: string) =>
+  `${viteLogColors.dim}${new Date().toLocaleTimeString("zh-CN", { hour12: false })}${viteLogColors.reset} ${viteLogColors.bright}${color}[vite]${viteLogColors.reset}`;
 
-const formatPrefix = (accentColor: string): string =>
-  `${colors.dim}${getTimestamp()}${colors.reset} ${colors.bright}${accentColor}[vite]${colors.reset}`;
-
-/** Create a conditional terminal logger for Vite dev/build hooks governed by `LOG_LEVEL`. */
 export const createViteLogger = (logLevel: LogLevel): ViteLogger => ({
   log: (...args) => {
     if (logLevel === "debug") {
       // oxlint-disable-next-line no-console -- Dev-only Vite CLI diagnostics gated by LOG_LEVEL=debug
-      console.log(formatPrefix(colors.cyan), ...args);
+      console.log(prefix(viteLogColors.cyan), ...args);
     }
   },
   warn: (...args) => {
     if (logLevel === "debug" || logLevel === "warn") {
-      console.warn(formatPrefix(colors.yellow), ...args);
+      console.warn(prefix(viteLogColors.yellow), ...args);
     }
   },
   error: (...args) => {
     if (logLevel !== "silent") {
-      console.error(formatPrefix(colors.red), ...args);
+      console.error(prefix(viteLogColors.red), ...args);
     }
   },
   info: (...args) => {
     if (logLevel === "debug") {
       // oxlint-disable-next-line no-console -- Dev-only Vite CLI diagnostics gated by LOG_LEVEL=debug
-      console.info(formatPrefix(colors.blue), ...args);
+      console.info(prefix(viteLogColors.blue), ...args);
     }
   },
 });
-
-export const viteLogColors = colors;

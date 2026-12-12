@@ -4,7 +4,6 @@ import babel from "@rolldown/plugin-babel";
 import * as path from "path";
 import { fileURLToPath } from "url";
 import { ROLLDOWN_OUTPUT_OPTIONS } from "./config/vite/build";
-import { applyDevServerProcessEnv, loadRepoViewerConfigFile } from "./config/vite/env";
 import { createViteLogger } from "./config/vite/logger";
 import {
   createBuildArtifactsPlugin,
@@ -13,6 +12,7 @@ import {
   createStaticHostingPlugin,
   createVercelApiHandlerPlugin,
 } from "./config/vite/plugins";
+import { loadRepoViewerConfigFile } from "./scripts/utils/env";
 import { normalizeBaseUrl, resolvePublicAppConfig } from "./src/shared/repoConfig";
 import packageJson from "./package.json";
 
@@ -25,7 +25,11 @@ export default defineConfig(({ command, mode }) => {
   const publicConfig = resolvePublicAppConfig({ env, fileConfig });
 
   if (!isTestMode && command === "serve") {
-    applyDevServerProcessEnv(env);
+    for (const [key, value] of Object.entries(env)) {
+      if (process.env[key] === undefined && value !== undefined) {
+        process.env[key] = value;
+      }
+    }
   }
 
   const dataMode = publicConfig.data.mode;
@@ -90,29 +94,14 @@ export default defineConfig(({ command, mode }) => {
         "no-unassigned-vars": "off",
         "no-debugger": "error",
       },
-      overrides: [
-        {
-          files: ["**/*.{js,jsx}"],
-          rules: {
-            "@typescript-eslint/no-explicit-any": "warn",
-          },
-        },
-      ],
-      options: {
-        typeAware: true,
-        typeCheck: true,
-      },
+      options: { typeAware: true, typeCheck: true },
     },
     test: {
-      expect: {
-        requireAssertions: true,
-      },
+      expect: { requireAssertions: true },
       include: ["src/**/*.test.ts", "api/**/*.test.ts"],
       environment: "node",
     },
-    staged: {
-      "*": "vp check --fix",
-    },
+    staged: { "*": "vp check --fix" },
     plugins: lazyPlugins(() => [
       react(),
       babel({ presets: [reactCompilerPreset()] }),
@@ -130,23 +119,12 @@ export default defineConfig(({ command, mode }) => {
     ]),
     build: {
       chunkSizeWarningLimit: 2000,
-      rolldownOptions: {
-        output: ROLLDOWN_OUTPUT_OPTIONS,
-      },
+      rolldownOptions: { output: ROLLDOWN_OUTPUT_OPTIONS },
     },
-    server: {
-      port: 3000,
-      open: true,
-    },
-    css: {
-      transformer: "lightningcss",
-    },
-    resolve: {
-      tsconfigPaths: true,
-    },
-    optimizeDeps: {
-      exclude: ["katex"],
-    },
+    server: { port: 3000, open: true },
+    css: { transformer: "lightningcss" },
+    resolve: { tsconfigPaths: true },
+    optimizeDeps: { exclude: ["katex"] },
     define: {
       __APP_VERSION__: JSON.stringify(packageJson.version),
       ...(!isTestMode ? { __REPO_VIEWER_CONFIG__: JSON.stringify(publicConfig) } : {}),

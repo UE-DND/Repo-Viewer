@@ -6,52 +6,18 @@ import {
   resolveConfiguredRepoSpec,
   resolvePublicAppConfig,
 } from "../src/shared/repoConfig.ts";
+import type { GitHubContent, InitialContentHydrationPayload } from "../src/types/github.ts";
 import { resolveRepoRoot } from "./utils/paths.ts";
-import { collectTokens, loadEnvFiles, loadRepoViewerConfigFile } from "./utils/env.ts";
-
-type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
-
-interface InitialContentHydrationPayload {
-  version: number;
-  generatedAt: string;
-  branch: string;
-  repo: {
-    owner: string;
-    name: string;
-  };
-  directories: Array<{
-    path: string;
-    contents: JsonValue[];
-  }>;
-  files: Array<{
-    path: string;
-    downloadUrl?: string | null;
-    sha?: string;
-    content: string;
-    encoding?: "utf-8" | "base64";
-  }>;
-  metadata?: Record<string, JsonValue>;
-}
-
-interface InitialContentManifest {
-  version: number;
-  generatedAt: string;
-  repo: {
-    owner: string;
-    name: string;
-  };
-  branches: Record<
-    string,
-    {
-      payloadPath: string;
-    }
-  >;
-}
+import {
+  collectTokens,
+  encodePathSegments,
+  loadEnvFiles,
+  loadRepoViewerConfigFile,
+  serializeJson,
+} from "./utils/env.ts";
 
 const rootDir = resolveRepoRoot(import.meta.url);
 const outputDir = path.join(rootDir, "public", "initial-content");
-const manifestOutputPath = path.join(outputDir, "manifest.json");
-
 if (process.argv[2] !== "--vite-env") {
   loadEnvFiles(rootDir);
 }
@@ -63,130 +29,73 @@ const repo = configuredRepo?.name ?? "";
 const branch = configuredRepo?.branch ?? CONFIG_DEFAULTS.OMITTED_BRANCH_FALLBACK;
 const tokens = collectTokens();
 
-const buildHeaders = (token: string, accept: string): Record<string, string> => {
-  const headers: Record<string, string> = {
-    Accept: accept,
-    "User-Agent": "Repo-Viewer",
-  };
-
-  if (token.length > 0) {
-    headers.Authorization = `token ${token}`;
-  }
-
-  return headers;
-};
-
-const fetchWithTokens = async (url: string, accept: string): Promise<Response> => {
+async function fetchWithTokens(url: string, accept: string): Promise<Response> {
   let attempt = 0;
   let response: Response;
   do {
+    const token = tokens[attempt] ?? "";
     response = await fetch(url, {
       method: "GET",
-      headers: buildHeaders(tokens[attempt] ?? "", accept),
+      headers: {
+        Accept: accept,
+        "User-Agent": "Repo-Viewer",
+        ...(token.length > 0 ? { Authorization: `token ${token}` } : {}),
+      },
     });
     attempt += 1;
   } while (attempt < tokens.length && (response.status === 401 || response.status === 403));
-
+  if (!response.ok) {
+    throw new Error(`Request failed: ${response.status} ${response.statusText}`);
+  }
   return response;
-};
+}
 
-const fetchJson = async <T>(url: string): Promise<T> => {
-  const response = await fetchWithTokens(url, "application/vnd.github.v3+json");
-  if (!response.ok) {
-    throw new Error(`Request failed: ${response.status} ${response.statusText}`);
-  }
-  return (await response.json()) as T;
-};
-
-const fetchText = async (url: string): Promise<string> => {
-  const response = await fetchWithTokens(url, "application/vnd.github.v3.raw");
-  if (!response.ok) {
-    throw new Error(`Request failed: ${response.status} ${response.statusText}`);
-  }
-  return response.text();
-};
-
-const encodePathSegments = (input: string): string =>
-  input
-    .split("/")
-    .map((segment) => encodeURIComponent(segment))
-    .join("/");
-
-function isDirectoryEntry(value: unknown): value is {
-  name: string;
-  type: string;
-  path: string;
-  sha: string;
-  download_url?: unknown;
-} {
-  if (typeof value !== "object" || value === null) {
+function isDirectoryEntry(v: unknown): v is GitHubContent {
+  if (typeof v !== "object" || v === null) {
     return false;
   }
-  const record = value as Record<string, unknown>;
+  const r = v as Record<string, unknown>;
   return (
-    typeof record["name"] === "string" &&
-    typeof record["type"] === "string" &&
-    typeof record["path"] === "string" &&
-    typeof record["sha"] === "string"
+    typeof r["name"] === "string" &&
+    typeof r["type"] === "string" &&
+    typeof r["path"] === "string" &&
+    typeof r["sha"] === "string"
   );
 }
 
-const serializeJson = (
-  value: JsonValue | InitialContentHydrationPayload | InitialContentManifest,
-): string =>
-  `${JSON.stringify(value, null, 2)
-    .replace(/\u2028/g, "\\u2028")
-    .replace(/\u2029/g, "\\u2029")}\n`;
-
-const buildManifest = (
-  repoOwner: string,
-  repoName: string,
-  generatedAt: string,
-  branchEntries: InitialContentManifest["branches"],
-): InitialContentManifest => ({
-  version: 1,
-  generatedAt,
-  repo: {
-    owner: repoOwner,
-    name: repoName,
-  },
-  branches: branchEntries,
-});
-
-const writeOutput = async (payload: InitialContentHydrationPayload | null): Promise<void> => {
+async function writeOutput(payload: InitialContentHydrationPayload | null): Promise<void> {
   await fs.promises.rm(outputDir, { recursive: true, force: true });
   await fs.promises.mkdir(outputDir, { recursive: true });
 
   const generatedAt = new Date().toISOString();
-  const manifest = buildManifest(owner, repo, generatedAt, {});
-
+  const branches: Record<string, { payloadPath: string }> = {};
   if (payload !== null) {
-    const payloadFileName = `${encodeURIComponent(payload.branch)}.json`;
-    const payloadPath = path.join(outputDir, payloadFileName);
-    const payloadUrlPath = `/initial-content/${payloadFileName}`;
-
+    const fileName = `${encodeURIComponent(payload.branch)}.json`;
     payload.generatedAt = generatedAt;
-    manifest.branches[payload.branch] = {
-      payloadPath: payloadUrlPath,
-    };
-
-    await fs.promises.writeFile(payloadPath, serializeJson(payload), "utf8");
+    branches[payload.branch] = { payloadPath: `/initial-content/${fileName}` };
+    await fs.promises.writeFile(path.join(outputDir, fileName), serializeJson(payload), "utf8");
   }
+  await fs.promises.writeFile(
+    path.join(outputDir, "manifest.json"),
+    serializeJson({ version: 1, generatedAt, repo: { owner, name: repo }, branches }),
+    "utf8",
+  );
+}
 
-  await fs.promises.writeFile(manifestOutputPath, serializeJson(manifest), "utf8");
-};
-
-const run = async (): Promise<void> => {
+async function run(): Promise<void> {
   if (configuredRepo === null) {
     console.warn("[hydration] Missing GITHUB_REPO, writing null payload.");
     await writeOutput(null);
     return;
   }
 
-  const contentsUrl = `https://api.github.com/repos/${owner}/${repo}/contents?ref=${encodeURIComponent(branch)}`;
   let contents: unknown;
   try {
-    contents = await fetchJson<unknown>(contentsUrl);
+    const res = await fetchWithTokens(
+      `https://api.github.com/repos/${owner}/${repo}/contents?ref=${encodeURIComponent(branch)}`,
+      "application/vnd.github.v3+json",
+    );
+    contents = await res.json();
   } catch (error) {
     console.warn("[hydration] GitHub API fetch failed, writing null payload.", error);
     await writeOutput(null);
@@ -194,9 +103,7 @@ const run = async (): Promise<void> => {
   }
 
   if (!Array.isArray(contents)) {
-    console.warn(
-      "[hydration] Unexpected non-array contents response from GitHub API, writing null payload.",
-    );
+    console.warn("[hydration] Unexpected non-array contents response, writing null payload.");
     await writeOutput(null);
     return;
   }
@@ -206,64 +113,45 @@ const run = async (): Promise<void> => {
     contents.filter(isDirectoryEntry),
     features.homepageFilter.allowedFileTypes,
   );
-
+  const readmePath = readmeItem?.path ?? "";
+  const readmeSha = readmeItem?.sha ?? "";
   let readmeContent: string | null = null;
-  let readmePath = "";
-  let readmeSha = "";
-  let readmeDownloadUrl: string | null = null;
 
-  if (readmeItem !== undefined) {
-    readmePath = readmeItem.path;
-    readmeSha = readmeItem.sha;
-    readmeDownloadUrl =
-      typeof readmeItem.download_url === "string" ? readmeItem.download_url : null;
-
-    if (readmePath.length > 0) {
-      const readmeApiUrl = `https://api.github.com/repos/${owner}/${repo}/contents/${encodePathSegments(readmePath)}?ref=${encodeURIComponent(branch)}`;
-      try {
-        readmeContent = await fetchText(readmeApiUrl);
-      } catch (error) {
-        console.warn("[hydration] README fetch failed, skipping.", error);
-      }
+  if (readmePath.length > 0) {
+    try {
+      const res = await fetchWithTokens(
+        `https://api.github.com/repos/${owner}/${repo}/contents/${encodePathSegments(readmePath)}?ref=${encodeURIComponent(branch)}`,
+        "application/vnd.github.v3.raw",
+      );
+      readmeContent = await res.text();
+    } catch (error) {
+      console.warn("[hydration] README fetch failed, skipping.", error);
     }
   }
 
-  const payload: InitialContentHydrationPayload = {
+  await writeOutput({
     version: 1,
     generatedAt: "",
     branch,
-    repo: {
-      owner,
-      name: repo,
-    },
-    directories: [
-      {
-        path: "",
-        contents: contents as JsonValue[],
-      },
-    ],
+    repo: { owner, name: repo },
+    directories: [{ path: "", contents: contents as GitHubContent[] }],
     files:
       readmeContent !== null
         ? [
             {
               path: readmePath,
-              downloadUrl: readmeDownloadUrl,
+              downloadUrl:
+                typeof readmeItem?.download_url === "string" ? readmeItem.download_url : null,
               sha: readmeSha,
               content: readmeContent,
               encoding: "utf-8",
             },
           ]
         : [],
-    metadata: {
-      allowReadmeHydration: true,
-      readmePath,
-      readmeSha,
-    },
-  };
-
-  await writeOutput(payload);
+    metadata: { allowReadmeHydration: true, readmePath, readmeSha },
+  });
   console.log("[hydration] Initial content generated.");
-};
+}
 
 run().catch((error: unknown) => {
   console.error("[hydration] Generation failed:", error);
