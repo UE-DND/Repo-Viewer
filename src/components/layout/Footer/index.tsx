@@ -1,4 +1,3 @@
-import React, { useMemo } from "react";
 import { Box, Typography, Link, Container, useTheme } from "@mui/material";
 import { getFeaturesConfig } from "@/config";
 import { useI18n } from "@/contexts/I18nContext";
@@ -6,57 +5,46 @@ import { usePreviewContext } from "@/contexts/unified";
 
 declare const __APP_VERSION__: string;
 
-/**
- * 解析页脚左侧文本配置
- * 支持格式：
- * - "[文本](链接)" - 显示可点击的链接
- * - "纯文本" - 显示纯文本
- * - "" - 不显示
- */
-const parseFooterLeftText = (
-  text: string,
-):
-  | { type: "link"; content: string; href: string }
-  | { type: "text"; content: string }
-  | { type: "empty" } => {
+function parseFooterLeftText(text: string) {
   if (text.trim() === "") {
-    return { type: "empty" };
+    return null;
   }
+  const match = /^\[(.+?)\]\((.+?)\)$/.exec(text);
+  return match?.[1] !== undefined && match[2] !== undefined
+    ? { content: match[1], href: match[2] }
+    : { content: text, href: null };
+}
 
-  // 匹配 Markdown 链接格式: [文本](链接)
-  const linkRegex = /^\[(.+?)\]\((.+?)\)$/;
-  const linkMatch = linkRegex.exec(text);
-  if (linkMatch?.[1] !== undefined && linkMatch[2] !== undefined) {
-    return {
-      type: "link",
-      content: linkMatch[1],
-      href: linkMatch[2],
-    };
-  }
-
-  return { type: "text", content: text };
-};
-
-/**
- * 页脚组件
- *
- * 显示应用底部信息。
- */
-const Footer: React.FC = () => {
+export default function Footer() {
   const version = __APP_VERSION__;
   const theme = useTheme();
   const { t } = useI18n();
   const { previewState } = usePreviewContext();
-  const featuresConfig = getFeaturesConfig();
-  const footerLeftConfig = useMemo(
-    () => parseFooterLeftText(featuresConfig.footer.leftText),
-    [featuresConfig.footer.leftText],
-  );
-  const showFooterLeftElement = footerLeftConfig.type !== "empty";
 
   if (previewState.previewingImageItem !== null) {
     return null;
   }
+
+  const left = parseFooterLeftText(getFeaturesConfig().footer.leftText);
+  const credit = (
+    <>
+      {t("ui.footer.presentedBy")}{" "}
+      <Link
+        color="primary"
+        href="https://github.com/CQUT-OpenProject/Repo-Viewer"
+        target="_blank"
+        rel="noopener"
+        sx={{
+          textDecoration: "none",
+          transition: "color 0.3s cubic-bezier(0.4, 0, 0.2, 1)",
+          "&:hover": { color: theme.palette.primary.dark, textDecoration: "none" },
+        }}
+      >
+        RepoViewer
+      </Link>
+      {version !== "" && <> {version}</>}
+    </>
+  );
 
   return (
     <Box
@@ -67,36 +55,25 @@ const Footer: React.FC = () => {
         mt: "auto",
         borderTop: "1px solid",
         borderColor: "divider",
-        backgroundColor: theme.palette.background.default,
+        bgcolor: theme.palette.background.default,
         transition: "background-color 0.3s, border-color 0.3s",
       }}
     >
       <Container maxWidth="lg">
         <Box
           sx={{
-            display: { xs: "flex", sm: "grid" },
-            flexDirection: { xs: "column", sm: "row" },
-            gridTemplateColumns: { sm: "1fr 1fr" },
-            gap: { xs: 1, sm: 0 },
+            display: "flex",
+            flexDirection: "row",
+            flexWrap: "wrap",
             alignItems: "center",
+            justifyContent: { xs: "center", sm: left !== null ? "space-between" : "flex-end" },
+            gap: { xs: left !== null ? 0.75 : 0, sm: 2 },
           }}
         >
-          {/* 移动端：自定义左侧信息和RepoViewer信息在一行 / 桌面端：自定义左侧信息 */}
-          <Box
-            sx={{
-              display: { xs: "flex", sm: "flex" },
-              alignItems: "center",
-              justifyContent: { xs: "center", sm: "flex-start" },
-              order: { xs: 1, sm: 1 },
-              flexWrap: "wrap",
-              gap: { xs: showFooterLeftElement ? 0.75 : 0, sm: 0 },
-              visibility: { xs: "visible", sm: showFooterLeftElement ? "visible" : "hidden" },
-            }}
-          >
-            {/* 自定义左侧信息 */}
-            {showFooterLeftElement && footerLeftConfig.type === "link" ? (
+          {left !== null &&
+            (left.href !== null ? (
               <Link
-                href={footerLeftConfig.href}
+                href={left.href}
                 target="_blank"
                 rel="noopener noreferrer"
                 sx={{
@@ -104,107 +81,43 @@ const Footer: React.FC = () => {
                   fontSize: { xs: "0.6875rem", sm: "0.75rem" },
                   color: "text.secondary",
                   transition: "color 0.3s cubic-bezier(0.4, 0, 0.2, 1)",
-                  "&:hover": {
-                    color: theme.palette.primary.main,
-                  },
+                  "&:hover": { color: theme.palette.primary.main },
                 }}
               >
-                {footerLeftConfig.content}
+                {left.content}
               </Link>
-            ) : null}
-
-            {showFooterLeftElement && footerLeftConfig.type === "text" ? (
+            ) : (
               <Typography
                 variant="caption"
                 color="text.secondary"
-                sx={{
-                  fontSize: { xs: "0.6875rem", sm: "0.75rem" },
-                }}
+                sx={{ fontSize: { xs: "0.6875rem", sm: "0.75rem" } }}
               >
-                {footerLeftConfig.content}
+                {left.content}
               </Typography>
-            ) : null}
+            ))}
 
-            {/* 分隔符 - 仅移动端显示 */}
-            {showFooterLeftElement ? (
-              <Typography
-                variant="caption"
-                color="text.secondary"
-                sx={{
-                  display: { xs: "inline", sm: "none" },
-                  fontSize: { xs: "0.6875rem", sm: "0.75rem" },
-                  mx: { xs: 0.375, sm: 0.5 },
-                }}
-              >
-                •
-              </Typography>
-            ) : null}
-
-            {/* RepoViewer 信息 - 移动端显示 */}
+          {left !== null && (
             <Typography
               variant="caption"
               color="text.secondary"
-              sx={{
-                display: { xs: "inline", sm: "none" },
-                fontSize: { xs: "0.6875rem", sm: "0.75rem" },
-                textAlign: "center",
-              }}
+              sx={{ display: { xs: "inline", sm: "none" }, fontSize: "0.6875rem", mx: 0.375 }}
             >
-              {t("ui.footer.presentedBy")}{" "}
-              <Link
-                color="primary"
-                href="https://github.com/CQUT-OpenProject/Repo-Viewer"
-                target="_blank"
-                rel="noopener"
-                sx={{
-                  textDecoration: "none",
-                  transition: "color 0.3s cubic-bezier(0.4, 0, 0.2, 1)",
-                  "&:hover": {
-                    color: theme.palette.primary.dark,
-                    textDecoration: "none",
-                  },
-                }}
-              >
-                RepoViewer
-              </Link>
-              {version !== "" && <> {version}</>}
+              •
             </Typography>
-          </Box>
+          )}
 
-          {/* RepoViewer 信息 - 桌面端显示 */}
           <Typography
             variant="caption"
             color="text.secondary"
             sx={{
-              display: { xs: "none", sm: "block" },
-              textAlign: "right",
-              fontSize: "0.75rem",
-              order: 3,
+              fontSize: { xs: "0.6875rem", sm: "0.75rem" },
+              textAlign: { xs: "center", sm: "right" },
             }}
           >
-            {t("ui.footer.presentedBy")}{" "}
-            <Link
-              color="primary"
-              href="https://github.com/CQUT-OpenProject/Repo-Viewer"
-              target="_blank"
-              rel="noopener"
-              sx={{
-                textDecoration: "none",
-                transition: "color 0.3s cubic-bezier(0.4, 0, 0.2, 1)",
-                "&:hover": {
-                  color: theme.palette.primary.dark,
-                  textDecoration: "none",
-                },
-              }}
-            >
-              RepoViewer
-            </Link>
-            {version !== "" && <> {version}</>}
+            {credit}
           </Typography>
         </Box>
       </Container>
     </Box>
   );
-};
-
-export default Footer;
+}

@@ -1,7 +1,7 @@
 import { Box, Typography } from "@mui/material";
 import { LazyMarkdownPreview } from "@/utils/lazy-loading";
 import { MarkdownPreviewSkeleton } from "@/components/ui/skeletons";
-import type { DirectoryReadme } from "@/hooks/github/types";
+import type { DirectoryReadme } from "@/types";
 import { useI18n } from "@/contexts/I18nContext";
 
 interface ReadmeSectionProps {
@@ -32,12 +32,10 @@ export default function ReadmeSection({
           readmeContent={content}
           loadingReadme={false}
           isSmallScreen={isSmallScreen}
-          lazyLoad={false}
           previewingItem={item}
-          withTopMargin={false}
         />
       ) : loading ? (
-        <MarkdownPreviewSkeleton isSmallScreen={isSmallScreen} withTopMargin={false} />
+        <MarkdownPreviewSkeleton isSmallScreen={isSmallScreen} />
       ) : (
         <Typography
           variant="body2"

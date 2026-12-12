@@ -1,11 +1,19 @@
-html {
-  overflow-y: scroll;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(0, 0, 0, 0.2) transparent;
+:root {
+  --rv-scrollbar-thumb: rgba(0, 0, 0, 0.2);
+  --rv-scrollbar-thumb-hover: rgba(0, 0, 0, 0.3);
+  --rv-scrollbar-track: transparent;
 }
 
 html[data-theme="dark"] {
-  scrollbar-color: rgba(255, 255, 255, 0.2) rgba(255, 255, 255, 0.03);
+  --rv-scrollbar-thumb: rgba(255, 255, 255, 0.2);
+  --rv-scrollbar-thumb-hover: rgba(255, 255, 255, 0.3);
+  --rv-scrollbar-track: rgba(255, 255, 255, 0.03);
+}
+
+html {
+  overflow-y: scroll;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rv-scrollbar-thumb) var(--rv-scrollbar-track);
 }
 
 body {
@@ -72,12 +80,7 @@ body {
   border-color: rgba(208, 188, 255, 0.2) !important;
 }
 
-[data-theme="dark"] .markdown-body h1,
-[data-theme="dark"] .markdown-body h2,
-[data-theme="dark"] .markdown-body h3,
-[data-theme="dark"] .markdown-body h4,
-[data-theme="dark"] .markdown-body h5,
-[data-theme="dark"] .markdown-body h6 {
+[data-theme="dark"] .markdown-body :is(h1, h2, h3, h4, h5, h6) {
   color: #e6e1e5 !important;
   border-bottom-color: rgba(208, 188, 255, 0.1) !important;
 }
@@ -89,91 +92,37 @@ body {
 }
 
 ::-webkit-scrollbar-track {
-  background: transparent;
+  background: var(--rv-scrollbar-track);
   border-radius: 10px;
 }
 
 ::-webkit-scrollbar-thumb {
-  background-color: rgba(0, 0, 0, 0.2);
+  background-color: var(--rv-scrollbar-thumb);
   border-radius: 10px;
-  border: 2px solid transparent;
-  background-clip: padding-box;
-}
-
-[data-theme="dark"] ::-webkit-scrollbar-track {
-  background: rgba(255, 255, 255, 0.03);
-  border-radius: 10px;
-}
-
-[data-theme="dark"] ::-webkit-scrollbar-thumb {
-  background-color: rgba(255, 255, 255, 0.2);
   border: 2px solid transparent;
   background-clip: padding-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(0, 0, 0, 0.3);
+  background-color: var(--rv-scrollbar-thumb-hover);
 }
 
-[data-theme="dark"] ::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(255, 255, 255, 0.3);
-}
-
-::-webkit-scrollbar-corner,
-[data-theme="dark"] ::-webkit-scrollbar-corner {
+::-webkit-scrollbar-corner {
   background: transparent;
 }
 
 /* 图片预览容器 */
-.image-preview-container {
+.image-preview-container,
+.image-preview-container img {
   will-change: transform, opacity;
+}
+
+.image-preview-container {
   backface-visibility: hidden;
 }
 
 .image-preview-container img {
-  will-change: transform, opacity;
   transition: opacity 0.4s ease;
-}
-
-.image-preview-container::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-
-.image-preview-container::-webkit-scrollbar-track {
-  background: transparent;
-  border-radius: 10px;
-}
-
-.image-preview-container::-webkit-scrollbar-thumb {
-  background-color: rgba(0, 0, 0, 0.2);
-  border-radius: 10px;
-  border: 2px solid transparent;
-  background-clip: padding-box;
-}
-
-[data-theme="dark"] .image-preview-container::-webkit-scrollbar-track {
-  background: rgba(255, 255, 255, 0.03);
-  border-radius: 10px;
-}
-
-[data-theme="dark"] .image-preview-container::-webkit-scrollbar-thumb {
-  background-color: rgba(255, 255, 255, 0.2);
-  border: 2px solid transparent;
-  background-clip: padding-box;
-}
-
-.image-preview-container::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(0, 0, 0, 0.3);
-}
-
-[data-theme="dark"] .image-preview-container::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(255, 255, 255, 0.3);
-}
-
-.image-preview-container::-webkit-scrollbar-corner,
-[data-theme="dark"] .image-preview-container::-webkit-scrollbar-corner {
-  background: transparent;
 }
 
 @keyframes imageAppear {
@@ -206,87 +155,45 @@ body {
 
 .virtual-file-list {
   scrollbar-width: thin;
-  scrollbar-color: rgba(0, 0, 0, 0.2) transparent;
+  scrollbar-color: var(--rv-scrollbar-thumb) transparent;
   transition: all 0.3s ease;
 }
 
-.virtual-file-list.is-scrolling::-webkit-scrollbar-thumb,
-[data-theme="dark"] .virtual-file-list.is-scrolling::-webkit-scrollbar-thumb {
-  opacity: 1;
-  visibility: visible;
-}
-
-.virtual-file-list::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-
-.virtual-file-list::-webkit-scrollbar-track,
-[data-theme="dark"] .virtual-file-list::-webkit-scrollbar-track {
+.virtual-file-list::-webkit-scrollbar-track {
   background: transparent;
   border-radius: 0;
   box-shadow: none;
 }
 
 .virtual-file-list::-webkit-scrollbar-thumb {
-  background-color: rgba(0, 0, 0, 0.2);
-  border-radius: 10px;
-  border: 2px solid transparent;
-  background-clip: padding-box;
   opacity: 0;
   visibility: visible;
   transition: opacity 0.8s ease;
 }
 
-[data-theme="dark"] .virtual-file-list {
-  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
-}
-
-[data-theme="dark"] .virtual-file-list::-webkit-scrollbar-thumb {
-  background-color: rgba(255, 255, 255, 0.2);
-  border: 2px solid transparent;
-  background-clip: padding-box;
-  opacity: 0;
-  visibility: visible;
-  transition: opacity 0.8s ease;
+.virtual-file-list.is-scrolling::-webkit-scrollbar-thumb {
+  opacity: 1;
 }
 
 @keyframes fadeOutScrollbar {
-  0% {
+  from {
     opacity: 1;
   }
-  100% {
+  to {
     opacity: 0;
   }
 }
 
-.virtual-file-list:not(.is-scrolling)::-webkit-scrollbar-thumb,
-[data-theme="dark"] .virtual-file-list:not(.is-scrolling)::-webkit-scrollbar-thumb {
+.virtual-file-list:not(.is-scrolling)::-webkit-scrollbar-thumb {
   animation: fadeOutScrollbar 0.8s ease 0.2s forwards;
 }
 
 @supports (scrollbar-width: thin) {
   .virtual-file-list {
-    scrollbar-width: thin;
-    scrollbar-color: rgba(0, 0, 0, 0.2) transparent;
     transition: scrollbar-color 0.8s ease;
   }
 
   .virtual-file-list:not(.is-scrolling) {
-    scrollbar-color: transparent transparent;
-    transition: scrollbar-color 0.8s ease 0.2s;
-  }
-
-  .virtual-file-list.is-scrolling {
-    scrollbar-width: thin;
-  }
-
-  [data-theme="dark"] .virtual-file-list {
-    scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
-    transition: scrollbar-color 0.8s ease;
-  }
-
-  [data-theme="dark"] .virtual-file-list:not(.is-scrolling) {
     scrollbar-color: transparent transparent;
     transition: scrollbar-color 0.8s ease 0.2s;
   }
@@ -304,10 +211,10 @@ body {
 }
 
 @keyframes fileListFadeIn {
-  0% {
+  from {
     opacity: 0;
   }
-  100% {
+  to {
     opacity: 1;
   }
 }
@@ -354,28 +261,6 @@ body {
   margin-bottom: 0 !important;
 }
 
-.file-list-container .MuiBox-root[style*="height: 1px"] {
-  width: calc(100% - 20px) !important;
-  position: relative;
-}
-
-.file-list-container .MuiBox-root[style*="height: 1px"]::before,
-.file-list-container .MuiBox-root[style*="height: 1px"]::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  height: 1px;
-  width: 8px;
-}
-
-.file-list-container .MuiBox-root[style*="height: 1px"]::before {
-  left: -8px;
-}
-
-.file-list-container .MuiBox-root[style*="height: 1px"]::after {
-  right: -8px;
-}
-
 @media (min-height: 800px) {
   .file-list-container .MuiListItemButton-root:nth-child(n + 20) .MuiTouchRipple-ripple {
     transition-duration: 220ms !important;
@@ -384,16 +269,8 @@ body {
 }
 
 @media (max-width: 768px) {
-  .file-list-container.no-scroll .virtual-file-list {
-    box-sizing: border-box;
-  }
-
   .file-list-container.few-items.no-scroll {
     min-height: 100px;
-  }
-
-  .file-list-container.few-items.no-scroll .virtual-file-list {
-    padding: 8px;
   }
 
   .file-list-container.no-scroll:not(.few-items) {
@@ -429,6 +306,8 @@ body {
   overflow-y: hidden;
   padding: 0.5em;
   margin: 1em 0;
+  border-radius: 4px;
+  background-color: rgba(0, 0, 0, 0.03);
   will-change: opacity, background-color;
   transition: background-color 0.3s ease-out;
 }
@@ -439,18 +318,6 @@ body {
 
 [data-theme="dark"] .katex-display {
   background-color: rgba(255, 255, 255, 0.05);
-  border-radius: 4px;
-}
-
-[data-theme="light"] .katex-display,
-html:not([data-theme="dark"]) .katex-display {
-  background-color: rgba(0, 0, 0, 0.03);
-  border-radius: 4px;
-}
-
-.katex-inline {
-  display: inline-flex;
-  align-items: center;
 }
 
 @media (max-width: 600px) {

@@ -1,4 +1,4 @@
-import React, { useMemo, useEffect } from "react";
+import { useEffect } from "react";
 import { Alert, Container, useTheme, useMediaQuery, Box, Portal } from "@mui/material";
 import BreadcrumbNavigation from "@/components/layout/BreadcrumbNavigation";
 import FileList from "@/components/file/FileList";
@@ -11,33 +11,19 @@ import PageSEO from "@/components/seo/PageSEO";
 import ScrollToTopFab from "@/components/interactions/ScrollToTopFab";
 import EmptyState from "@/components/ui/EmptyState";
 import ReadmeSection from "@/components/layout/ReadmeSection";
-import { useImageNavigation, useBreadcrumbLayout } from "@/components/layout/hooks";
 import { useI18n } from "@/contexts/I18nContext";
-import type { BreadcrumbSegment, GitHubContent } from "@/types";
+import { getPreviewType } from "@/utils/files/fileHelpers";
+import type { BreadcrumbSegment } from "@/types";
 
-const getToolbarBreadcrumbContainer = (): HTMLElement | null =>
-  document.getElementById("toolbar-breadcrumb-container");
-
-/**
- * 主内容区组件属性接口
- */
-interface MainContentProps {
+export default function MainContent({
+  showBreadcrumbInToolbar,
+}: {
   showBreadcrumbInToolbar: boolean;
-}
-
-/**
- * 主内容区组件
- *
- * 应用的主要内容区域，包含面包屑导航、文件列表、预览功能等。
- * 自动处理URL参数和内容加载。
- */
-const MainContent: React.FC<MainContentProps> = ({ showBreadcrumbInToolbar }) => {
-  // 获取主题和响应式布局
+}) {
   const theme = useTheme();
   const isSmallScreen = useMediaQuery(theme.breakpoints.down("sm"));
   const { t } = useI18n();
 
-  // 从上下文获取数据和方法
   const {
     route,
     currentPath,
@@ -50,178 +36,83 @@ const MainContent: React.FC<MainContentProps> = ({ showBreadcrumbInToolbar }) =>
     repoOwner,
     repoName,
   } = useContentContext();
-
   const { previewState, selectFile, closePreview, selectedFile } = usePreviewContext();
-
   const { downloadFile, downloadFolder } = useDownloadContext();
 
-  // 获取当前目录中的所有图片文件
-  const imageFiles = useMemo(() => {
-    return contents.filter((item) => {
-      if (item.type !== "file") {
-        return false;
-      }
-      const fileName = item.name.toLowerCase();
-      return ["jpg", "jpeg", "png", "gif", "bmp", "svg", "webp"].some((ext) =>
-        fileName.endsWith(`.${ext}`),
-      );
-    });
-  }, [contents]);
-
-  // 使用图片导航 Hook
-  const {
-    hasPrevious: hasPreviousImage,
-    hasNext: hasNextImage,
-    handlePreviousImage,
-    handleNextImage,
-  } = useImageNavigation({
-    imageFiles,
-    currentPreviewingImage: previewState.previewingImageItem,
-    onSelectFile: selectFile,
-  });
+  const imageFiles = contents.filter(
+    (item) => item.type === "file" && getPreviewType(item.name) === "image",
+  );
+  const currentImageIndex =
+    previewState.previewingImageItem === null
+      ? -1
+      : imageFiles.findIndex((item) => item.path === previewState.previewingImageItem?.path);
+  const previousImage = imageFiles[currentImageIndex - 1];
+  const nextImage = currentImageIndex >= 0 ? imageFiles[currentImageIndex + 1] : undefined;
 
   const showPreviewPage = previewState.previewingItem !== null && previewState.previewType !== null;
 
-  // 生成面包屑导航路径段
-  const breadcrumbSegments = useMemo(() => {
-    const segments: BreadcrumbSegment[] = [{ name: "Home", path: "" }];
+  const breadcrumbSegments: BreadcrumbSegment[] = [{ name: "Home", path: "" }];
+  if (currentPath !== "") {
+    currentPath
+      .split("/")
+      .filter(Boolean)
+      .reduce((acc, part) => {
+        const next = acc !== "" ? `${acc}/${part}` : part;
+        breadcrumbSegments.push({ name: part, path: next });
+        return next;
+      }, "");
+  }
 
-    const normalizedPath = currentPath;
-    if (normalizedPath === "") {
-      return segments;
-    }
+  const shouldShowInToolbar = showBreadcrumbInToolbar && breadcrumbSegments.length > 1;
+  const collapseThreshold = isSmallScreen ? 3 : 8;
+  const breadcrumbsMaxItems =
+    breadcrumbSegments.length > collapseThreshold ? collapseThreshold : 100;
 
-    const pathParts = normalizedPath.split("/").filter(Boolean);
-
-    pathParts.reduce((accPath, part) => {
-      const segmentPath = accPath !== "" ? `${accPath}/${part}` : part;
-      segments.push({ name: part, path: segmentPath });
-      return segmentPath;
-    }, "");
-
-    return segments;
-  }, [currentPath]);
-
-  const isHomePage = breadcrumbSegments.length <= 1;
-  const shouldShowInToolbar = showBreadcrumbInToolbar && !isHomePage;
-
-  // 使用面包屑布局 Hook
-  const { breadcrumbsMaxItems } = useBreadcrumbLayout({
-    breadcrumbSegments,
-    isSmallScreen,
-  });
-
-  // 处理文件/文件夹点击
-  const handleItemClick = (item: GitHubContent): void => {
-    if (item.type === "dir") {
-      navigateTo(item.path);
-      return;
-    }
-
-    selectFile(item);
-  };
-
-  const handleDownloadClick = (item: GitHubContent): void => {
-    void downloadFile(item);
-  };
-
-  const handleFolderDownloadClick = (item: GitHubContent): void => {
-    void downloadFolder(item.path, item.name);
-  };
-
-  // 在内容加载完成后预加载预览组件
   useEffect(() => {
-    if (loading) {
-      return;
+    if (!loading && error === null && contents.length > 0) {
+      preloadPreviewComponents();
     }
-
-    if (error !== null) {
-      return;
-    }
-
-    if (contents.length === 0) {
-      return;
-    }
-
-    // 使用空闲时间预加载预览组件
-    preloadPreviewComponents();
   }, [loading, error, contents]);
 
-  // 获取当前文件或目录的信息用于SEO
-  const seoInfo = useMemo(() => {
-    // 如果正在预览文件，使用文件信息
-    if (previewState.previewingItem !== null) {
-      return {
-        title: previewState.previewingItem.name,
-        filePath: previewState.previewingItem.path,
-        isDirectory: false,
-        fileType: previewState.previewingItem.name.split(".").pop() ?? "",
-      };
-    } else if (previewState.previewingImageItem !== null) {
-      return {
-        title: previewState.previewingImageItem.name,
-        filePath: previewState.previewingImageItem.path,
-        isDirectory: false,
-        fileType: "Image",
-      };
-    }
+  const rootLabel = t("ui.seo.rootDirectory");
+  const seoInfo =
+    previewState.previewingItem !== null
+      ? {
+          title: previewState.previewingItem.name,
+          filePath: previewState.previewingItem.path,
+          isDirectory: false,
+          fileType: previewState.previewingItem.name.split(".").pop() ?? "",
+        }
+      : previewState.previewingImageItem !== null
+        ? {
+            title: previewState.previewingImageItem.name,
+            filePath: previewState.previewingImageItem.path,
+            isDirectory: false,
+            fileType: "Image",
+          }
+        : {
+            title:
+              currentPath.trim().length > 0
+                ? (currentPath.split("/").pop() ?? rootLabel)
+                : rootLabel,
+            filePath: currentPath,
+            isDirectory: true,
+            fileType: "",
+          };
 
-    // 否则使用当前目录信息
-    const rootLabel = t("ui.seo.rootDirectory");
-    return {
-      title:
-        currentPath.trim().length > 0 ? (currentPath.split("/").pop() ?? rootLabel) : rootLabel,
-      filePath: currentPath,
-      isDirectory: true,
-      fileType: "",
-    };
-  }, [currentPath, previewState.previewingItem, previewState.previewingImageItem, t]);
-
-  // 渲染面包屑导航组件
-  const breadcrumbNavigation = (
-    <BreadcrumbNavigation
-      breadcrumbSegments={breadcrumbSegments}
-      handleBreadcrumbClick={navigateTo}
-      breadcrumbsMaxItems={breadcrumbsMaxItems}
-      isSmallScreen={isSmallScreen}
-      compact={false}
-    />
-  );
-
-  // 紧凑模式的面包屑（用于顶部栏）
-  const compactBreadcrumbNavigation = (
-    <BreadcrumbNavigation
-      breadcrumbSegments={breadcrumbSegments}
-      handleBreadcrumbClick={navigateTo}
-      breadcrumbsMaxItems={breadcrumbsMaxItems}
-      isSmallScreen={isSmallScreen}
-      compact={true}
-      showBackButton={showPreviewPage}
-      {...(showPreviewPage ? { onBack: closePreview } : {})}
-    />
-  );
+  const sharedBreadcrumbProps = {
+    breadcrumbSegments,
+    handleBreadcrumbClick: navigateTo,
+    breadcrumbsMaxItems,
+    isSmallScreen,
+  };
 
   return (
-    <Container
-      component="main"
-      sx={{
-        flexGrow: 1,
-        py: 4,
-        width: "100%",
-      }}
-    >
-      <PageSEO
-        title={seoInfo.title}
-        filePath={seoInfo.filePath}
-        isDirectory={seoInfo.isDirectory}
-        fileType={seoInfo.fileType}
-        repoOwner={repoOwner}
-        repoName={repoName}
-      />
+    <Container component="main" sx={{ flexGrow: 1, py: 4, width: "100%" }}>
+      <PageSEO {...seoInfo} repoOwner={repoOwner} repoName={repoName} />
 
-      {/* 面包屑导航 */}
-      {shouldShowInToolbar ? (
-        <Portal container={getToolbarBreadcrumbContainer}>
+      {shouldShowInToolbar && (
+        <Portal container={() => document.getElementById("toolbar-breadcrumb-container")}>
           <Box
             sx={{
               display: "flex",
@@ -234,13 +125,20 @@ const MainContent: React.FC<MainContentProps> = ({ showBreadcrumbInToolbar }) =>
               },
             }}
           >
-            {compactBreadcrumbNavigation}
+            <BreadcrumbNavigation
+              {...sharedBreadcrumbProps}
+              compact={true}
+              showBackButton={showPreviewPage}
+              {...(showPreviewPage ? { onBack: closePreview } : {})}
+            />
           </Box>
         </Portal>
-      ) : null}
+      )}
 
       {!showPreviewPage && !shouldShowInToolbar && (
-        <Box sx={{ mb: 1.5, minWidth: 0 }}>{breadcrumbNavigation}</Box>
+        <Box sx={{ mb: 1.5, minWidth: 0 }}>
+          <BreadcrumbNavigation {...sharedBreadcrumbProps} compact={false} />
+        </Box>
       )}
 
       {route.preview !== undefined && !loading && error === null && selectedFile === undefined && (
@@ -254,10 +152,7 @@ const MainContent: React.FC<MainContentProps> = ({ showBreadcrumbInToolbar }) =>
           mode="page"
           previewState={previewState}
           onClose={closePreview}
-          isSmallScreen={isSmallScreen}
-          breadcrumbSegments={breadcrumbSegments}
-          breadcrumbsMaxItems={breadcrumbsMaxItems}
-          handleBreadcrumbClick={navigateTo}
+          {...sharedBreadcrumbProps}
           shouldShowInToolbar={shouldShowInToolbar}
         />
       ) : loading ? (
@@ -271,13 +166,14 @@ const MainContent: React.FC<MainContentProps> = ({ showBreadcrumbInToolbar }) =>
           <FileList
             contents={contents}
             isSmallScreen={isSmallScreen}
-            handleItemClick={handleItemClick}
-            handleDownloadClick={handleDownloadClick}
-            handleFolderDownloadClick={handleFolderDownloadClick}
+            handleItemClick={(item) =>
+              item.type === "dir" ? navigateTo(item.path) : selectFile(item)
+            }
+            handleDownloadClick={(item) => void downloadFile(item)}
+            handleFolderDownloadClick={(item) => void downloadFolder(item.path, item.name)}
             currentPath={currentPath}
             hasReadmePreview={readme !== null}
           />
-
           {readme !== null && <ReadmeSection readme={readme} isSmallScreen={isSmallScreen} />}
         </>
       )}
@@ -288,17 +184,22 @@ const MainContent: React.FC<MainContentProps> = ({ showBreadcrumbInToolbar }) =>
           previewState={previewState}
           onClose={closePreview}
           isSmallScreen={isSmallScreen}
-          hasPreviousImage={hasPreviousImage}
-          hasNextImage={hasNextImage}
-          onPreviousImage={handlePreviousImage}
-          onNextImage={handleNextImage}
+          hasPreviousImage={previousImage !== undefined}
+          hasNextImage={nextImage !== undefined}
+          onPreviousImage={() => {
+            if (previousImage !== undefined) {
+              selectFile(previousImage);
+            }
+          }}
+          onNextImage={() => {
+            if (nextImage !== undefined) {
+              selectFile(nextImage);
+            }
+          }}
         />
       )}
 
-      {/* 返回顶部浮动操作按钮 */}
       <ScrollToTopFab />
     </Container>
   );
-};
-
-export default MainContent;
+}

@@ -1,39 +1,28 @@
-/**
- * 全局错误边界组件
- *
- * 捕获React组件树中的JavaScript错误并提供优雅的降级UI。
- * 支持页面级和功能级错误边界。
- *
- * @module ErrorBoundary
- * @see {@link PageErrorBoundary} 页面级错误边界快捷组件
- * @see {@link FeatureErrorBoundary} 功能级错误边界快捷组件
- */
-
 import React from "react";
 import {
-  Box,
-  Card,
-  CardContent,
-  Typography,
-  Button,
-  Stack,
   Alert,
   AlertTitle,
+  Box,
+  Button,
+  Card,
+  CardContent,
   Chip,
   Collapse,
+  Stack,
+  Typography,
 } from "@mui/material";
-import { g3BorderRadius, G3_PRESETS } from "@/theme/g3Curves";
 import {
-  ErrorOutline,
-  Refresh,
   BugReport,
-  Home,
+  ErrorOutline,
   ExpandLess,
   ExpandMore,
+  Home,
+  Refresh,
 } from "@mui/icons-material";
-import { logger } from "@/utils/logging/logger";
 import { isDebugMode } from "@/config";
 import { useI18n } from "@/contexts/I18nContext";
+import { g3BorderRadius, G3_PRESETS } from "@/theme/g3Curves";
+import { logger } from "@/utils/logging/logger";
 import { buildAppPath } from "@/utils/routing/basePath";
 
 type ErrorBoundaryLevel = "page" | "feature";
@@ -45,100 +34,87 @@ interface ErrorBoundaryState {
   retryCount: number;
 }
 
-interface ErrorBoundaryProps {
-  children: React.ReactNode;
-  level: ErrorBoundaryLevel;
-  componentName: string;
-}
-
-interface ErrorFallbackProps {
-  error: Error;
-  errorInfo: React.ErrorInfo | null;
-  resetError: () => void;
-  retryCount: number;
-  level: ErrorBoundaryLevel;
-  toggleDetails: () => void;
-  showDetails: boolean;
-  reloadPage: () => void;
-  goHome: () => void;
-}
-
-class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundaryState> {
-  constructor(props: ErrorBoundaryProps) {
-    super(props);
-    this.state = {
-      error: null,
-      errorInfo: null,
-      showDetails: false,
-      retryCount: 0,
-    };
-  }
+class ErrorBoundary extends React.Component<
+  { children: React.ReactNode; level: ErrorBoundaryLevel; componentName: string },
+  ErrorBoundaryState
+> {
+  override state: ErrorBoundaryState = {
+    error: null,
+    errorInfo: null,
+    showDetails: false,
+    retryCount: 0,
+  };
 
   static getDerivedStateFromError(error: Error): Partial<ErrorBoundaryState> {
     return { error };
   }
 
   override componentDidCatch(error: Error, errorInfo: React.ErrorInfo): void {
-    const { componentName } = this.props;
-    logger.error(`[${componentName}] ${error.message}`, {
+    logger.error(`[${this.props.componentName}] ${error.message}`, {
       error,
       componentStack: errorInfo.componentStack,
       retryCount: this.state.retryCount,
     });
-
-    this.setState((state) => ({
-      errorInfo,
-      retryCount: state.retryCount + 1,
-    }));
+    this.setState((s) => ({ errorInfo, retryCount: s.retryCount + 1 }));
   }
 
   resetError = (): void => {
-    this.setState({
-      error: null,
-      errorInfo: null,
-      showDetails: false,
-    });
+    this.setState({ error: null, errorInfo: null, showDetails: false });
   };
 
   toggleDetails = (): void => {
-    this.setState((prevState) => ({
-      showDetails: !prevState.showDetails,
-    }));
-  };
-
-  reloadPage = (): void => {
-    window.location.reload();
-  };
-
-  goHome = (): void => {
-    window.location.href = buildAppPath();
+    this.setState((s) => ({ showDetails: !s.showDetails }));
   };
 
   override render(): React.ReactNode {
     const { error, errorInfo, showDetails, retryCount } = this.state;
-    const { children, level } = this.props;
-
-    if (error === null) {
-      return children;
-    }
-
-    return (
+    return error === null ? (
+      this.props.children
+    ) : (
       <ErrorFallback
         error={error}
         errorInfo={errorInfo}
         resetError={this.resetError}
         retryCount={retryCount}
-        level={level}
+        level={this.props.level}
         toggleDetails={this.toggleDetails}
         showDetails={showDetails}
-        reloadPage={this.reloadPage}
-        goHome={this.goHome}
       />
     );
   }
 }
 
-const ErrorFallback: React.FC<ErrorFallbackProps> = ({
+function StackTraceAlert({
+  title,
+  content,
+  mt = 0,
+}: {
+  title: string;
+  content: string;
+  mt?: number;
+}) {
+  return (
+    <Alert severity="info" sx={mt > 0 ? { mt } : undefined}>
+      <AlertTitle>{title}</AlertTitle>
+      <Box
+        component="pre"
+        sx={{
+          fontSize: "0.75rem",
+          maxHeight: 200,
+          overflow: "auto",
+          bgcolor: "grey.100",
+          p: 1,
+          borderRadius: g3BorderRadius(G3_PRESETS.card),
+          mt: 1,
+        }}
+      >
+        {content}
+      </Box>
+    </Alert>
+  );
+}
+
+function ErrorFallback({
   error,
   errorInfo,
   resetError,
@@ -146,65 +122,47 @@ const ErrorFallback: React.FC<ErrorFallbackProps> = ({
   level,
   toggleDetails,
   showDetails,
-  reloadPage,
-  goHome,
-}) => {
-  const isPageLevel = level === "page";
-  const isDev = isDebugMode();
+}: {
+  error: Error;
+  errorInfo: React.ErrorInfo | null;
+  resetError: () => void;
+  retryCount: number;
+  level: ErrorBoundaryLevel;
+  toggleDetails: () => void;
+  showDetails: boolean;
+}) {
+  const isPage = level === "page";
   const { t } = useI18n();
-
-  const title = t(isPageLevel ? "error.boundary.title.page" : "error.boundary.title.feature");
-
-  const getErrorMessage = (): string => {
-    if (retryCount > 3) {
-      return t("error.boundary.retryExceeded");
-    }
-    if (error.message !== "") {
-      return error.message;
-    }
-    return t("error.boundary.unknownError");
-  };
+  const message =
+    retryCount > 3
+      ? t("error.boundary.retryExceeded")
+      : error.message || t("error.boundary.unknownError");
 
   return (
     <Box
       sx={{
-        p: isPageLevel ? 4 : 2,
-        minHeight: isPageLevel ? "50vh" : "auto",
+        p: isPage ? 4 : 2,
+        minHeight: isPage ? "50vh" : "auto",
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
       }}
     >
-      <Card
-        sx={{
-          maxWidth: isPageLevel ? 600 : 400,
-          width: "100%",
-          boxShadow: isPageLevel ? 3 : 1,
-        }}
-      >
+      <Card sx={{ maxWidth: isPage ? 600 : 400, width: "100%", boxShadow: isPage ? 3 : 1 }}>
         <CardContent sx={{ p: 3 }}>
           <Stack spacing={2} alignItems="center">
-            {/* 错误图标和标题 */}
             <Box sx={{ textAlign: "center" }}>
-              <ErrorOutline
-                sx={{
-                  fontSize: isPageLevel ? 64 : 48,
-                  color: "error.main",
-                  mb: 1,
-                }}
-              />
-              <Typography variant={isPageLevel ? "h4" : "h6"} gutterBottom>
-                {title}
+              <ErrorOutline sx={{ fontSize: isPage ? 64 : 48, color: "error.main", mb: 1 }} />
+              <Typography variant={isPage ? "h4" : "h6"} gutterBottom>
+                {t(isPage ? "error.boundary.title.page" : "error.boundary.title.feature")}
               </Typography>
             </Box>
 
-            {/* 错误信息 */}
             <Alert severity="error" sx={{ width: "100%" }}>
               <AlertTitle>{t("error.boundary.details")}</AlertTitle>
-              {getErrorMessage()}
+              {message}
             </Alert>
 
-            {/* 重试次数显示 */}
             {retryCount > 0 && (
               <Chip
                 label={t("error.boundary.retryCount", { count: retryCount })}
@@ -213,7 +171,6 @@ const ErrorFallback: React.FC<ErrorFallbackProps> = ({
               />
             )}
 
-            {/* 操作按钮 */}
             <Stack direction="row" spacing={2} sx={{ width: "100%" }} justifyContent="center">
               <Button
                 variant="contained"
@@ -223,21 +180,25 @@ const ErrorFallback: React.FC<ErrorFallbackProps> = ({
               >
                 重试
               </Button>
-
-              {isPageLevel && (
+              {isPage && (
                 <>
-                  <Button variant="outlined" startIcon={<Home />} onClick={goHome}>
+                  <Button
+                    variant="outlined"
+                    startIcon={<Home />}
+                    onClick={() => {
+                      window.location.href = buildAppPath();
+                    }}
+                  >
                     回到首页
                   </Button>
-                  <Button variant="outlined" onClick={reloadPage}>
+                  <Button variant="outlined" onClick={() => window.location.reload()}>
                     刷新页面
                   </Button>
                 </>
               )}
             </Stack>
 
-            {/* 开发模式下的详细信息 */}
-            {isDev && (
+            {isDebugMode() && (
               <Box sx={{ width: "100%" }}>
                 <Button
                   startIcon={showDetails ? <ExpandLess /> : <ExpandMore />}
@@ -247,45 +208,11 @@ const ErrorFallback: React.FC<ErrorFallbackProps> = ({
                 >
                   {showDetails ? "隐藏" : "显示"}堆栈详情
                 </Button>
-
                 <Collapse in={showDetails}>
                   <Box sx={{ mt: 2 }}>
-                    <Alert severity="info">
-                      <AlertTitle>错误堆栈</AlertTitle>
-                      <Box
-                        component="pre"
-                        sx={{
-                          fontSize: "0.75rem",
-                          maxHeight: 200,
-                          overflow: "auto",
-                          backgroundColor: "grey.100",
-                          p: 1,
-                          borderRadius: g3BorderRadius(G3_PRESETS.card),
-                          mt: 1,
-                        }}
-                      >
-                        {error.stack}
-                      </Box>
-                    </Alert>
-
+                    <StackTraceAlert title="错误堆栈" content={error.stack ?? ""} />
                     {errorInfo?.componentStack && (
-                      <Alert severity="info" sx={{ mt: 1 }}>
-                        <AlertTitle>组件堆栈</AlertTitle>
-                        <Box
-                          component="pre"
-                          sx={{
-                            fontSize: "0.75rem",
-                            maxHeight: 200,
-                            overflow: "auto",
-                            backgroundColor: "grey.100",
-                            p: 1,
-                            borderRadius: g3BorderRadius(G3_PRESETS.card),
-                            mt: 1,
-                          }}
-                        >
-                          {errorInfo.componentStack}
-                        </Box>
-                      </Alert>
+                      <StackTraceAlert title="组件堆栈" content={errorInfo.componentStack} mt={1} />
                     )}
                   </Box>
                 </Collapse>
@@ -296,20 +223,21 @@ const ErrorFallback: React.FC<ErrorFallbackProps> = ({
       </Card>
     </Box>
   );
-};
+}
 
-// 页面级错误边界
-export const PageErrorBoundary: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+export const PageErrorBoundary = ({ children }: { children: React.ReactNode }) => (
   <ErrorBoundary level="page" componentName="PageLevel">
     {children}
   </ErrorBoundary>
 );
 
-// 功能模块级错误边界
-export const FeatureErrorBoundary: React.FC<{
+export const FeatureErrorBoundary = ({
+  children,
+  featureName,
+}: {
   children: React.ReactNode;
   featureName: string;
-}> = ({ children, featureName }) => (
+}) => (
   <ErrorBoundary level="feature" componentName={featureName}>
     {children}
   </ErrorBoundary>

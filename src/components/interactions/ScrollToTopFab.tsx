@@ -1,121 +1,42 @@
-import type { FC } from "react";
-import { useState, useEffect } from "react";
-import { Fab, useTheme, useMediaQuery, Zoom, alpha, Tooltip } from "@mui/material";
+import { useEffect, useState } from "react";
+import { Fab, Tooltip, Zoom, alpha, useMediaQuery, useTheme } from "@mui/material";
 import { KeyboardArrowUp as ArrowUpIcon } from "@mui/icons-material";
 import { useI18n } from "@/contexts/I18nContext";
-import { getScrollTop, scrollToTop } from "@/utils/scroll/scrollUtils";
+import { scrollToTop } from "@/utils/scroll/scrollUtils";
 
-/**
- * 返回顶部浮动按钮组件属性接口
- */
-interface ScrollToTopFabProps {
-  /** 显示按钮的滚动阈值（像素） */
-  threshold?: number;
-  /** 滚动到顶部的动画持续时间（毫秒） */
-  scrollDuration?: number;
-  /** 自定义样式 */
-  sx?: object;
-  /** 是否在有内容时才显示 */
-  showOnlyWithContent?: boolean;
-}
+const shouldShowFab = (): boolean =>
+  window.scrollY > 200 && document.body.scrollHeight > window.innerHeight;
 
-const EMPTY_SX: object = {};
-
-/**
- * 返回顶部浮动按钮组件
- *
- * 滚动超过阈值时显示，点击平滑滚动到页面顶部。
- * 支持响应式设计和自定义样式。
- */
-const ScrollToTopFab: FC<ScrollToTopFabProps> = ({
-  threshold = 200,
-  scrollDuration = 800,
-  sx = EMPTY_SX,
-  showOnlyWithContent = true,
-}) => {
+export default function ScrollToTopFab() {
   const theme = useTheme();
   const isSmallScreen = useMediaQuery(theme.breakpoints.down("sm"));
   const { t } = useI18n();
-  const getInitialVisibility = (): boolean => {
-    const scrollTop = getScrollTop();
-    const hasContent = showOnlyWithContent ? document.body.scrollHeight > window.innerHeight : true;
-
-    return scrollTop > threshold && hasContent;
-  };
-
-  const [isVisible, setIsVisible] = useState(getInitialVisibility);
+  const [isVisible, setIsVisible] = useState(shouldShowFab);
   const [isScrolling, setIsScrolling] = useState(false);
 
-  // 平滑滚动到顶部
-  const handleScrollToTop = (): void => {
-    if (isScrolling) {
-      return;
-    }
-
-    setIsScrolling(true);
-    void scrollToTop({ duration: scrollDuration }).finally(() => {
-      setIsScrolling(false);
-    });
-  };
-
-  // 监听滚动事件
   useEffect(() => {
     let rafId: number | null = null;
-
-    const checkScrollPosition = (): void => {
-      const scrollTop = getScrollTop();
-      const hasContent = showOnlyWithContent
-        ? document.body.scrollHeight > window.innerHeight
-        : true;
-      setIsVisible(scrollTop > threshold && hasContent);
-    };
-
-    const handleScroll = (): void => {
-      // 使用 requestAnimationFrame 节流
-      if (rafId !== null) {
-        return;
-      }
-
-      rafId = requestAnimationFrame(() => {
-        checkScrollPosition();
+    const onScroll = (): void => {
+      rafId ??= requestAnimationFrame(() => {
+        setIsVisible(shouldShowFab());
         rafId = null;
       });
     };
-
-    window.addEventListener("scroll", handleScroll, { passive: true });
-
+    window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
-      window.removeEventListener("scroll", handleScroll);
+      window.removeEventListener("scroll", onScroll);
       if (rafId !== null) {
         cancelAnimationFrame(rafId);
       }
     };
-  }, [showOnlyWithContent, threshold]);
+  }, []);
 
-  const fabStyles = {
-    position: "fixed" as const,
-    bottom: isSmallScreen ? 16 : 24,
-    right: isSmallScreen ? 16 : 24,
-    zIndex: theme.zIndex.fab,
-    backgroundColor: theme.palette.primary.main,
-    color: theme.palette.primary.contrastText,
-    boxShadow: theme.shadows[6],
-    "&:hover": {
-      backgroundColor: alpha(theme.palette.primary.main, 0.9),
-      boxShadow: theme.shadows[8],
-    },
-    "&:active": {
-      transform: "scale(0.95)",
-      boxShadow: theme.shadows[6],
-    },
-    transition:
-      "background-color 650ms cubic-bezier(0.4, 0, 0.2, 1), box-shadow 800ms cubic-bezier(0.4, 0, 0.2, 1), transform 500ms cubic-bezier(0.4, 0, 0.2, 1)",
-    ...(isSmallScreen && {
-      width: 48,
-      height: 48,
-      minHeight: 48,
-    }),
-    ...sx,
+  const handleClick = (): void => {
+    if (isScrolling) {
+      return;
+    }
+    setIsScrolling(true);
+    void scrollToTop().finally(() => setIsScrolling(false));
   };
 
   return (
@@ -125,17 +46,31 @@ const ScrollToTopFab: FC<ScrollToTopFabProps> = ({
         enter: theme.transitions.duration.enteringScreen,
         exit: theme.transitions.duration.leavingScreen,
       }}
-      style={{
-        transitionDelay: isVisible ? "0ms" : "100ms",
-      }}
+      style={{ transitionDelay: isVisible ? "0ms" : "100ms" }}
     >
       <Tooltip title={t("ui.scrollToTop.aria")} placement="left" enterDelay={300}>
         <Fab
           size={isSmallScreen ? "medium" : "large"}
           aria-label={t("ui.scrollToTop.aria")}
-          onClick={handleScrollToTop}
+          onClick={handleClick}
           disabled={isScrolling}
-          sx={fabStyles}
+          sx={{
+            position: "fixed",
+            bottom: isSmallScreen ? 16 : 24,
+            right: isSmallScreen ? 16 : 24,
+            zIndex: theme.zIndex.fab,
+            bgcolor: theme.palette.primary.main,
+            color: theme.palette.primary.contrastText,
+            boxShadow: theme.shadows[6],
+            "&:hover": {
+              bgcolor: alpha(theme.palette.primary.main, 0.9),
+              boxShadow: theme.shadows[8],
+            },
+            "&:active": { transform: "scale(0.95)", boxShadow: theme.shadows[6] },
+            transition:
+              "background-color 650ms cubic-bezier(0.4, 0, 0.2, 1), box-shadow 800ms cubic-bezier(0.4, 0, 0.2, 1), transform 500ms cubic-bezier(0.4, 0, 0.2, 1)",
+            ...(isSmallScreen ? { width: 48, height: 48, minHeight: 48 } : {}),
+          }}
         >
           <ArrowUpIcon
             fontSize={isSmallScreen ? "medium" : "large"}
@@ -150,6 +85,4 @@ const ScrollToTopFab: FC<ScrollToTopFabProps> = ({
       </Tooltip>
     </Zoom>
   );
-};
-
-export default ScrollToTopFab;
+}
